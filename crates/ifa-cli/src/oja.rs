@@ -5,6 +5,7 @@
 use chrono::Local;
 use eyre::{Result, WrapErr, eyre};
 use flate2::read::GzDecoder;
+use ifa_types::capability::{CapabilitySet, Ofun};
 
 use ring::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
@@ -158,6 +159,136 @@ pub struct IfaManifest {
     pub dependencies: HashMap<String, Dependency>,
     #[serde(default, alias = "dev-dependencies")]
     pub dev_dependencies: HashMap<String, Dependency>,
+    /// Authority the project declares it needs, checked by `ifa check`.
+    #[serde(default, skip_serializing_if = "CapabilityDeclarations::is_default")]
+    pub capabilities: CapabilityDeclarations,
+}
+
+/// The `[capabilities]` table.
+///
+/// Absent entries mean "denied". The three booleans default to `false`, and
+/// every list defaults to empty, so a missing table declares nothing.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CapabilityDeclarations {
+    #[serde(default)]
+    pub stdio: bool,
+    #[serde(default)]
+    pub time: bool,
+    #[serde(default)]
+    pub random: bool,
+    #[serde(default)]
+    pub crypto: bool,
+    #[serde(default)]
+    pub read: Vec<String>,
+    #[serde(default)]
+    pub write: Vec<String>,
+    #[serde(default)]
+    pub network: Vec<String>,
+    #[serde(default)]
+    pub env: Vec<String>,
+    #[serde(default)]
+    pub exec: Vec<String>,
+    #[serde(default)]
+    pub bridge: Vec<String>,
+}
+
+/// Commented documentation appended to a freshly scaffolded `Iwe.toml`.
+///
+/// The table is deliberately not emitted as TOML: omission means "denied", so
+/// a scaffolded project must not silently grant anything. `ifa check` names the
+/// exact key to add the first time a program uses an undeclared effect.
+const CAPABILITY_TEMPLATE: &str = r#"
+# [capabilities]
+# Authority this project declares. `ifa check` reports CAPABILITY_UNDECLARED
+# for effects that are not covered here, so uncomment only what you use.
+#
+# stdio   = true                  # read and write the console
+# time    = true                  # wall clock, sleeps, timers
+# random  = true                  # entropy
+# crypto  = true                  # hashing, keys, signatures
+# read    = ["src", "data"]       # files or directories that may be read
+# write   = ["build"]             # files or directories that may be written
+# network = ["api.example.com"]   # hostnames that may be contacted
+# env     = ["HOME"]              # environment variables that may be read
+# exec    = ["git"]               # programs that may be spawned
+# bridge  = ["js"]                # embedded runtimes that may be hosted
+"#;
+
+/// Serialize a manifest for `oja init`, with the capability table documented
+/// but disabled.
+fn scaffold_manifest(manifest: &IfaManifest) -> Result<String> {
+    let mut text = toml::to_string_pretty(manifest).wrap_err("Failed to serialize manifest")?;
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(CAPABILITY_TEMPLATE);
+    Ok(text)
+}
+
+impl CapabilityDeclarations {
+    /// True when nothing is declared (the table can be omitted).
+    pub fn is_default(&self) -> bool {
+        !self.stdio
+            && !self.time
+            && !self.random
+            && !self.crypto
+            && self.read.is_empty()
+            && self.write.is_empty()
+            && self.network.is_empty()
+            && self.env.is_empty()
+            && self.exec.is_empty()
+            && self.bridge.is_empty()
+    }
+
+    /// Build the grant set this manifest declares.
+    pub fn to_capability_set(&self) -> CapabilitySet {
+        let mut caps = CapabilitySet::new();
+
+        if self.stdio {
+            caps.grant(Ofun::Stdio);
+        }
+        if self.time {
+            caps.grant(Ofun::Time);
+        }
+        if self.random {
+            caps.grant(Ofun::Random);
+        }
+        if self.crypto {
+            caps.grant(Ofun::Crypto);
+        }
+        for root in &self.read {
+            caps.grant(Ofun::ReadFiles {
+                root: PathBuf::from(root),
+            });
+        }
+        for root in &self.write {
+            caps.grant(Ofun::WriteFiles {
+                root: PathBuf::from(root),
+            });
+        }
+        for domain in &self.network {
+            caps.grant(Ofun::Network {
+                domains: vec![domain.clone()],
+            });
+        }
+        for key in &self.env {
+            caps.grant(Ofun::Environment {
+                keys: vec![key.clone()],
+            });
+        }
+        for program in &self.exec {
+            caps.grant(Ofun::Execute {
+                programs: vec![program.clone()],
+            });
+        }
+        for language in &self.bridge {
+            caps.grant(Ofun::Bridge {
+                language: language.clone(),
+            });
+        }
+
+        caps
+    }
 }
 
 impl IfaManifest {}
@@ -266,6 +397,7 @@ impl Oja {
             workspace: None,
             dependencies: HashMap::new(),
             dev_dependencies: HashMap::new(),
+            capabilities: CapabilityDeclarations::default(),
         };
 
         if !self.project_root.exists() {
@@ -273,7 +405,7 @@ impl Oja {
         }
 
         let manifest_path = self.project_root.join("Iwe.toml");
-        let toml = toml::to_string_pretty(&manifest).wrap_err("Failed to serialize manifest")?;
+        let toml = scaffold_manifest(&manifest)?;
         fs::write(&manifest_path, toml).wrap_err("Failed to write Iwe.toml")?;
 
         let src_dir = self.project_root.join("src");
@@ -285,62 +417,7 @@ impl Oja {
 // Uses ifa-std::stacks::gamedev
 // Run with: ifa build --game
 
-fn main() {
-    println("🎮 Starting Game Engine...");
-    // let world = World::new();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn semver_parse_basic() {
-        assert_eq!(SemVer::parse("1.2.3"), Some(SemVer { major: 1, minor: 2, patch: 3 }));
-        assert_eq!(SemVer::parse("1.2"), Some(SemVer { major: 1, minor: 2, patch: 0 }));
-        assert_eq!(SemVer::parse("1"), Some(SemVer { major: 1, minor: 0, patch: 0 }));
-    }
-
-    #[test]
-    fn constraint_satisfies_caret() {
-        let c = VersionConstraint::parse("^1.2.0").unwrap();
-        assert!(c.satisfies(SemVer { major: 1, minor: 2, patch: 0 }));
-        assert!(c.satisfies(SemVer { major: 1, minor: 9, patch: 9 }));
-        assert!(!c.satisfies(SemVer { major: 2, minor: 0, patch: 0 }));
-    }
-
-    #[test]
-    fn constraint_satisfies_tilde() {
-        let c = VersionConstraint::parse("~1.2.3").unwrap();
-        assert!(c.satisfies(SemVer { major: 1, minor: 2, patch: 3 }));
-        assert!(c.satisfies(SemVer { major: 1, minor: 2, patch: 9 }));
-        assert!(!c.satisfies(SemVer { major: 1, minor: 3, patch: 0 }));
-    }
-
-    #[test]
-    fn mvs_select_picks_max_of_mins() {
-        let available = vec![
-            SemVer { major: 1, minor: 0, patch: 0 },
-            SemVer { major: 1, minor: 2, patch: 0 },
-            SemVer { major: 1, minor: 3, patch: 0 },
-        ];
-        let c1 = VersionConstraint::parse("^1.0.0").unwrap();
-        let c2 = VersionConstraint::parse("^1.3.0").unwrap();
-        let selected = mvs_select(&available, &[c1, c2]).unwrap();
-        assert_eq!(selected, SemVer { major: 1, minor: 3, patch: 0 });
-    }
-
-    #[test]
-    fn mvs_select_rejects_missing_version() {
-        let available = vec![
-            SemVer { major: 1, minor: 0, patch: 0 },
-            SemVer { major: 1, minor: 2, patch: 0 },
-        ];
-        let c1 = VersionConstraint::parse("^1.0.0").unwrap();
-        let c2 = VersionConstraint::parse("^1.3.0").unwrap();
-        assert!(mvs_select(&available, &[c1, c2]).is_none());
-    }
-}
+Irosu.fo("🎮 Starting Game Engine...");
 "#
             }
             "ml" => {
@@ -348,10 +425,7 @@ mod tests {
 // Uses ifa-std::stacks::ml
 // Run with: ifa build --ml
 
-fn main() {
-    println("🧠 Initializing Neural Network...");
-    // let tensor = Tensor::zeros([2, 2]);
-}
+Irosu.fo("🧠 Initializing Neural Network...");
 "#
             }
             "fusion" | "fullstack" => {
@@ -359,9 +433,7 @@ fn main() {
 // Uses ifa-std::stacks::fusion (Hybrid Runtime)
 // Run with: ifa build --fusion
 
-fn main() {
-    println("🚀 Launching Fusion Runtime...");
-}
+Irosu.fo("🚀 Launching Fusion Runtime...");
 "#
             }
             "iot" => {
@@ -369,16 +441,12 @@ fn main() {
 // Uses ifa-std::stacks::iot (no_std)
 // Run with: ifa build --iot
 
-fn main() {
-    // loop {
-    //     gpio.write(HIGH);
-    // }
-}
+Irosu.fo("⚡ Initializing IoT Controller...");
 "#
             }
             _ => {
                 r#"// Ifá-Lang main entry point
-jẹ́ kí a sọ "Ẹ káàbọ̀ sí Ifá-Lang!"
+Irosu.fo("Ẹ káàbọ̀ sí Ifá-Lang!");
 "#
             }
         };
@@ -412,6 +480,7 @@ jẹ́ kí a sọ "Ẹ káàbọ̀ sí Ifá-Lang!"
             }),
             dependencies: HashMap::new(),
             dev_dependencies: HashMap::new(),
+            capabilities: CapabilityDeclarations::default(),
         };
 
         if !self.project_root.exists() {
@@ -420,7 +489,7 @@ jẹ́ kí a sọ "Ẹ káàbọ̀ sí Ifá-Lang!"
 
         // Root Iwe.toml
         let manifest_path = self.project_root.join("Iwe.toml");
-        let toml = toml::to_string_pretty(&manifest).wrap_err("Failed to serialize manifest")?;
+        let toml = scaffold_manifest(&manifest)?;
         fs::write(&manifest_path, toml).wrap_err("Failed to write Iwe.toml")?;
 
         // Shared .oja
@@ -1441,5 +1510,125 @@ pub fn update_cli() -> Result<()> {
             Ok(())
         }
         Err(e) => Err(eyre!("Update failed: {}", e)),
+    }
+}
+
+#[cfg(test)]
+mod capability_manifest_tests {
+    use super::*;
+
+    fn parse_manifest(toml_str: &str) -> IfaManifest {
+        toml::from_str(toml_str).expect("manifest should parse")
+    }
+
+    #[test]
+    fn absent_table_declares_nothing() {
+        let manifest = parse_manifest("[package]\nname = \"x\"\nversion = \"0.1.0\"\n");
+        assert!(manifest.capabilities.to_capability_set().all().is_empty());
+    }
+
+    #[test]
+    fn parses_every_capability_family() {
+        let manifest = parse_manifest(
+            r#"
+[package]
+name = "x"
+version = "0.1.0"
+
+[capabilities]
+stdio = true
+time = true
+random = true
+crypto = true
+read = ["src"]
+write = ["out"]
+network = ["api.example.com"]
+env = ["HOME"]
+exec = ["git"]
+bridge = ["js"]
+"#,
+        );
+
+        let caps = manifest.capabilities.to_capability_set();
+        assert!(caps.check(&Ofun::Stdio));
+        assert!(caps.check(&Ofun::Time));
+        assert!(caps.check(&Ofun::Random));
+        assert!(caps.check(&Ofun::Crypto));
+        assert!(caps.check(&Ofun::ReadFiles { root: "src/main.ifa".into() }));
+        assert!(caps.check(&Ofun::WriteFiles { root: "out/x.txt".into() }));
+        assert!(caps.check(&Ofun::Network { domains: vec!["api.example.com".into()] }));
+        assert!(caps.check(&Ofun::Environment { keys: vec!["HOME".into()] }));
+        assert!(caps.check(&Ofun::Execute { programs: vec!["git".into()] }));
+        assert!(caps.check(&Ofun::Bridge { language: "js".into() }));
+    }
+
+    #[test]
+    fn unspecified_families_stay_denied() {
+        let manifest = parse_manifest(
+            r#"
+[package]
+name = "x"
+version = "0.1.0"
+
+[capabilities]
+read = ["src"]
+"#,
+        );
+
+        let caps = manifest.capabilities.to_capability_set();
+        assert!(caps.check(&Ofun::ReadFiles { root: "src/a.ifa".into() }));
+        assert!(!caps.check(&Ofun::WriteFiles { root: "src/a.ifa".into() }));
+        assert!(!caps.check(&Ofun::Network { domains: vec!["example.com".into()] }));
+        assert!(!caps.check(&Ofun::Stdio));
+    }
+
+    #[test]
+    fn empty_table_is_not_serialized() {
+        let manifest = parse_manifest("[package]\nname = \"x\"\nversion = \"0.1.0\"\n");
+        let rendered = toml::to_string_pretty(&manifest).expect("serialize");
+        assert!(
+            !rendered.contains("[capabilities]"),
+            "an empty table should not appear in generated manifests:\n{rendered}"
+        );
+    }
+
+    #[test]
+    fn scaffolded_manifest_documents_without_granting() {
+        let manifest = parse_manifest("[package]\nname = \"x\"\nversion = \"0.1.0\"\n");
+        let text = scaffold_manifest(&manifest).expect("render");
+
+        assert!(
+            text.contains("# [capabilities]"),
+            "the template should advertise the table:\n{text}"
+        );
+
+        // The template must stay commented out: a freshly scaffolded project
+        // declares nothing, so nothing may be granted by accident.
+        let round_trip = parse_manifest(&text);
+        assert!(
+            round_trip.capabilities.to_capability_set().all().is_empty(),
+            "scaffolding must not grant authority"
+        );
+    }
+
+    #[test]
+    fn all_scaffold_templates_parse_cleanly() {
+        let templates = [
+            ("default", "Irosu.fo(\"Ẹ káàbọ̀ sí Ifá-Lang!\");\n"),
+            ("game", "// Game Domain Project\nIrosu.fo(\"🎮 Starting Game Engine...\");\n"),
+            ("ml", "// ML Domain Project\nIrosu.fo(\"🧠 Initializing Neural Network...\");\n"),
+            ("fusion", "// Fusion Hybrid Project\nIrosu.fo(\"🚀 Launching Fusion Runtime...\");\n"),
+            ("iot", "// IoT Domain Project\nIrosu.fo(\"⚡ Initializing IoT Controller...\");\n"),
+        ];
+
+        for (name, code) in templates {
+            let res = ifa_parser::parse(code);
+            assert!(
+                res.is_ok(),
+                "Template '{}' failed to parse: {:?}",
+                name,
+                res.err()
+            );
+        }
     }
 }

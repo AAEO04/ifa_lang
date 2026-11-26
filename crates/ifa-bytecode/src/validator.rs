@@ -73,3 +73,42 @@ pub fn validate_bytecode(bytecode: &[u8]) -> Result<(), ErrorCode> {
 
     Ok(())
 }
+
+/// Walk instruction boundaries and report whether any opcode satisfies `predicate`.
+///
+/// Uses the same traversal rules as [`validate_bytecode`] but needs no
+/// allocation, so it is usable on the `no_std` embedded tier. Call
+/// [`validate_bytecode`] first when the bytecode is untrusted; this function
+/// only reports, it does not verify.
+pub fn any_opcode<F>(bytecode: &[u8], mut predicate: F) -> Result<bool, ErrorCode>
+where
+    F: FnMut(OpCode) -> bool,
+{
+    let mut ip = 0;
+    let len = bytecode.len();
+
+    while ip < len {
+        let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+        if predicate(opcode) {
+            return Ok(true);
+        }
+
+        match opcode {
+            OpCode::DefineClass => return Err(ErrorCode::InvalidOpCode),
+            OpCode::MakeClosure => {
+                ip += 1;
+                if ip >= len {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+                let upvalues = bytecode[ip] as usize;
+                ip += 1 + upvalues * 3;
+            }
+            _ => match opcode.operand_bytes() {
+                Some(operand_len) => ip += 1 + operand_len,
+                None => return Err(ErrorCode::InvalidOpCode),
+            },
+        }
+    }
+
+    Ok(false)
+}

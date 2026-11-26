@@ -584,8 +584,8 @@ pub fn generate_index_html(user_doc: &UserDoc) -> String {
             </div>
             <div class="odu-card">
                 <h3>Opele.cast()</h3>
-                <p>Random Odù selection for divination</p>
-                <p class="meaning">Cryptographically secure RNG</p>
+                <p>Random Odù selection for divination (internal stdlib)</p>
+                <p class="meaning">Pseudo-random Odù pattern generator</p>
             </div>
             <div class="odu-card">
                 <h3>Odù Patterns</h3>

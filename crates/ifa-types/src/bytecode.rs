@@ -66,6 +66,34 @@ impl OponSize {
     }
 }
 
+/// Debug symbol entry mapping a stack slot within a function to its source variable name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct LocalSymbol {
+    /// Entry IP of the enclosing function (`0` for top-level script).
+    pub fn_start_ip: u32,
+    /// Instruction offset where the binding becomes live (inclusive).
+    pub start_offset: u32,
+    /// Instruction offset where the binding goes out of scope (exclusive).
+    pub end_offset: u32,
+    /// Frame-relative stack slot index (`base_ptr + slot`).
+    pub slot: u16,
+    /// Source variable name.
+    pub name: String,
+}
+
+/// Debug symbol entry mapping a captured closure upvalue slot to its source variable name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct UpvalueSymbol {
+    /// Entry IP of the closure function.
+    pub fn_start_ip: u32,
+    /// Index in `ClosureData::env` (`0..capture_count`).
+    pub index: u16,
+    /// Source variable name.
+    pub name: String,
+}
+
 /// Bytecode chunk - a compiled unit of code
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -84,6 +112,12 @@ pub struct Bytecode {
     pub source_name: String,
     /// Line number mapping (offset -> line)
     pub lines: Vec<(usize, u32)>,
+    /// Debug local variable symbol table
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub local_symbols: Vec<LocalSymbol>,
+    /// Debug closure upvalue symbol table
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub upvalue_symbols: Vec<UpvalueSymbol>,
     /// Entry point offset
     pub entry_point: usize,
     /// Opon (Memory) configuration directive
@@ -106,6 +140,8 @@ impl Bytecode {
             version: ifa_bytecode::format::VERSION,
             source_name: source_name.to_string(),
             lines: Vec::new(),
+            local_symbols: Vec::new(),
+            upvalue_symbols: Vec::new(),
             entry_point: 0,
             opon_size: OponSize::default(),
         }
@@ -201,6 +237,28 @@ impl Bytecode {
         for (offset, line) in &self.lines {
             output.extend_from_slice(&(*offset as u32).to_le_bytes());
             output.extend_from_slice(&line.to_le_bytes());
+        }
+
+        let sym_count = self.local_symbols.len() as u32;
+        output.extend_from_slice(&sym_count.to_le_bytes());
+        for sym in &self.local_symbols {
+            output.extend_from_slice(&sym.fn_start_ip.to_le_bytes());
+            output.extend_from_slice(&sym.start_offset.to_le_bytes());
+            output.extend_from_slice(&sym.end_offset.to_le_bytes());
+            output.extend_from_slice(&sym.slot.to_le_bytes());
+            let name_bytes = sym.name.as_bytes();
+            output.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+            output.extend_from_slice(name_bytes);
+        }
+
+        let up_count = self.upvalue_symbols.len() as u32;
+        output.extend_from_slice(&up_count.to_le_bytes());
+        for up in &self.upvalue_symbols {
+            output.extend_from_slice(&up.fn_start_ip.to_le_bytes());
+            output.extend_from_slice(&up.index.to_le_bytes());
+            let name_bytes = up.name.as_bytes();
+            output.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+            output.extend_from_slice(name_bytes);
         }
 
         output
@@ -312,6 +370,8 @@ impl Bytecode {
 
         let mut source_name = "unknown.ifab".to_string();
         let mut lines = Vec::new();
+        let mut local_symbols = Vec::new();
+        let mut upvalue_symbols = Vec::new();
 
         if bytes.len() >= constants_end + 4 {
             let mut offset = constants_end;
@@ -353,6 +413,107 @@ impl Bytecode {
                         lines.push((instr_off, line_num));
                         offset += 8;
                     }
+
+                    if bytes.len() >= offset + 4 {
+                        let sym_count = u32::from_le_bytes([
+                            bytes[offset],
+                            bytes[offset + 1],
+                            bytes[offset + 2],
+                            bytes[offset + 3],
+                        ]) as usize;
+                        offset += 4;
+                        if sym_count <= 65536 {
+                            for _ in 0..sym_count {
+                                if bytes.len() < offset + 16 {
+                                    break;
+                                }
+                                let fn_start_ip = u32::from_le_bytes([
+                                    bytes[offset],
+                                    bytes[offset + 1],
+                                    bytes[offset + 2],
+                                    bytes[offset + 3],
+                                ]);
+                                let start_offset = u32::from_le_bytes([
+                                    bytes[offset + 4],
+                                    bytes[offset + 5],
+                                    bytes[offset + 6],
+                                    bytes[offset + 7],
+                                ]);
+                                let end_offset = u32::from_le_bytes([
+                                    bytes[offset + 8],
+                                    bytes[offset + 9],
+                                    bytes[offset + 10],
+                                    bytes[offset + 11],
+                                ]);
+                                let slot = u16::from_le_bytes([
+                                    bytes[offset + 12],
+                                    bytes[offset + 13],
+                                ]);
+                                let name_len = u16::from_le_bytes([
+                                    bytes[offset + 14],
+                                    bytes[offset + 15],
+                                ]) as usize;
+                                offset += 16;
+                                if bytes.len() < offset + name_len {
+                                    break;
+                                }
+                                if let Ok(name) =
+                                    String::from_utf8(bytes[offset..offset + name_len].to_vec())
+                                {
+                                    local_symbols.push(LocalSymbol {
+                                        fn_start_ip,
+                                        start_offset,
+                                        end_offset,
+                                        slot,
+                                        name,
+                                    });
+                                }
+                                offset += name_len;
+                            }
+                        }
+
+                        if bytes.len() >= offset + 4 {
+                            let up_count = u32::from_le_bytes([
+                                bytes[offset],
+                                bytes[offset + 1],
+                                bytes[offset + 2],
+                                bytes[offset + 3],
+                            ]) as usize;
+                            offset += 4;
+                            if up_count <= 65536 {
+                                for _ in 0..up_count {
+                                    if bytes.len() < offset + 8 {
+                                        break;
+                                    }
+                                    let fn_start_ip = u32::from_le_bytes([
+                                        bytes[offset],
+                                        bytes[offset + 1],
+                                        bytes[offset + 2],
+                                        bytes[offset + 3],
+                                    ]);
+                                    let index =
+                                        u16::from_le_bytes([bytes[offset + 4], bytes[offset + 5]]);
+                                    let name_len =
+                                        u16::from_le_bytes([bytes[offset + 6], bytes[offset + 7]])
+                                            as usize;
+                                    offset += 8;
+                                    if bytes.len() < offset + name_len {
+                                        break;
+                                    }
+                                    if let Ok(name) =
+                                        String::from_utf8(bytes[offset..offset + name_len].to_vec())
+                                    {
+                                        upvalue_symbols.push(UpvalueSymbol {
+                                            fn_start_ip,
+                                            index,
+                                            name,
+                                        });
+                                    }
+                                    offset += name_len;
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -365,6 +526,8 @@ impl Bytecode {
             version: header.version,
             source_name,
             lines,
+            local_symbols,
+            upvalue_symbols,
             entry_point: 0,
             opon_size: OponSize::from_u8(header.opon_size),
         })
@@ -478,6 +641,61 @@ impl Bytecode {
         }
         None
     }
+
+    /// Snap a requested breakpoint line to the nearest executable line at or after `requested_line`.
+    pub fn resolve_breakpoint_line(&self, requested_line: u32) -> Option<u32> {
+        let mut best_after: Option<u32> = None;
+        for &(_, line) in &self.lines {
+            if line == requested_line {
+                return Some(line);
+            }
+            if line > requested_line {
+                best_after = Some(match best_after {
+                    Some(prev) => prev.min(line),
+                    None => line,
+                });
+            }
+        }
+        best_after
+    }
+
+    /// Return all in-scope `(slot, name)` local variables for a function (`fn_start_ip`) at `ip`.
+    /// When an inner scope shadows an outer binding of the same name, the innermost binding wins.
+    pub fn locals_at(&self, fn_start_ip: usize, ip: usize) -> Vec<(u16, &str)> {
+        let mut active: Vec<&LocalSymbol> = self
+            .local_symbols
+            .iter()
+            .filter(|sym| {
+                sym.fn_start_ip as usize == fn_start_ip
+                    && (sym.start_offset as usize) <= ip
+                    && ip < (sym.end_offset as usize)
+            })
+            .collect();
+        // Sort by start_offset then slot so later/inner declarations override shadowed outer names
+        active.sort_by_key(|s| (s.start_offset, s.slot));
+        let mut dedup: Vec<(u16, &str)> = Vec::with_capacity(active.len());
+        for sym in active {
+            if let Some(existing) = dedup.iter_mut().find(|(_, n)| *n == sym.name.as_str()) {
+                existing.0 = sym.slot;
+            } else {
+                dedup.push((sym.slot, sym.name.as_str()));
+            }
+        }
+        dedup.sort_by_key(|(slot, _)| *slot);
+        dedup
+    }
+
+    /// Return all captured `(upvalue_index, name)` bindings for a closure at `fn_start_ip`.
+    pub fn upvalues_for(&self, fn_start_ip: usize) -> Vec<(u16, &str)> {
+        let mut ups: Vec<(u16, &str)> = self
+            .upvalue_symbols
+            .iter()
+            .filter(|u| u.fn_start_ip as usize == fn_start_ip)
+            .map(|u| (u.index, u.name.as_str()))
+            .collect();
+        ups.sort_by_key(|(idx, _)| *idx);
+        ups
+    }
 }
 
 #[cfg(test)]
@@ -519,5 +737,51 @@ mod tests {
         // Check legacy strings population
         assert_eq!(decoded.strings.len(), 1);
         assert_eq!(decoded.strings[0], "hello");
+    }
+
+    #[test]
+    fn test_local_symbols_and_breakpoint_roundtrip() {
+        let mut bc = Bytecode::new("debug_test.ifa");
+        bc.code = vec![0x00; 32];
+        bc.lines = vec![(0, 2), (8, 5), (16, 9)];
+        bc.local_symbols = vec![
+            LocalSymbol {
+                fn_start_ip: 8,
+                start_offset: 8,
+                end_offset: 28,
+                slot: 0,
+                name: "x".to_string(),
+            },
+            LocalSymbol {
+                fn_start_ip: 8,
+                start_offset: 14,
+                end_offset: 24,
+                slot: 1,
+                name: "y".to_string(),
+            },
+        ];
+
+        bc.upvalue_symbols = vec![UpvalueSymbol {
+            fn_start_ip: 8,
+            index: 0,
+            name: "captured".to_string(),
+        }];
+
+        let bytes = bc.to_bytes();
+        let decoded = Bytecode::from_bytes(&bytes).unwrap();
+        assert_eq!(decoded.source_name, "debug_test.ifa");
+        assert_eq!(decoded.lines, bc.lines);
+        assert_eq!(decoded.local_symbols, bc.local_symbols);
+        assert_eq!(decoded.upvalue_symbols, bc.upvalue_symbols);
+        assert_eq!(decoded.upvalues_for(8), vec![(0, "captured")]);
+
+        // Snap comment/blank line 3 -> line 5; exact line 5 -> 5; past EOF -> None
+        assert_eq!(decoded.resolve_breakpoint_line(3), Some(5));
+        assert_eq!(decoded.resolve_breakpoint_line(5), Some(5));
+        assert_eq!(decoded.resolve_breakpoint_line(99), None);
+
+        assert_eq!(decoded.locals_at(8, 10), vec![(0, "x")]);
+        assert_eq!(decoded.locals_at(8, 16), vec![(0, "x"), (1, "y")]);
+        assert_eq!(decoded.locals_at(0, 16), Vec::<(u16, &str)>::new());
     }
 }

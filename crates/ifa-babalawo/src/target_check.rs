@@ -29,6 +29,28 @@ pub fn check_statement_target(stmt: &Statement, target: &Target, baba: &mut Baba
                 );
             }
         }
+        Statement::Try { span, .. } => {
+            if !target.allows_exceptions() {
+                baba.error(
+                    "EMBEDDED_FEATURE",
+                    &format!("Try/Catch exception handling is not supported on target '{:?}'", target),
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+        }
+        Statement::Throw { span, .. } => {
+            if !target.allows_exceptions() {
+                baba.error(
+                    "EMBEDDED_FEATURE",
+                    &format!("Throw statements are not supported on target '{:?}'", target),
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+        }
         _ => {}
     }
 }
@@ -41,11 +63,15 @@ pub fn check_expression_target(
     span: &Span,
 ) {
     match &expr.kind {
-        ExprKind::String(_) | ExprKind::InterpolatedString { .. } => {
+        ExprKind::String(_) => {
+            // Static string literals are stored in the Flash constant pool (EmbeddedIkin)
+            // and referenced via `OpCode::PushStr` without dynamic heap allocation.
+        }
+        ExprKind::InterpolatedString { .. } => {
             if !target.allows_strings() {
                 baba.error(
                     "EMBEDDED_FEATURE",
-                    &format!("Strings are not supported on target '{:?}'", target),
+                    &format!("Dynamic interpolated strings are not supported on target '{:?}'", target),
                     file,
                     span.line,
                     span.column,
@@ -93,6 +119,17 @@ pub fn check_expression_target(
                 baba.error(
                     "EMBEDDED_FEATURE",
                     &format!("The '.yanda()' dynamic ownership escape hatch is not supported on target '{:?}'", target),
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+        }
+        ExprKind::Await(_) => {
+            if !target.allows_async() {
+                baba.error(
+                    "EMBEDDED_FEATURE",
+                    &format!("Async/Await syntax is not supported on target '{:?}'", target),
                     file,
                     span.line,
                     span.column,

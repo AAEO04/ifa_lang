@@ -16,8 +16,10 @@ use syn::{Ident, LitInt, LitStr, Token, braced};
 // }
 
 struct MethodDef {
+    #[allow(dead_code)]
     id: LitInt,
     _arrow: Token![=>],
+    #[allow(dead_code)]
     name: LitStr,
 }
 
@@ -39,6 +41,7 @@ struct DomainDef {
     needs_ctx: bool,
     _comma: syn::Token![,],
     _brace: syn::token::Brace,
+    #[allow(dead_code)]
     methods: Punctuated<MethodDef, Token![,]>,
 }
 
@@ -92,7 +95,6 @@ pub fn odu_registry_dispatch(input: TokenStream) -> TokenStream {
     let registry = syn::parse_macro_input!(input as RegistryDef);
 
     let mut call_arms = Vec::new();
-    let mut call_fast_arms = Vec::new();
 
     for domain in registry.domains {
         let domain_id = domain.id;
@@ -106,28 +108,6 @@ pub fn odu_registry_dispatch(input: TokenStream) -> TokenStream {
             quote! { #domain_id => #target(method_name, args) }
         };
         call_arms.push(call_arm);
-
-        // Build call_fast() match branches
-        let mut fast_method_arms = Vec::new();
-        for method in domain.methods {
-            let method_id = method.id;
-            let method_name = method.name;
-
-            let fast_arm = if needs_ctx {
-                quote! { #method_id => #target(#method_name, args, ctx) }
-            } else {
-                quote! { #method_id => #target(#method_name, args) }
-            };
-            fast_method_arms.push(fast_arm);
-        }
-
-        let fast_domain_arm = quote! {
-            #domain_id => match low {
-                #(#fast_method_arms,)*
-                _ => Err(IfaError::Custom(format!("Unknown method id {} for domain {}", low, domain_id))),
-            }
-        };
-        call_fast_arms.push(fast_domain_arm);
     }
 
     // We emit just the match bodies so the caller can place them inside their methods
@@ -146,6 +126,8 @@ pub fn odu_registry_dispatch(input: TokenStream) -> TokenStream {
         ) -> IfaResult<IfaValue> {
             match domain_id {
                 #(#call_arms,)*
+                16 => Err(IfaError::Custom("Domain 16 (Ajose/Coop) is a reserved pseudo-domain and has no runtime dispatch".to_string())),
+                17 => Err(IfaError::Custom("Domain 17 (Opele) is a reserved pseudo-domain and has no runtime dispatch".to_string())),
                 18 => #path_cpu(method_name, args, ctx),
                 #[cfg(feature = "gpu")]
                 19 => #path_gpu(method_name, args, ctx),
@@ -164,12 +146,17 @@ pub fn odu_registry_dispatch(input: TokenStream) -> TokenStream {
             args: Vec<IfaValue>,
             ctx: &mut VmContext,
         ) -> IfaResult<IfaValue> {
-            self.check_effect(domain_id)?;
-            let low = (method_id & 0xFF) as u8;
-            match domain_id {
-                #(#call_fast_arms,)*
-                _ => self.call(domain_id, &format!("unresolved_{}", low), args, ctx),
-            }
+            // `ODU_METHODS` in `ifa-types` is the single source of truth for the
+            // method-id table. Resolve the canonical name here instead of keeping
+            // a second hand-written table that can drift from it.
+            let method_name =
+                ifa_types::methods::method_name_from_id(domain_id, method_id).ok_or_else(|| {
+                    IfaError::Custom(format!(
+                        "Unknown method id {} for domain {}",
+                        method_id, domain_id
+                    ))
+                })?;
+            self.generated_call(domain_id, method_name, args, ctx)
         }
     };
 

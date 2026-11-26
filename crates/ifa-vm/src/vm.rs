@@ -15,7 +15,9 @@ use crate::native::{OduRegistry, VmContext};
 use crate::opon::Opon;
 use bincode::Options;
 use ifa_types::registry::ResourceRegistry;
-use ifa_types::value_union::{ClosureData, FutureState, IfaValue, ResultPayload, UpvalueCell};
+use ifa_types::value_union::{
+    BytecodeFnData, ClosureData, FutureState, IfaValue, ResultPayload, UpvalueCell,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::collections::VecDeque;
@@ -36,6 +38,21 @@ pub struct CallFrame {
     pub closure_env: Option<Arc<Vec<UpvalueCell>>>,
     /// Whether this frame returns an async value (wrap in Future)
     pub async_return: bool,
+    /// Shared function descriptor (`Arc` bump on call — zero heap allocation).
+    #[serde(skip)]
+    pub fn_data: Option<Arc<BytecodeFnData>>,
+}
+
+/// Resolved stack frame entry for debugging and stack traces (ordered innermost -> outermost).
+#[derive(Debug, Clone)]
+pub struct StackFrameInfo {
+    pub name: String,
+    pub source_name: String,
+    pub line: u32,
+    pub ip: usize,
+    pub fn_start_ip: usize,
+    pub base_ptr: usize,
+    pub closure_env: Option<Arc<Vec<UpvalueCell>>>,
 }
 
 impl CallFrame {
@@ -44,6 +61,7 @@ impl CallFrame {
         base_ptr: usize,
         closure_env: Option<Arc<Vec<UpvalueCell>>>,
         async_return: bool,
+        fn_data: Option<Arc<BytecodeFnData>>,
     ) -> Self {
         Self {
             return_addr,
@@ -51,6 +69,7 @@ impl CallFrame {
             local_count: 0,
             closure_env,
             async_return,
+            fn_data,
         }
     }
 }
@@ -576,6 +595,108 @@ impl IfaVM {
         self.ctx.stack.last().ok_or(IfaError::StackUnderflow)
     }
 
+    /// Build a structured call stack from innermost frame (`index 0`) to `<main>`.
+    pub fn stack_trace(&self, bytecode: &Bytecode) -> Vec<StackFrameInfo> {
+        let n = self.ctx.frames.len();
+        let mut trace = Vec::with_capacity(n + 1);
+
+        let resolve_fn = |frame: &CallFrame| -> (String, usize) {
+            match frame.fn_data.as_deref() {
+                Some(fd) if !fd.name.is_empty() => (fd.name.clone(), fd.start_ip),
+                Some(fd) => ("<anonymous>".to_string(), fd.start_ip),
+                None => ("<anonymous>".to_string(), 0),
+            }
+        };
+
+        if n == 0 {
+            trace.push(StackFrameInfo {
+                name: "<main>".to_string(),
+                source_name: bytecode.source_name.clone(),
+                line: bytecode.get_line(self.ctx.ip).unwrap_or(1),
+                ip: self.ctx.ip,
+                fn_start_ip: 0,
+                base_ptr: 0,
+                closure_env: None,
+            });
+            return trace;
+        }
+
+        let top = &self.ctx.frames[n - 1];
+        let (top_name, top_start_ip) = resolve_fn(top);
+        trace.push(StackFrameInfo {
+            name: top_name,
+            source_name: bytecode.source_name.clone(),
+            line: bytecode.get_line(self.ctx.ip).unwrap_or(1),
+            ip: self.ctx.ip,
+            fn_start_ip: top_start_ip,
+            base_ptr: top.base_ptr,
+            closure_env: top.closure_env.clone(),
+        });
+
+        for k in (0..n - 1).rev() {
+            let callee = &self.ctx.frames[k + 1];
+            let cur = &self.ctx.frames[k];
+            let call_ip = callee.return_addr.saturating_sub(1);
+            let (cur_name, cur_start_ip) = resolve_fn(cur);
+            trace.push(StackFrameInfo {
+                name: cur_name,
+                source_name: bytecode.source_name.clone(),
+                line: bytecode.get_line(call_ip).unwrap_or(1),
+                ip: call_ip,
+                fn_start_ip: cur_start_ip,
+                base_ptr: cur.base_ptr,
+                closure_env: cur.closure_env.clone(),
+            });
+        }
+
+        let first_callee = &self.ctx.frames[0];
+        let main_call_ip = first_callee.return_addr.saturating_sub(1);
+        trace.push(StackFrameInfo {
+            name: "<main>".to_string(),
+            source_name: bytecode.source_name.clone(),
+            line: bytecode.get_line(main_call_ip).unwrap_or(1),
+            ip: main_call_ip,
+            fn_start_ip: 0,
+            base_ptr: 0,
+            closure_env: None,
+        });
+
+        trace
+    }
+
+    /// Render a human-readable multi-frame stack trace for diagnostics.
+    pub fn format_backtrace(&self, bytecode: &Bytecode) -> String {
+        let frames = self.stack_trace(bytecode);
+        let mut out = String::new();
+        for (idx, f) in frames.iter().enumerate() {
+            if idx > 0 {
+                out.push('\n');
+            }
+            out.push_str(&format!("  at {} ({}:{})", f.name, f.source_name, f.line));
+        }
+        out
+    }
+
+    /// Execute a single instruction step, routing recoverable errors through `Ọ̀kànràn` (`try`/`catch`).
+    pub fn step_with_recovery(&mut self, bytecode: &Bytecode) -> IfaResult<()> {
+        if self.global_string_slots.len() != bytecode.strings.len() {
+            self.reset_global_string_slots(bytecode.strings.len());
+        }
+        let prev_ip = self.ctx.ip;
+        match self.step(bytecode) {
+            Ok(()) => Ok(()),
+            Err(IfaError::Yielded) => Ok(()),
+            Err(e) => {
+                if self.attempt_recovery(&e)? {
+                    Ok(())
+                } else {
+                    self.ctx.ip = prev_ip;
+                    Err(e)
+                }
+            }
+        }
+    }
+
     // /// Pop an integer from the stack
 
     // =========================================================================
@@ -587,6 +708,24 @@ impl IfaVM {
         // Phase 0: Validate bytecode integrity
         ifa_bytecode::validate_bytecode(&bytecode.code)
             .map_err(|e| IfaError::Compile(format!("Invalid Bytecode: {:?}", e)))?;
+
+        // Phase 0b: An effectful program needs an attached capability policy.
+        // `IfaVM::new()` attaches none; the CLI always does. Failing closed
+        // here stops a library embedder from silently bypassing `Ofun`.
+        if self.registry.is_none() {
+            let needs_authority = ifa_bytecode::any_opcode(&bytecode.code, |op| {
+                ifa_types::domain::OduDomain::classify_effect(op)
+                    .is_some_and(|domain| !domain.is_internal_effect())
+            })
+            .map_err(|e| IfaError::Compile(format!("Invalid Bytecode: {:?}", e)))?;
+
+            if needs_authority {
+                return Err(IfaError::PermissionDenied(
+                    "effectful bytecode executed without an OduRegistry: no capability policy attached"
+                        .into(),
+                ));
+            }
+        }
 
         self.set_current_file_from_source(&bytecode.source_name);
         self.ctx.ip = 0;
@@ -1078,8 +1217,9 @@ impl IfaVM {
         is_tail_call: bool,
         bytecode: Option<&Bytecode>,
     ) -> IfaResult<()> {
-        let (start_ip, arity, env, async_return, is_str) = match &func {
+        let (fn_data, start_ip, arity, env, async_return, is_str) = match &func {
             IfaValue::Fn(data) => (
+                Some(data.clone()),
                 data.start_ip,
                 data.arity as usize,
                 None,
@@ -1087,13 +1227,14 @@ impl IfaVM {
                 false,
             ),
             IfaValue::Closure(closure) => (
+                Some(closure.fn_data.clone()),
                 closure.fn_data.start_ip,
                 closure.fn_data.arity as usize,
                 Some(closure.env.clone()),
                 closure.fn_data.is_async,
                 false,
             ),
-            IfaValue::Str(_) => (0, 0, None, false, true),
+            IfaValue::Str(_) => (None, 0, 0, None, false, true),
             _ => {
                 return Err(IfaError::TypeError {
                     expected: "Function".into(),
@@ -1173,12 +1314,14 @@ impl IfaVM {
                 frame.local_count = 0;
                 frame.closure_env = env;
                 frame.async_return = async_return;
+                frame.fn_data = fn_data;
             } else {
                 self.push_frame(CallFrame::new(
                     self.ctx.ip,
                     self.ctx.stack.len() - arg_count,
                     env,
                     async_return,
+                    fn_data,
                 ))?;
             }
         } else {
@@ -1187,6 +1330,7 @@ impl IfaVM {
                 self.ctx.stack.len() - arg_count,
                 env,
                 async_return,
+                fn_data,
             ))?;
         }
 
@@ -1213,15 +1357,18 @@ impl IfaVM {
             // a recursive pending chain. The task runner is already the async context:
             // we execute the body synchronously within this task slice.
             let task_func_data = match &task.func {
-                IfaValue::Fn(data) => Ok((data.start_ip, data.arity as usize, None)),
+                IfaValue::Fn(data) => {
+                    Ok((Some(data.clone()), data.start_ip, data.arity as usize, None))
+                }
                 IfaValue::Closure(closure) => Ok((
+                    Some(closure.fn_data.clone()),
                     closure.fn_data.start_ip,
                     closure.fn_data.arity as usize,
                     Some(closure.env.clone()),
                 )),
                 other => Err(other.type_name().to_string()),
             };
-            let (start_ip, arity, env) = match task_func_data {
+            let (fn_data, start_ip, arity, env) = match task_func_data {
                 Ok(data) => data,
                 Err(got) => {
                     self.swap_task_state(task);
@@ -1245,6 +1392,7 @@ impl IfaVM {
                 self.ctx.stack.len() - arg_count,
                 env,
                 false,
+                fn_data,
             ))?;
             self.ctx.ip = start_ip;
             task.started = true;
@@ -2918,7 +3066,7 @@ impl IfaVM {
                         .ctx
                         .frames
                         .pop()
-                        .unwrap_or_else(|| CallFrame::new(0, 0, None, false));
+                        .unwrap_or_else(|| CallFrame::new(0, 0, None, false, None));
                     if self.ctx.stack.len() > frame.base_ptr {
                         self.ctx.stack.truncate(frame.base_ptr);
                     }
@@ -2993,7 +3141,7 @@ impl IfaVM {
         if stack_len < arg_count + 1 {
             return Err(IfaError::Runtime("Stack underflow in dispatch_call".into()));
         }
-        let func = self.ctx.stack.swap_remove(stack_len - arg_count - 1);
+        let func = self.ctx.stack.remove(stack_len - arg_count - 1);
         self.call_value(func, arg_count, false, Some(bytecode))
     }
 
@@ -3005,7 +3153,7 @@ impl IfaVM {
                 "Stack underflow in dispatch_tail_call".into(),
             ));
         }
-        let func = self.ctx.stack.swap_remove(stack_len - arg_count - 1);
+        let func = self.ctx.stack.remove(stack_len - arg_count - 1);
         self.call_value(func, arg_count, true, Some(bytecode))
     }
 
@@ -3390,7 +3538,6 @@ fn odu_domain_id(name: &str) -> Option<u8> {
         "ose" => Some(14),
         "ofun" => Some(15),
         "coop" => Some(16),
-        "opele" => Some(17),
         "cpu" => Some(18),
         "gpu" => Some(19),
         "storage" => Some(20),
@@ -3711,5 +3858,25 @@ mod tests {
         ];
         let err_got = err_vm.execute(&err_bytecode).expect("vm failed");
         assert_eq!(err_got, IfaValue::Int(7));
+    }
+
+    #[test]
+    fn test_positional_argument_order_and_stack_trace() {
+        let src = "\
+ese combine(a, b, c) {
+    pada a * 100 + b * 10 + c;
+}
+ese wrapper(x, y, z) {
+    pada combine(x, y, z);
+}
+ayanmo out = wrapper(1, 2, 3);
+";
+        let program = parse(src).expect("parse failed");
+        let bytecode = Compiler::new("arg_order.ifa")
+            .compile(&program)
+            .expect("compile failed");
+        let mut vm = IfaVM::new();
+        vm.execute(&bytecode).expect("vm failed");
+        assert_eq!(vm.get_global("out"), Some(&IfaValue::Int(123)));
     }
 }

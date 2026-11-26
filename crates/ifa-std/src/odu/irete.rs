@@ -238,12 +238,26 @@ impl Irete {
         ))
     }
 
-    /// Decompress zstd data (tú)
+    /// Decompress zstd data (tú) with a 64 MiB output cap to prevent decompression bombs
     #[cfg(feature = "zstd")]
     pub fn tu(&self, data: &[u8]) -> IfaResult<Vec<u8>> {
+        use std::io::Read;
+        const MAX_DECOMPRESSED_BYTES: u64 = 64 * 1024 * 1024;
         self.esu
             .enforce_crossroads(&crate::sandbox_shim::Ofun::Crypto, "Irete.tu")?;
-        zstd::decode_all(data).map_err(|e| IfaError::Custom(format!("Decompression error: {}", e)))
+        let decoder = zstd::stream::Decoder::new(data)
+            .map_err(|e| IfaError::Custom(format!("Decompression error: {}", e)))?;
+        let mut out = Vec::new();
+        decoder
+            .take(MAX_DECOMPRESSED_BYTES + 1)
+            .read_to_end(&mut out)
+            .map_err(|e| IfaError::Custom(format!("Decompression error: {}", e)))?;
+        if out.len() as u64 > MAX_DECOMPRESSED_BYTES {
+            return Err(IfaError::Custom(
+                "Decompression bomb: output exceeds 64 MiB limit".into(),
+            ));
+        }
+        Ok(out)
     }
 
     #[cfg(not(feature = "zstd"))]

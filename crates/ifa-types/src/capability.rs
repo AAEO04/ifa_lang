@@ -26,6 +26,44 @@ pub enum Ofun {
     Bridge { language: String },
 }
 
+impl Ofun {
+    /// Machine-readable name of the capability family.
+    ///
+    /// This is the spelling used by the `[capabilities]` table in `ifa.toml`
+    /// and in capability diagnostics, so it must stay stable.
+    pub fn family(&self) -> &'static str {
+        match self {
+            Ofun::ReadFiles { .. } => "read",
+            Ofun::WriteFiles { .. } => "write",
+            Ofun::Network { .. } => "network",
+            Ofun::Execute { .. } => "exec",
+            Ofun::Environment { .. } => "env",
+            Ofun::Time => "time",
+            Ofun::Random => "random",
+            Ofun::Stdio => "stdio",
+            Ofun::Crypto => "crypto",
+            Ofun::Bridge { .. } => "bridge",
+        }
+    }
+}
+
+impl std::fmt::Display for Ofun {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Ofun::ReadFiles { root } => write!(f, "read({})", root.display()),
+            Ofun::WriteFiles { root } => write!(f, "write({})", root.display()),
+            Ofun::Network { domains } => write!(f, "network([{}])", domains.join(", ")),
+            Ofun::Execute { programs } => write!(f, "exec([{}])", programs.join(", ")),
+            Ofun::Environment { keys } => write!(f, "env([{}])", keys.join(", ")),
+            Ofun::Time => write!(f, "time"),
+            Ofun::Random => write!(f, "random"),
+            Ofun::Stdio => write!(f, "stdio"),
+            Ofun::Crypto => write!(f, "crypto"),
+            Ofun::Bridge { language } => write!(f, "bridge({language})"),
+        }
+    }
+}
+
 fn covers(granted: &Ofun, required: &Ofun) -> bool {
     match (granted, required) {
         (Ofun::ReadFiles { root: g }, Ofun::ReadFiles { root: r }) => {

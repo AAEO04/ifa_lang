@@ -277,14 +277,14 @@ impl Ogunda {
     /// # Security
     /// Commands and arguments are validated to prevent shell injection.
     pub fn sise(&self, command: &str, args: &[&str]) -> IfaResult<Output> {
-        Self::validate_command(command)?;
-        Self::validate_args(args)?;
         self.esu.enforce_crossroads(
             &crate::sandbox_shim::Ofun::Execute {
                 programs: vec![command.to_string()],
             },
             "Ogunda.sise",
         )?;
+        Self::validate_command(command)?;
+        Self::validate_args(args)?;
 
         Command::new(command)
             .args(args)
@@ -301,14 +301,14 @@ impl Ogunda {
 
     /// Spawn detached process (bẹ̀rẹ̀)
     pub fn bere(&self, command: &str, args: &[&str]) -> IfaResult<u32> {
-        Self::validate_command(command)?;
-        Self::validate_args(args)?;
         self.esu.enforce_crossroads(
             &crate::sandbox_shim::Ofun::Execute {
                 programs: vec![command.to_string()],
             },
             "Ogunda.bere",
         )?;
+        Self::validate_command(command)?;
+        Self::validate_args(args)?;
 
         let child = Command::new(command)
             .args(args)

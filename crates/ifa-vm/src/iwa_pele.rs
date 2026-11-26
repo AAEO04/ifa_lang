@@ -185,7 +185,7 @@ where
         attempts += 1;
         match f() {
             Ok(v) => return Ok(v),
-            Err(e) if attempts < max_attempts => {
+            Err(_e) if attempts < max_attempts => {
                 std::thread::sleep(std::time::Duration::from_millis(delay_ms));
                 delay_ms = (delay_ms * 2).min(5000);
             }

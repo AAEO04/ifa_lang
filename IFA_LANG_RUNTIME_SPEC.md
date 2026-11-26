@@ -91,7 +91,7 @@ Each section carries one of three implementation status markers:
 - **Value** — a runtime entity that can be stored, passed, or returned.
 - **Binding** — the association of a name to a value in a scope.
 - **Environment** — the full set of active bindings at a given point of execution.
-- **Runtime** — any of the three conforming implementations: AST interpreter, bytecode VM, or transpiler.
+- **Runtime** — either of the two active conforming implementations: bytecode VM (`ifa-vm`) or transpiler (`ifa-transpiler`). The legacy AST interpreter (`ifa-interpreter`) is archived.
 - **Conforming program** — a program that contains no constructs marked unsupported in the capability matrix for the chosen runtime.
 
 ---
@@ -130,7 +130,7 @@ ifa build  →  Transpiler to Rust + cargo build   —  Deployment tier
 - Supports the full Tier 1 and Tier 2 feature sets.
 - Reports errors with source location (requires source location threading through opcodes — see §17.4).
 
-**What it is not:** "Canonical" by declaration. The VM earns canonical status by passing the conformance suite (see §21). Until that milestone is reached, both runtimes have equal authority over the spec.
+**Status:** Canonical execution path. The legacy tree-walking interpreter has been archived; all execution proceeds through the bytecode VM (`ifa-vm`).
 
 #### `ifa build` — Deployment Tier
 
@@ -3760,9 +3760,7 @@ The complete IfáLang toolchain. Every command available after installing `ifa`.
 
 | Command | Description | Spec |
 |---------|-------------|------|
-| `ifa test` | Run test suite | §21 |
-| `ifa test --doc` | Run doc tests | §38 |
-| `ifa test --conformance` | Run conformance harness | §21 |
+| `ifa test [path]` | Run test suite matching `*_test.ifa` / `test_*.ifa` | §21 |
 
 ---
 
@@ -4575,7 +4573,7 @@ This is the Cargo/Go modules model: the lockfile is the source of truth for repr
 
 The IfáLang REPL (`ifa repl`) provides an interactive session for exploring the language, testing expressions, and iterating on programs without the overhead of writing and running a file. It is not a debugger — for step-by-step execution see §34.
 
-**Status:** The REPL is implemented on top of the AST interpreter (`ifa run`). It does not currently use the bytecode VM. §44.3 specifies the VM-based REPL that becomes available once the VM canonicalization gate (§21.2) is passed.
+**Status:** The REPL is implemented on top of the bytecode compiler and VM (`ifa-vm`). Each statement is compiled to bytecode and executed within an interactive VM session.
 
 ### 44.1 Activation
 

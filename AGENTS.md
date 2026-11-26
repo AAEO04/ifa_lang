@@ -10,7 +10,7 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 
 | Command | Notes |
 |---------|-------|
-| `ifa run <file>` | Interpreter. Bare filename auto-inserts `run` (line 374-383). |
+| `ifa run <file>` | Compiles to bytecode and executes on `ifa-vm`. Bare filename auto-inserts `run` (line 374-383). |
 | `ifa bytecode <file>` | Compile to `.ifab`. |
 | `ifa runb <file.ifab>` | **Requires matching `.ifa` source** for Babalawo verification (lines 611-632). |
 | `ifa check <file>` | Parses + runs Babalawo static analysis. |
@@ -29,26 +29,26 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 
 | Crate | Tests |
 |-------|-------|
-| `ifa-vm` | `tests/` — conformance (AST + VM + transpiler), closures, tailcalls, safety, async, okanran, handlers, proptest. Bench: `opcode_dispatch`. |
-| `ifa-cli` | `tests/conformance_tier1.rs` — runs `ifa` binary against `.ifa` files with `# expect:` comments. |
+| `ifa-vm` | `tests/` — conformance (VM + transpiler), closures, tailcalls, safety, async, okanran, handlers, `proptest_roundtrip`. Bench: `opcode_dispatch`. |
+| `ifa-cli` | `tests/conformance_tier1.rs`, `tests/cli_integration_tests.rs` — runs `ifa` binary against `.ifa` files with `# expect:` comments and CLI subcommands. |
 | `ifa-embedded` | `tests/cross_runtime.rs`, `semantic_parity.rs`, `yield_tests.rs`, `mmio_tests.rs`, `embedded_ptr_tests.rs`. |
 | `ifa-babalawo` | `tests/type_tests.rs`, `wisdom_tests.rs`. |
 | `ifa-sandbox` | `tests/security_tests.rs`, `capability_tests.rs`. |
 | `ifa-std` | `tests/crypto_tests.rs`. |
-| `ifa-bytecode` | `tests/stack_effects.rs`. |
+| `ifa-bytecode` | `tests/stack_effects.rs`, `tests/validator_tests.rs`. |
 | Property-based | proptest dev-dep in `ifa-vm/Cargo.toml` (line 75). |
 
 ## Crate architecture
 
 **Foundation** (no_std compatible):
 - `ifa-bytecode` — zero-deps `#![no_std]` `#![forbid(unsafe_code)]`; opcode instruction set + `.ifab` format.
-- `ifa-types` — `IfaValue` (Arc<Mutex>, thread-local) and `IfaShared` (Arc<RwLock/DashMap>, Send+Sync). Depends on `ifa-bytecode`.
+- `ifa-types` — `IfaValue` (Box<String>, IfaGc<T>, thread-local) and `IfaShared` (Arc<str>, Arc<RwLock>, DashMap, Send+Sync). Depends on `ifa-bytecode`.
 
 **Compilation pipeline**: `ifa-parser` (logos + pest) → `ifa-compiler` (AST → bytecode) → `ifa-bytecode`.
 
 **Single execution path**: bytecode `ifa-vm` (`IfaVM`). The tree-walking `ifa-interpreter` crate has been archived — all execution goes through the compilation pipeline above.
 
-**Standard library** (`ifa-std`): 16 Odù domains, feature-gated: `async_runtime`, `network`, `tui`, `crypto`, `backend`, `frontend`, `game`, `iot`, `ml`, `fusion`. Always-available: ogbe, oyeku, iwori, odi, irosu, owonrin, obara, okanran, ogunda, ika, oturupon, ofun. Gated: osa (`async_runtime`), otura (`network`), ose (`tui`), irete (`crypto`). Also: stacks/{crypto,backend,frontend,gamedev,ml,iot,fusion}, ffi (polyglot), infra/{cpu,gpu,storage,kernel,shaders,runtime}.
+**Standard library** (`ifa-std`): 16 Odù domains in `odu/`, feature-gated: `async_runtime`, `network`, `tui`, `crypto`. Always-available: ogbe, oyeku, iwori, odi, irosu, owonrin, obara, okanran, ogunda, ika, oturupon, ofun. Gated: osa (`async_runtime`), otura (`network`), ose (`tui`), irete (`crypto`). Hardware domains in `hardware/` (`cpu`, `gpu`, `storage`, `sys`). Cryptographic divination chain in `opele.rs`. Deprecated host FFI in `ffi.rs` (under optional `native_ffi` feature). Application stacks (`crypto`, `ml`, `gamedev`, etc.) are external packages, not built into `ifa-std`.
 
 **Capability security** (`ifa-sandbox`): `Ofun` enum (ReadFiles, WriteFiles, Network, Execute, Environment, Time, Random, Stdio, Bridge). Passed as `CapabilitySet` to `ifa-vm`.
 
@@ -67,4 +67,4 @@ Granular: `native`, `parallel` (rayon), `sysinfo`, `gpu` (wgpu), `persistence`, 
 - `ifa fmt` requires `--unstable` flag — will hard-error otherwise.
 - `.ifab` bytecode cannot run standalone: `ifa runb` re-parses the `.ifa` source for Babalawo integrity check before executing.
 - `ifa-bytecode` uses edition 2021 (not workspace edition 2024) and its own version 0.1.0.
-- `IfaValue` uses `Arc<Mutex>` / `Arc<str>` — not `Rc<RefCell>` despite what ARCHITECTURE.md claims. `IfaShared` uses `Arc<RwLock>` / `DashMap`.
+- `IfaValue` uses `Box<String>` for strings and `IfaGc<T>` / `Arc<Mutex>` for heap variants. `IfaShared` uses `Arc<str>` / `Arc<RwLock>` / `DashMap`.

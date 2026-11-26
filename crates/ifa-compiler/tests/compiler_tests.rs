@@ -1,40 +1,122 @@
+use ifa_bytecode::{OpCode, validate_bytecode};
 use ifa_compiler::Compiler;
 use ifa_parser::parse;
-use ifa_types::OpCode;
+use ifa_types::Bytecode;
+
+fn compile_ok(src: &str) -> Bytecode {
+    let program = parse(src).expect("parse should succeed");
+    let bytecode = Compiler::new("compiler_test")
+        .compile(&program)
+        .expect("compile should succeed");
+    assert_eq!(
+        validate_bytecode(&bytecode.code),
+        Ok(()),
+        "compiled bytecode must pass validator"
+    );
+    bytecode
+}
 
 #[test]
 fn test_compile_var_decl() {
-    let source = "let x = 42;";
-    let program = parse(source).expect("Failed to parse");
-    let compiler = Compiler::new("test");
-    let bytecode = compiler.compile(&program).expect("Failed to compile");
-
-    assert!(!bytecode.code.is_empty(), "Bytecode should not be empty");
-
-    let push_int = bytecode.code.iter().find(|&&b| b == OpCode::PushInt as u8);
-    assert!(push_int.is_some(), "Expected PushInt opcode in bytecode");
-
-    let store_global = bytecode
-        .code
-        .iter()
-        .find(|&&b| b == OpCode::StoreGlobal as u8);
-    assert!(
-        store_global.is_some(),
-        "Expected StoreGlobal opcode in bytecode"
-    );
-
-    assert_eq!(
-        *bytecode.code.last().unwrap(),
-        OpCode::Halt as u8,
-        "Bytecode must end with Halt"
-    );
+    let bc = compile_ok("ayanmo x = 42;");
+    assert!(!bc.code.is_empty());
+    assert!(bc.strings.iter().any(|s| s == "x"));
 }
 
 #[test]
 fn test_compile_empty_program() {
-    let program = parse("").unwrap();
-    let compiler = Compiler::new("test");
-    let bytecode = compiler.compile(&program).unwrap();
+    let bc = compile_ok("");
+    assert!(!bc.code.is_empty());
+}
 
-    assert_eq!(bytecode.code, vec![OpCode::Halt as u8]);
+#[test]
+fn test_compile_if_else_branching() {
+    let bc = compile_ok(
+        r#"
+        ayanmo a = 10;
+        ayanmo out = 0;
+        ti (a > 5) {
+            out = 100;
+        } bibẹkọ {
+            out = 200;
+        }
+        "#,
+    );
+    assert!(bc.code.contains(&(OpCode::JumpIfFalse as u8)));
+    assert!(bc.code.contains(&(OpCode::Jump as u8)));
+}
+
+#[test]
+fn test_compile_while_with_break_and_continue() {
+    let bc = compile_ok(
+        r#"
+        ayanmo i = 0;
+        nigba (i < 10) {
+            i += 1;
+            ti (i == 3) {
+                tesiwaju;
+            }
+            ti (i == 6) {
+                da;
+            }
+        }
+        "#,
+    );
+    assert!(bc.code.contains(&(OpCode::Jump as u8)));
+    assert!(bc.code.contains(&(OpCode::JumpIfFalse as u8)));
+}
+
+#[test]
+fn test_compile_closure_and_upvalues() {
+    let bc = compile_ok(
+        r#"
+        ese make_counter(start) {
+            ayanmo count = start;
+            ese inc() {
+                count = count + 1;
+                pada count;
+            }
+            pada inc;
+        }
+        "#,
+    );
+    assert!(bc.code.contains(&(OpCode::MakeClosure as u8)));
+}
+
+#[test]
+fn test_compile_match_statement() {
+    let bc = compile_ok(
+        r#"
+        ayanmo code = 404;
+        ayanmo msg = "";
+        yàn (code) {
+            200 => { msg = "ok"; }
+            404 => { msg = "not_found"; }
+            _ => { msg = "other"; }
+        }
+        "#,
+    );
+    assert!(bc.strings.iter().any(|s| s == "not_found"));
+}
+
+#[test]
+fn test_compile_try_catch() {
+    let bc = compile_ok(
+        r#"
+        gbiyanju {
+            ayanmo x = 1 / 0;
+        } gba (err) {
+            ayanmo y = 0;
+        }
+        "#,
+    );
+    assert!(bc.code.contains(&(OpCode::TryBegin as u8)));
+    assert!(bc.code.contains(&(OpCode::TryEnd as u8)));
+}
+
+#[test]
+fn test_compile_ayanfe_const_decl() {
+    let bc = compile_ok("ayanfe PI = 3;");
+    assert!(!bc.code.is_empty());
+    assert_eq!(bc.code.last().copied(), Some(OpCode::Halt as u8));
 }

@@ -30,16 +30,19 @@ Stream M: ifa-infra Crate Extraction  ← Needs F1–F7 wired AND A6 merged firs
 ```
 
 > [!IMPORTANT]
-> **📍 CURRENT EXECUTION CHECKPOINT — 2026-05-18 Audit**
+> **📍 CURRENT EXECUTION CHECKPOINT — 2026-11-24 Update**
 >
-> **Completed PRs:** PR-01 (A1–A4) ✅ | PR-05 (A6) ✅ | PR-08 (G1, G2) ✅ | PR-13 (F1, F3-F5, F7) ✅ | PR-14 (H2) ✅ | PR-15 (H3) ✅ | PR-17 (H1) ✅ | PR-19 (D1–D3) ✅ | PR-20 (D4–D6) ✅ | PR-27 (E5+I1) ✅ | PR-28 revised (I3) ✅ | PR-40 (M1+M2) ✅ | PR-41 (M3) ✅
+> **Completed PRs:** PR-01 (A1–A4) ✅ | PR-05 (A6) ✅ | PR-08 (G1, G2) ✅ | PR-13 (F1, F3-F5, F7) ✅ | PR-14 Stage 1 partial (`IfaValue` still `!Send` due to `IfaGc<T>`) | PR-15 (H3) ✅ | PR-17 (H1) ✅ | PR-19 (D1–D3) ✅ | PR-20 (D4–D6) ✅ | PR-27 (E5+I1) ✅ | PR-28 revised (I3) ✅ | PR-40 (M1+M2) ✅ | PR-41 (M3) ✅
 >
-> **Next PR:** PR-14 Stage 2 follow-up if reactive/shared UI work is active.
+> **Recent Hardening & Test Suite Fixes (2026-11-24):**
+> - Synced `odu_registry_dispatch!` fast-path IDs in `ifa-std/src/vm_registry.rs` (`Irosu`, `Owonrin`, `Osa`), added `Osa.duro`/`await`, and added `Owonrin.uuid` (`0x0505`) in `ifa-types/src/odu_metadata.rs`.
+> - Enforced `--unstable` on `ifa fmt`, 30s timeout on `ifa run --sandbox wasm`, and `# expect:` validation in `ifa test`.
+> - Added/updated `validator_tests.rs`, `compiler_tests.rs`, `proptest_roundtrip.rs`, `cli_integration_tests.rs`, `conformance_suite.rs`, and `conformance_tier1.rs`.
 >
-> **Critical blockers in order:**
-> 1. **PR-14 (H0 Stage 2 follow-up):** Parked until reactive/shared UI work is active
->
-> **H0 follow-up:** `PR-14` Stage 1 is complete; Stage 2 stays parked until reactive/shared UI work is active.
+> **Next Priorities:**
+> 1. **VM Refactoring (`E2`, `I2`):** Extract `ModuleLoader` and split `step()` in `ifa-vm/src/vm.rs`.
+> 2. **`IfaValue: Send` / `Sync` (`H0` / `I0`):** Resolve `IfaGc<T>` `NonNull`/`PhantomData<*mut ()>` `!Send` bound or complete NaN-boxing.
+> 3. **Source Maps (`K7`) & Build Cache (`L1`–`L2`).**
 
 
 ---

@@ -57,6 +57,9 @@ dirs = "5.0"
 rayon.workspace = true
 
 
+[dev-dependencies]
+ifa-embedded = { path = "../ifa-embedded", features = ["stm32", "rp2040", "esp32"] }
+
 [features]
 default = ["full"]
 full = [

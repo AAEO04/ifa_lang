@@ -58,12 +58,40 @@ impl Odi {
                 path.display()
             )));
         }
-        // File might not exist, canonicalize parent
+        // File might not exist; canonicalize the nearest existing ancestor and reject `..`
         let parent = path.parent().unwrap_or(Path::new(""));
-        let parent_canon = parent
-            .canonicalize()
-            .unwrap_or_else(|_| parent.to_path_buf());
-        let canonical = parent_canon.join(path.file_name().unwrap_or_default());
+        let canonical = if let Ok(parent_canon) = parent.canonicalize() {
+            parent_canon.join(path.file_name().unwrap_or_default())
+        } else {
+            let mut ancestor = parent;
+            let mut tail_parts: Vec<&std::ffi::OsStr> = Vec::new();
+            while !ancestor.as_os_str().is_empty() && !ancestor.exists() {
+                if let Some(name) = ancestor.file_name() {
+                    tail_parts.push(name);
+                }
+                ancestor = ancestor.parent().unwrap_or(Path::new(""));
+            }
+            for comp in path.components() {
+                if matches!(comp, std::path::Component::ParentDir) {
+                    return Err(IfaError::PermissionDenied(format!(
+                        "Path traversal forbidden in non-existent path: {}",
+                        path.display()
+                    )));
+                }
+            }
+            let base = if ancestor.as_os_str().is_empty() {
+                std::env::current_dir().map_err(|e| IfaError::IoError(e.to_string()))?
+            } else {
+                ancestor
+                    .canonicalize()
+                    .map_err(|e| IfaError::IoError(e.to_string()))?
+            };
+            let mut resolved = base;
+            for part in tail_parts.into_iter().rev() {
+                resolved.push(part);
+            }
+            resolved.join(path.file_name().unwrap_or_default())
+        };
 
         self.esu.enforce_crossroads(
             &Ofun::WriteFiles {

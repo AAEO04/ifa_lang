@@ -1,13 +1,12 @@
-//! # Ifá FFI - Foreign Function Interface
+//! # Ifá FFI - Legacy Native Foreign Function Interface
 //!
-//! Cross-language bridge for calling external libraries from Ifá-Lang.
-//!
-//! Design philosophy (Linus-approved):
-//! - Simple types, clear mappings
-//! - No fancy abstractions - just get the job done
-//! - Security by default (whitelist, not blacklist)
-//!
-//! The FFI architecture has been hardened per the v0.2 patch blueprint.
+//! **ARCHITECTURAL WARNING / DEPRECATION NOTICE:**
+//! Native dynamic library loading (`.so` / `.dll` via `libloading` / `libffi`) is
+//! architecturally deprecated in favor of WebAssembly sandboxed modules (`ifa-sandbox::OmniBox`).
+//! Per Ifá-Lang's security model, all third-party extensions must execute inside
+//! WASM isolation to preserve capability guarantees (`Ofun`) and bounded memory (`#opon`).
+//! This module is retained under the optional `native_ffi` feature flag for low-level
+//! tooling benchmarks, but is not exposed to the safe runtime dispatch table.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Deref;

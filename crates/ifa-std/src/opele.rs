@@ -682,6 +682,21 @@ pub fn cast_compound(depth: usize) -> CompoundOdu {
     CompoundOdu::new(ancestors)
 }
 
+/// Dynamic dispatch handler for Opele (Domain 17)
+pub fn dispatch(method: &str, _args: Vec<ifa_types::IfaValue>) -> ifa_types::IfaResult<ifa_types::IfaValue> {
+    match method {
+        "cast" | "da" => {
+            let odu = cast_compound(1);
+            Ok(ifa_types::IfaValue::str(odu.to_string()))
+        }
+        "compound" | "apapo" => {
+            let comp = cast_compound(2);
+            Ok(ifa_types::IfaValue::str(comp.to_string()))
+        }
+        _ => Err(ifa_types::IfaError::Custom(format!("Unknown Opele method: {}", method))),
+    }
+}
+
 /// Create a compound Odu from specific ancestors
 ///
 /// # Example

@@ -42,8 +42,9 @@ impl Esu {
             Ok(())
         } else {
             Err(IfaError::PermissionDenied(format!(
-                "Èṣù blocked '{}' at the crossroads",
-                call_site
+                "Èṣù blocked '{}' at the crossroads: needs the `{}` capability",
+                call_site,
+                requested_cap.family()
             )))
         }
     }
@@ -81,6 +82,21 @@ impl Esu {
             Err(poisoned) => poisoned.into_inner(),
         };
         guard.check(requested_cap)
+    }
+
+    /// True if any granted capability matches `predicate`.
+    ///
+    /// Used where the exact capability is not knowable at the check site
+    /// (for example an import path, which is only known once resolved).
+    pub fn allows_any<F>(&self, predicate: F) -> bool
+    where
+        F: Fn(&Ofun) -> bool,
+    {
+        let guard = match self.world_state.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.all().iter().any(predicate)
     }
 }
 

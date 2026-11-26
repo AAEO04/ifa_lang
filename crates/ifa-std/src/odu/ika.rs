@@ -24,8 +24,20 @@ impl_odu_domain!(
     "The Controller - Strings & Serialization"
 );
 
+const MAX_JSON_DEPTH: usize = 128;
+
 impl Ika {
     fn ifa_to_json_value(val: &IfaValue) -> IfaResult<serde_json::Value> {
+        Self::ifa_to_json_value_depth(val, 0)
+    }
+
+    fn ifa_to_json_value_depth(val: &IfaValue, depth: usize) -> IfaResult<serde_json::Value> {
+        if depth > MAX_JSON_DEPTH {
+            return Err(IfaError::Custom(format!(
+                "JSON error: nesting depth exceeded {}",
+                MAX_JSON_DEPTH
+            )));
+        }
         match val {
             IfaValue::Null => Ok(serde_json::Value::Null),
             IfaValue::Bool(b) => Ok(serde_json::Value::Bool(*b)),
@@ -37,14 +49,17 @@ impl Ika {
             IfaValue::List(items) => {
                 let mut out = Vec::with_capacity(items.len());
                 for item in items.iter() {
-                    out.push(Self::ifa_to_json_value(item)?);
+                    out.push(Self::ifa_to_json_value_depth(item, depth + 1)?);
                 }
                 Ok(serde_json::Value::Array(out))
             }
             IfaValue::Map(map) => {
                 let mut out = serde_json::Map::with_capacity(map.len());
                 for (key, value) in map.iter() {
-                    out.insert(key.to_string(), Self::ifa_to_json_value(value)?);
+                    out.insert(
+                        key.to_string(),
+                        Self::ifa_to_json_value_depth(value, depth + 1)?,
+                    );
                 }
                 Ok(serde_json::Value::Object(out))
             }
@@ -55,30 +70,41 @@ impl Ika {
         }
     }
 
-    fn json_value_to_ifa(value: serde_json::Value) -> IfaValue {
+    fn json_value_to_ifa(value: serde_json::Value) -> IfaResult<IfaValue> {
+        Self::json_value_to_ifa_depth(value, 0)
+    }
+
+    fn json_value_to_ifa_depth(value: serde_json::Value, depth: usize) -> IfaResult<IfaValue> {
+        if depth > MAX_JSON_DEPTH {
+            return Err(IfaError::Custom(format!(
+                "JSON error: nesting depth exceeded {}",
+                MAX_JSON_DEPTH
+            )));
+        }
         match value {
-            serde_json::Value::Null => IfaValue::Null,
-            serde_json::Value::Bool(b) => IfaValue::Bool(b),
+            serde_json::Value::Null => Ok(IfaValue::Null),
+            serde_json::Value::Bool(b) => Ok(IfaValue::Bool(b)),
             serde_json::Value::Number(n) => {
                 if let Some(i) = n.as_i64() {
-                    IfaValue::Int(i)
+                    Ok(IfaValue::Int(i))
                 } else {
-                    IfaValue::Float(n.as_f64().unwrap_or(0.0))
+                    Ok(IfaValue::Float(n.as_f64().unwrap_or(0.0)))
                 }
             }
-            serde_json::Value::String(s) => IfaValue::Str(s.into()),
-            serde_json::Value::Array(arr) => IfaValue::List(
-                arr.into_iter()
-                    .map(Self::json_value_to_ifa)
-                    .collect::<Vec<_>>()
-                    .into(),
-            ),
+            serde_json::Value::String(s) => Ok(IfaValue::Str(s.into())),
+            serde_json::Value::Array(arr) => {
+                let mut out = Vec::with_capacity(arr.len());
+                for item in arr {
+                    out.push(Self::json_value_to_ifa_depth(item, depth + 1)?);
+                }
+                Ok(IfaValue::List(out.into()))
+            }
             serde_json::Value::Object(obj) => {
                 let mut map = HashMap::with_capacity(obj.len());
                 for (key, value) in obj {
-                    map.insert(key, Self::json_value_to_ifa(value));
+                    map.insert(key, Self::json_value_to_ifa_depth(value, depth + 1)?);
                 }
-                IfaValue::map(map)
+                Ok(IfaValue::map(map))
             }
         }
     }
@@ -172,7 +198,7 @@ impl Ika {
     pub fn yi_pada_json(&self, json: &str) -> IfaResult<IfaValue> {
         let value: serde_json::Value = serde_json::from_str(json)
             .map_err(|e| IfaError::Custom(format!("JSON error: {}", e)))?;
-        Ok(Self::json_value_to_ifa(value))
+        Self::json_value_to_ifa(value)
     }
 
     /// URL Encode (bo_asiri_url)
@@ -439,7 +465,7 @@ mod tests {
     fn test_json_serialization() {
         let ika = Ika;
         let mut map = HashMap::new();
-        map.insert("key".into(), IfaValue::Str("value".into()));
+        map.insert("key".into(), IfaValue::str("value"));
         map.insert("number".into(), IfaValue::Int(42));
         let val = IfaValue::Map(map.into());
 
@@ -449,7 +475,7 @@ mod tests {
 
         let deserialized = ika.yi_pada_json(&json).unwrap();
         if let IfaValue::Map(m) = deserialized {
-            assert_eq!(m.get("key"), Some(&IfaValue::Str("value".into())));
+            assert_eq!(m.get("key"), Some(&IfaValue::str("value")));
             assert_eq!(m.get("number"), Some(&IfaValue::Int(42)));
         } else {
             panic!("Expected Map");
@@ -462,10 +488,10 @@ mod tests {
         let rows = IfaValue::List(
             vec![
                 IfaValue::List(
-                    vec![IfaValue::Str("Name".into()), IfaValue::Str("Age".into())].into(),
+                    vec![IfaValue::str("Name"), IfaValue::str("Age")].into(),
                 ),
-                IfaValue::List(vec![IfaValue::Str("Alice".into()), IfaValue::Int(30)].into()),
-                IfaValue::List(vec![IfaValue::Str("Bob".into()), IfaValue::Int(25)].into()),
+                IfaValue::List(vec![IfaValue::str("Alice"), IfaValue::Int(30)].into()),
+                IfaValue::List(vec![IfaValue::str("Bob"), IfaValue::Int(25)].into()),
             ]
             .into(),
         );
@@ -480,7 +506,7 @@ mod tests {
         if let IfaValue::List(l) = parsed {
             assert_eq!(l.len(), 3);
             if let IfaValue::List(r0) = &l[0] {
-                assert_eq!(r0[0], IfaValue::Str("Name".into()));
+                assert_eq!(r0[0], IfaValue::str("Name"));
             }
         }
     }

@@ -589,7 +589,6 @@ pub(crate) fn check_statement(
         Statement::Ase { .. }
         | Statement::Abo { .. }
         | Statement::Taboo { .. }
-        | Statement::Opon { .. }
         | Statement::Import { .. } => {
             // These are top-level declarations handled during scan_statement_for_defs
         }

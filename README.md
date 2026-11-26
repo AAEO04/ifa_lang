@@ -11,7 +11,7 @@ Ifá-Lang architecture is divided into two inseparable halves:
 ## 🚀 Key Features
 
 - **Unified VM Architecture**: A single, high-performance execution path for both REPL sessions and production binaries.
-- **Capability-Based Security (`#opon`)**: Fine-grained hardware access control via the Òfún domain and `CapabilitySet`. The `Opon` managed heap provides RAII-based memory safety.
+- **Bounded Memory (`#opon`) & Capability Security (`Ofun`)**: Explicit heap sizing profiles (`#opon kekere|arinrin|nla|ailopin`) combined with fine-grained capability enforcement via the Òfún domain and `CapabilitySet` on hosted tiers.
 - **16 Odù Domains**: Standard library organized into 16 functional domains from **Ògbe** (system lifecycle) to **Òfún** (permissions), plus hardware domains (CPU/GPU/Storage/Sys).
 - **Ìwà Pẹ̀lẹ́ Diagnostics**: Error messages enriched with Yoruba proverbs via the `iwa_pele` system, guiding developers toward better architectural "character".
 

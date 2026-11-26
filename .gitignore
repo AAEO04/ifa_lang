@@ -93,3 +93,14 @@ clippy_out.txt
 implementatiohhn_plan.md
 implementation_plan.md
 
+
+# =============================================================================
+# Local scratch / diagnostics (never part of the build)
+# =============================================================================
+.ifa_cache/
+/clippy_out.txt
+/data.db
+/parse_test.rs
+/fix_debt.py
+/verify_patch.ifa
+/test.ifa

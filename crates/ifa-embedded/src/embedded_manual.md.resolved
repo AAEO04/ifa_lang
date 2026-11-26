@@ -238,17 +238,19 @@ To move your code from your computer to the "Bare Metal", you need a **Link**.
     *   **USB**: Some chips (like RP2040/Pico) can be flashed directly via USB.
     *   **Probe/Programmer**: For professional work (and debugging), you use a tool like an **ST-Link** or **J-Link**.
 
-2.  **The Command**:
-    Ifá-Lang has a built-in flasher (powered by `probe-rs`).
+2.  **Flashing to Hardware**:
+    Flashing delegates to established, vendor-tested flashing tools:
+    * **ESP32**: Flash firmware image via `esptool.py` (`esptool.py write_flash 0x0 <image.bin>`)
+    * **RP2040**: Copy generated `.uf2` image or use `picotool` (`picotool load -f <image.uf2>`)
+    * **STM32**: Flash ELF image using `probe-rs` or `st-flash` (`probe-rs run --chip <chip> <image.elf>`)
 
+    To deploy:
     ```bash
-    # Syntax: ifa flash --target <chip_name> --port <serial_port> <file>
-    
-    # Example for ESP32
-    ifa flash --target esp32 --port COM3 blink.ifa
-    
-    # Example for STM32 via Probe
-    ifa flash --target stm32f4 my_robot.ifa
+    # 1. Compile Ifá code to embedded bytecode
+    ifa bytecode -o firmware.bin app.ifa
+
+    # 2. Flash using the vendor tool for your board
+    esptool.py --chip esp32 --port /dev/ttyUSB0 write_flash 0x10000 firmware.bin
     ```
 
 ---

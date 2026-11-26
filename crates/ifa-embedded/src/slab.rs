@@ -1,3 +1,4 @@
+#[cfg(target_has_atomic = "ptr")]
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 #[cfg(feature = "alloc")]
@@ -52,6 +53,7 @@ impl SlabClass {
 }
 
 /// Generic slab tracker that manages free/allocated slots via an atomic bitmap.
+#[cfg(target_has_atomic = "ptr")]
 pub struct SlabTracker {
     pub slot_size: u64,
     pub slot_count: usize,
@@ -61,6 +63,7 @@ pub struct SlabTracker {
     pub free_bitmap: heapless::Vec<AtomicUsize, 64>, // supports up to 4096 slots
 }
 
+#[cfg(target_has_atomic = "ptr")]
 impl SlabTracker {
     pub fn new(slot_size: u64, slot_count: usize) -> Self {
         let words = slot_count.div_ceil(64);

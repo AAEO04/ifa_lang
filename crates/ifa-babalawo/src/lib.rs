@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod checks;
+pub mod capability_check;
 mod diagnose;
 pub mod effects;
 mod history;
@@ -19,12 +20,16 @@ mod taboo;
 mod target_check;
 mod wisdom;
 
+pub use capability_check::{CAPABILITY_UNDECLARED, report_undeclared};
 pub use checks::{
     BabalawoConfig, LintContext, analyze_program, check_program, check_program_with_config,
 };
 pub use diagnose::{Babalawo, Diagnostic, LintError, Severity};
 pub use history::{StateHistoryBuffer, StateSnapshot};
-pub use infer::infer_capabilities;
+pub use infer::{
+    CapabilityRequirement, infer_capabilities, infer_capabilities_in, infer_requirements,
+    infer_requirements_in,
+};
 pub use inference::infer_expression_type;
 pub use iwa::{IwaEngine, LIFECYCLE_RULES, ResourceDebt};
 pub use metadata::{

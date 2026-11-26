@@ -6,9 +6,8 @@ This document describes where Ifa-Lang is strong, where it is weaker than establ
 
 Ifa-Lang is a multi-backend systems and application language with:
 
-- a tree-walking interpreter for direct AST execution
-- a bytecode VM for faster and more controlled runtime execution
-- a transpilation path for Rust-hosted deployment
+- a bytecode VM (`ifa-vm`) for controlled runtime execution (the legacy AST tree-walking interpreter has been archived)
+- a transpilation path (`ifa-transpiler`) for Rust-hosted native deployment
 - explicit capability and domain concepts in the language model
 - a bounded-memory design vocabulary through `#opon`
 
@@ -28,8 +27,8 @@ The language exposes runtime concerns directly:
 
 - memory profile via `#opon`
 - domain calls via named `Odu` spaces
-- capability-aware execution in the interpreter
-- VM and AST backends that can be compared against the same source
+- capability-aware execution via `Ofun` and `Esu`
+- VM and transpiler backends that can be compared against the same source
 
 That is better than many dynamic languages where runtime cost and runtime authority are mostly implicit.
 
@@ -60,9 +59,9 @@ The language model already leans toward:
 
 That is useful for automation systems, embedded controllers, interpretable business flows, language tooling, and educational runtimes.
 
-### 5. VM path gives headroom beyond the interpreter
+### 5. VM path gives headroom beyond legacy interpreters
 
-Compared with the AST interpreter, the VM can become:
+Compared with legacy tree-walking interpreters, the VM is:
 
 - faster
 - easier to bound
@@ -76,22 +75,11 @@ This is one of the project's best architectural decisions. It gives Ifa-Lang a p
 
 Ifa-Lang should be understood in tiers, not as a single number.
 
-### AST interpreter
-
-The AST interpreter is the slowest path. It is useful for:
-
-- debugging
-- conformance checks
-- rapid semantic iteration
-- environments where transparency matters more than throughput
-
-It should not be expected to compete with Rust, Zig, C, or optimized JVM/.NET code.
-
 ### Bytecode VM
 
-The VM is the real performance path inside the project. Its advantages are:
+The VM (`ifa-vm`) is the primary execution path inside the project (the legacy AST interpreter having been archived). Its advantages are:
 
-- lower dispatch overhead than the AST interpreter
+- lower dispatch overhead than tree-walking interpreters
 - better control over execution state
 - better opportunities for bounded memory and cooperative suspension
 - cleaner embedding story than a source interpreter
@@ -233,7 +221,7 @@ Zig is a systems language. Ifa-Lang is a language-runtime platform. Zig is for o
 
 The project's strongest design choices are:
 
-- separate AST, VM, and transpiler paths
+- paired VM and transpiler execution paths
 - explicit runtime concepts instead of hidden policy
 - domain-oriented dispatch model
 - language identity that is not just copied syntax

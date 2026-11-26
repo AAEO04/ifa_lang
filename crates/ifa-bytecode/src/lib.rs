@@ -27,8 +27,18 @@ pub use error::{ErrorCode, InvalidOpCode};
 
 /// Bytecode validation
 pub mod validator;
+pub use validator::any_opcode;
 #[cfg(feature = "alloc")]
 pub use validator::validate_bytecode;
+
+/// Target profile determining operand widths and supported instruction set
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum TargetProfile {
+    /// 64-bit desktop / hosted profile (i64, f64, full opcode set)
+    Native64,
+    /// 32-bit embedded profile for microcontrollers (i32, f32, bounded, no dynamic allocation)
+    Embedded32,
+}
 
 /// Embedded Opcode Definition
 pub mod embedded;
@@ -511,6 +521,69 @@ impl OpCode {
             OpCode::EpochBegin => "epoch_begin",
             OpCode::EpochEnd => "epoch_end",
             OpCode::SetOriLimit => "set_ori_limit",
+        }
+    }
+
+    /// Get the number of operand bytes under a specific target profile.
+    ///
+    /// Returns `None` if the opcode is unsupported under that profile.
+    pub const fn operand_bytes_for_profile(self, profile: TargetProfile) -> Option<usize> {
+        match profile {
+            TargetProfile::Native64 => self.operand_bytes(),
+            TargetProfile::Embedded32 => match self {
+                // Zero-operand instructions supported on embedded
+                OpCode::Pop
+                | OpCode::Dup
+                | OpCode::PushNull
+                | OpCode::PushTrue
+                | OpCode::PushFalse
+                | OpCode::Add
+                | OpCode::Sub
+                | OpCode::Mul
+                | OpCode::Div
+                | OpCode::Mod
+                | OpCode::Neg
+                | OpCode::Eq
+                | OpCode::Ne
+                | OpCode::Lt
+                | OpCode::Le
+                | OpCode::Gt
+                | OpCode::Ge
+                | OpCode::Not
+                | OpCode::Return
+                | OpCode::Halt
+                | OpCode::Load32
+                | OpCode::Store32
+                | OpCode::Load8
+                | OpCode::Load16
+                | OpCode::Store8
+                | OpCode::Store16
+                | OpCode::Print
+                | OpCode::PrintRaw => Some(0),
+
+                // 1-byte operands on embedded (e.g. 1-byte local index)
+                OpCode::LoadLocal | OpCode::StoreLocal => Some(1),
+
+                // 2-byte operands on embedded (jump offsets, string indices)
+                OpCode::Jump | OpCode::JumpIfTrue | OpCode::JumpIfFalse | OpCode::PushStr => Some(2),
+
+                // 3-byte operand for Call: 2-byte target address + 1-byte arg count
+                OpCode::Call => Some(3),
+
+                // 4-byte operands on embedded (i32/f32 literals, 32-bit addresses, 4-byte yield hint)
+                OpCode::PushInt | OpCode::PushFloat | OpCode::Ref | OpCode::Yield => Some(4),
+
+                // All other opcodes are NOT supported on embedded profile (fail closed)
+                _ => None,
+            },
+        }
+    }
+
+    /// Check if the opcode is supported under a target profile
+    pub const fn is_supported_on(self, profile: TargetProfile) -> bool {
+        match profile {
+            TargetProfile::Native64 => true,
+            TargetProfile::Embedded32 => self.operand_bytes_for_profile(profile).is_some(),
         }
     }
 

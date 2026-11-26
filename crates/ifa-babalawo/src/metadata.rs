@@ -12,7 +12,7 @@ pub struct OduMethodDescriptor {
 
 pub fn validate_odu_call(domain: &OduDomain, method: &str) -> Option<&'static str> {
     if domain.is_reserved() {
-        return None;
+        return Some("Reserved pseudo-domain has no direct call dispatch");
     }
     if is_valid_odu_method(domain, method) {
         None
@@ -27,7 +27,7 @@ pub fn validate_odu_call(domain: &OduDomain, method: &str) -> Option<&'static st
 }
 
 pub fn domain_has_method(domain: &OduDomain, method: &str) -> bool {
-    domain.is_reserved() || is_valid_odu_method(domain, method)
+    !domain.is_reserved() && is_valid_odu_method(domain, method)
 }
 
 pub fn list_methods_for_domain(domain: &OduDomain) -> Vec<&'static str> {

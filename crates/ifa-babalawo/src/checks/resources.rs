@@ -1,5 +1,4 @@
 use super::*;
-use ifa_types::ast::*;
 
 /// Check for unused variables
 pub(crate) fn check_unused_vars(ctx: &LintContext, baba: &mut Babalawo, file: &str) {

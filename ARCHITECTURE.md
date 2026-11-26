@@ -11,11 +11,16 @@ Ifá-Lang is a modular, tiered programming language ecosystem based on Yoruba co
 - **ifa-types**: Shared type system and data structures
 
 ### Layer 2: Core Runtime Layer  
-- **ifa-vm**: Stack-based bytecode VM with opon (managed heap), ebo (scoped epochs), ajose (reactive signals), and iwa_pele (graceful error handling)
+- **ifa-vm**: Stack-based bytecode VM with opon (managed heap), ebo (scoped epochs), internal signal reactivity (`ifa_vm::ajose::Signal`), and iwa_pele (graceful error handling)
 - **ifa-parser**: Lexer (logos) + PEG parser (pest) → AST
 - **ifa-compiler**: AST → bytecode compilation  
 - **ifa-transpiler**: AST → Rust source for native binary builds
 - **ifa-interpreter**: *(archived)* Tree-walking interpreter — execution logic superseded by ifa-vm
+
+> [!NOTE]
+> **Domain 16 (Àjọṣe / Coop) vs Reactive Signals:**
+> - In source syntax, `ajose` (Domain 16) designates **Foreign Interoperability Boundaries** (sandboxed `.wasm` plugins via `ifa-sandbox::OmniBox`).
+> - The internal Rust reactivity framework in `ifa-vm::ajose` powers signal-based data binding across epochs. They are distinct subsystems.
 
 ### Layer 3: Standard Library Layer
 - **ifa-std**: 16 Odù domains + specialized stacks + infrastructure
@@ -104,7 +109,7 @@ The core runtime is split across several focused crates rather than a monolithic
 **Purpose**: Stack-based bytecode interpreter
 
 **Core Components**:
-- `vm.rs` - Stack-based virtual machine (3204 lines, opcode dispatch loop)
+- `vm.rs` - Stack-based virtual machine (~3,700 lines, opcode dispatch loop)
 - `opon.rs` - "Calabash" managed heap with `EboEpoch` for scoped allocation
 - `ebo.rs` - Rust `defer!()` macro + `Ebo`/`EboScope` RAII guards
 - `ajose.rs` - Àjọṣe reactive relationships: Signal, Computed, effect (619 lines)
@@ -114,8 +119,8 @@ The core runtime is split across several focused crates rather than a monolithic
 - `actor.rs` - Actor table for concurrent execution
 - `oracle.rs` - Runtime oracle for diagnostics
 - `module_resolver.rs` - Module resolution for multi-file programs
-- `vm_ikin.rs` - Ikin static analysis optimization module
-- `vm_iroke.rs` - Iroke execution optimization module
+- `vm_ikin.rs` - Ikin string intern/constant pool (`MAX_INTERNED_STRINGS = 65_536`)
+- `vm_iroke.rs` - Iroke instruction fetch and execution budget helper
 - `ast.rs` - Bytecode AST extensions (re-exports ifa-types AST)
 - `bytecode.rs` - Bytecode deserialization and format handling
 - `value.rs` - VM-specific value helpers
@@ -253,7 +258,7 @@ The core runtime is split across several focused crates rather than a monolithic
 **Core Components**:
 - AST-based code formatting
 - Configurable style rules
-- Integration with ifa-core parser
+- Integration with `ifa-parser`
 - IDE integration support
 
 ---
@@ -291,10 +296,9 @@ Ifá-Lang uses a split-type architecture balancing performance with scalability.
 
 #### `IfaValue` (The Hut 🛖)
 - **Use Case**: VM inner loop, bytecode ops, and standard library
-- **Semantics**: Thread-safe, Send + Sync (uses `Arc` internally)
-- **Reference Counting**: `Arc<T>` for heap variants (List, Map); `CompactString` for Str
-- **Performance**: Fast atomic reference counting, inline primitive variants
-- **Variants**: `Null`, `Bool`, `Int(i64)`, `Float(f64)`, `Str`, `List`, `Map`, `Fn`, `Closure`, `Future`, `Actor`
+- **Semantics**: Single-threaded VM value enum (`!Send` / `!Sync` while `IfaGc<T>` uses `NonNull`/`PhantomData<*mut ()>`; `IfaShared` handles thread-safe sharing)
+- **Storage**: `Box<String>` for `Str`; `Arc<T>` / `IfaGc<T>` for heap variants
+- **Variants**: `Null`, `Bool`, `Int(i64)`, `Float(f64)`, `Str`, `List`, `Map`, `Set`, `Object`, `Fn`, `Closure`, `Future`, `Actor`, `Resource`, etc.
 
 #### `IfaShared` (The Village 🏘️)
 - **Use Case**: Global registry, worker threads, messaging
@@ -348,7 +352,7 @@ Native Binary
 ## Cross-Runtime Compatibility
 
 ### Bytecode Portability
-- **`.ifab` Format**: Write-once, run-anywhere (within resource limits)
+- **`.ifab` Format**: Portable bytecode container (`ifa runb` requires the matching `.ifa` source for Babalawo verification unless `--force` is passed)
 - **Constant Pool**: Abstracts strings and large numbers for streaming
 - **Error Codes**: Unified `ErrorCode` ensures consistent error meanings
 
@@ -378,8 +382,8 @@ Native Binary
 
 ### Capability-Based Security
 - **ResourceToken**: Capability-based resource access control
-- **Sandbox**: WASM-based isolation for untrusted code
-- **Permissions**: Òfún domain for permission management
+- **Sandbox**: `OmniBox` (Wasmtime WASM sandbox) and `Igbale` (`ifa run --sandbox wasm` currently enforces host capability restrictions + a 30s timeout pending `.ifa` → `.wasm` compilation)
+- **Permissions**: Òfún domain for permission management and Èṣù crossroads enforcement
 - **Safe Defaults**: All operations require explicit capabilities
 
 ### Memory Safety
@@ -393,11 +397,11 @@ Native Binary
 ## Performance Architecture
 
 ### Optimization Strategies
-- **Ikin**: Specialized VM optimizations
-- **Iroke**: Advanced execution optimizations
+- **Ikin**: Capped string intern/constant pool (`MAX_INTERNED_STRINGS = 65_536`)
+- **Iroke**: Instruction fetch and fuel/budget checking
 - **Parallel Processing**: Rayon-based parallel operations
 - **GPU Acceleration**: WGPU compute shader integration
-- **Memory Efficiency**: Arc-based shared ownership with inline primitive variants
+- **Memory Efficiency**: `IfaShared` for thread-safe sharing; `IfaValue` for single-threaded VM execution
 
 ### Benchmarking
 - **Criterion**: Performance benchmarking suite
@@ -415,9 +419,9 @@ Native Binary
 - **Benchmark Tests**: Performance regression testing
 
 ### Quality Assurance
-- **Clippy**: Lint enforcement for code quality
-- **Documentation**: Comprehensive API documentation
-- **Examples**: Working code examples for all features
+- **Clippy / Rustc**: Static lint checks and compiler warnings
+- **Documentation**: Crate and language specification documentation
+- **Examples**: Working code examples and conformance tests
 
 ---
 
@@ -435,4 +439,4 @@ Native Binary
 - **Ìwà Pẹ̀lẹ️**: Graceful error handling and character
 - **Opon**: Calabash metaphor for memory container
 
-This architecture represents a complete, production-ready programming language ecosystem that bridges traditional Yoruba wisdom with modern software engineering principles.
+This architecture outlines the modular design of the Ifá-Lang ecosystem, bridging traditional Yoruba concepts with modern systems engineering as the runtime matures toward 1.0.

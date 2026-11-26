@@ -19,12 +19,25 @@
 
 #![cfg_attr(not(test), no_std)]
 
+#[cfg(feature = "alloc")]
 extern crate alloc;
 
+#[cfg(feature = "alloc")]
 use alloc::string::String;
-use core::fmt;
+use core::fmt::{self, Write as _};
 use heapless::Vec as HVec;
-use ifa_bytecode::embedded::EmbeddedOpCode;
+use ifa_bytecode::OpCode;
+
+pub use embedded_ikin::EmbeddedImage;
+
+/// Fixed-depth call frame for subroutines on embedded targets
+#[derive(Debug, Clone, Copy)]
+pub struct CallFrame {
+    /// Return instruction pointer
+    pub return_ip: usize,
+    /// Stack index where this frame's locals/parameters start
+    pub locals_base: usize,
+}
 
 // Embedded optimizations with Ikin & Iroke
 // Embedded optimizations with Ikin & Iroke
@@ -48,7 +61,7 @@ pub mod slab;
 // =============================================================================
 
 /// Embedded runtime errors
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmbeddedError {
     /// Stack overflow
     StackOverflow,
@@ -63,7 +76,9 @@ pub enum EmbeddedError {
     /// Invalid bytecode format
     InvalidBytecode,
     /// HAL error
-    HalError(String),
+    HalError(&'static str),
+    /// Call stack overflow
+    CallStackOverflow,
 }
 
 impl fmt::Display for EmbeddedError {
@@ -76,6 +91,7 @@ impl fmt::Display for EmbeddedError {
             Self::MemoryOutOfBounds => write!(f, "Memory access out of bounds"),
             Self::InvalidBytecode => write!(f, "Invalid bytecode format"),
             Self::HalError(msg) => write!(f, "HAL error: {}", msg),
+            Self::CallStackOverflow => write!(f, "Call stack overflow"),
         }
     }
 }
@@ -317,6 +333,8 @@ impl EmbeddedValue {
 pub struct EmbeddedVm<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> {
     /// Value stack (fixed size)
     stack: HVec<EmbeddedValue, STACK_SIZE>,
+    /// Call frame stack (fixed depth for functions)
+    frames: HVec<CallFrame, 16>,
     /// Local variables (fixed size)
     locals: HVec<EmbeddedValue, 32>,
     /// Opon (Memory) for pointer operations (fixed size)
@@ -329,6 +347,8 @@ pub struct EmbeddedVm<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> {
     config: EmbeddedConfig,
     /// Optional MMIO bus
     mmio: Option<&'a mut dyn MmioBus>,
+    /// Optional Serial UART output for `Print` / `PrintRaw`
+    serial: Option<&'a mut dyn Serial>,
     /// Optional Flash Constant Pool
     pub ikin: Option<embedded_ikin::EmbeddedIkin<'a>>,
 }
@@ -338,12 +358,14 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
     pub fn new(config: EmbeddedConfig) -> Self {
         EmbeddedVm {
             stack: HVec::new(),
+            frames: HVec::new(),
             locals: HVec::new(),
             opon: HVec::new(),
             ip: 0,
             running: false,
             config,
             mmio: None,
+            serial: None,
             ikin: None,
         }
     }
@@ -353,14 +375,30 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
         self.mmio = Some(bus);
     }
 
+    /// Attach Serial UART peripheral for `Irosu.fo` / `Irosu.so` diagnostics
+    pub fn attach_serial(&mut self, serial: &'a mut dyn Serial) {
+        self.serial = Some(serial);
+    }
+
     /// Attach Flash Constant Pool (Ikin)
     pub fn attach_ikin(&mut self, ikin: embedded_ikin::EmbeddedIkin<'a>) {
         self.ikin = Some(ikin);
     }
 
+    /// Parse an `IFAE` binary container, attach its Flash `Ikin` pool to this VM,
+    /// and return the executable 32-bit instruction slice.
+    pub fn load_image(&mut self, image_bytes: &'a [u8]) -> EmbeddedResult<&'a [u8]> {
+        let img = embedded_ikin::EmbeddedImage::parse(image_bytes)?;
+        if img.has_header {
+            self.ikin = Some(img.ikin);
+        }
+        Ok(img.code)
+    }
+
     /// Reset VM state
     pub fn reset(&mut self) {
         self.stack.clear();
+        self.frames.clear();
         self.locals.clear();
         self.opon.clear();
         self.ip = 0;
@@ -402,6 +440,16 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
     pub fn start(&mut self, code: &[u8]) -> EmbeddedResult<VmExit> {
         self.reset();
         self.resume_with_hook(code, || false)
+    }
+
+    /// Get reference to a local variable by index
+    pub fn get_local(&self, idx: usize) -> Option<&EmbeddedValue> {
+        self.locals.get(idx)
+    }
+
+    /// Read all current locals
+    pub fn locals(&self) -> &[EmbeddedValue] {
+        &self.locals
     }
 
     /// Resume execution (legacy)
@@ -486,20 +534,28 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
     /// Resume execution with a polling hook
     /// The hook returns `true` if execution should yield immediately.
     /// Optimized to only poll on branching instructions to minimize interrupt latency overhead.
-    pub fn resume_with_hook<F>(&mut self, code: &[u8], mut hook: F) -> EmbeddedResult<VmExit>
+    pub fn resume_with_hook<F>(&mut self, raw_code: &[u8], mut hook: F) -> EmbeddedResult<VmExit>
     where
         F: FnMut() -> bool,
     {
+        let image = embedded_ikin::EmbeddedImage::parse(raw_code)?;
+        let code = image.code;
+        let inline_ikin = if image.has_header {
+            Some(image.ikin)
+        } else {
+            None
+        };
+
         self.running = true;
 
         while self.running && self.ip < code.len() {
             let opcode_byte = self.read_u8(code)?;
-            let opcode = EmbeddedOpCode::from_byte(opcode_byte)
+            let opcode = OpCode::from_u8(opcode_byte)
                 .ok_or(EmbeddedError::UnknownOpcode(opcode_byte))?;
 
             // Poll Iroke only on potentially long-running boundaries (jumps/loops)
             match opcode {
-                EmbeddedOpCode::Jump | EmbeddedOpCode::JumpIfFalse => {
+                OpCode::Jump | OpCode::JumpIfTrue | OpCode::JumpIfFalse => {
                     if hook() {
                         // Revert IP so we re-execute the jump after yielding
                         self.ip -= 1;
@@ -510,31 +566,31 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
             }
 
             match opcode {
-                EmbeddedOpCode::PushNull => {
+                OpCode::PushNull => {
                     self.push(EmbeddedValue::Null)?;
                 }
-                EmbeddedOpCode::PushInt => {
+                OpCode::PushInt => {
                     let value = self.read_i32(code)?;
                     self.push(EmbeddedValue::Int(value as IfaInt))?;
                 }
-                EmbeddedOpCode::PushFloat => {
+                OpCode::PushFloat => {
                     let value = self.read_f32(code)?;
                     self.push(EmbeddedValue::Float(value as IfaFloat))?;
                 }
-                EmbeddedOpCode::PushTrue => {
+                OpCode::PushTrue => {
                     self.push(EmbeddedValue::Bool(true))?;
                 }
-                EmbeddedOpCode::PushFalse => {
+                OpCode::PushFalse => {
                     self.push(EmbeddedValue::Bool(false))?;
                 }
-                EmbeddedOpCode::Pop => {
+                OpCode::Pop => {
                     self.pop()?;
                 }
-                EmbeddedOpCode::Dup => {
+                OpCode::Dup => {
                     let value = self.peek()?;
                     self.push(value)?;
                 }
-                EmbeddedOpCode::Add => {
+                OpCode::Add => {
                     let b = self.pop()?;
                     let a = self.pop()?;
                     let result = match (a, b) {
@@ -554,7 +610,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                     };
                     self.push(result)?;
                 }
-                EmbeddedOpCode::Sub => {
+                OpCode::Sub => {
                     let b = self.pop()?;
                     let a = self.pop()?;
                     let result = match (a, b) {
@@ -568,7 +624,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                     };
                     self.push(result)?;
                 }
-                EmbeddedOpCode::Mul => {
+                OpCode::Mul => {
                     let b = self.pop()?;
                     let a = self.pop()?;
                     let result = match (a, b) {
@@ -582,7 +638,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                     };
                     self.push(result)?;
                 }
-                EmbeddedOpCode::Div => {
+                OpCode::Div => {
                     let b = self.pop()?;
                     let a = self.pop()?;
                     let result = match (a, b) {
@@ -602,12 +658,40 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                     };
                     self.push(result)?;
                 }
-                EmbeddedOpCode::Eq => {
+                OpCode::Mod => {
+                    let b = self.pop()?;
+                    let a = self.pop()?;
+                    let result = match (a, b) {
+                        (EmbeddedValue::Int(x), EmbeddedValue::Int(y)) => {
+                            if y == 0 {
+                                return Err(EmbeddedError::DivisionByZero);
+                            }
+                            EmbeddedValue::Int(x % y)
+                        }
+                        _ => EmbeddedValue::Null,
+                    };
+                    self.push(result)?;
+                }
+                OpCode::Neg => {
+                    let a = self.pop()?;
+                    let result = match a {
+                        EmbeddedValue::Int(x) => EmbeddedValue::Int(x.wrapping_neg()),
+                        EmbeddedValue::Float(x) => EmbeddedValue::Float(-x),
+                        _ => EmbeddedValue::Null,
+                    };
+                    self.push(result)?;
+                }
+                OpCode::Eq => {
                     let b = self.pop()?;
                     let a = self.pop()?;
                     self.push(EmbeddedValue::Bool(a == b))?;
                 }
-                EmbeddedOpCode::Lt => {
+                OpCode::Ne => {
+                    let b = self.pop()?;
+                    let a = self.pop()?;
+                    self.push(EmbeddedValue::Bool(a != b))?;
+                }
+                OpCode::Lt => {
                     let b = self.pop()?;
                     let a = self.pop()?;
                     let result = match (a, b) {
@@ -617,7 +701,17 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                     };
                     self.push(EmbeddedValue::Bool(result))?;
                 }
-                EmbeddedOpCode::Gt => {
+                OpCode::Le => {
+                    let b = self.pop()?;
+                    let a = self.pop()?;
+                    let result = match (a, b) {
+                        (EmbeddedValue::Int(x), EmbeddedValue::Int(y)) => x <= y,
+                        (EmbeddedValue::Float(x), EmbeddedValue::Float(y)) => x <= y,
+                        _ => false,
+                    };
+                    self.push(EmbeddedValue::Bool(result))?;
+                }
+                OpCode::Gt => {
                     let b = self.pop()?;
                     let a = self.pop()?;
                     let result = match (a, b) {
@@ -627,12 +721,24 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                     };
                     self.push(EmbeddedValue::Bool(result))?;
                 }
-                EmbeddedOpCode::Not => {
+                OpCode::Ge => {
+                    let b = self.pop()?;
+                    let a = self.pop()?;
+                    let result = match (a, b) {
+                        (EmbeddedValue::Int(x), EmbeddedValue::Int(y)) => x >= y,
+                        (EmbeddedValue::Float(x), EmbeddedValue::Float(y)) => x >= y,
+                        _ => false,
+                    };
+                    self.push(EmbeddedValue::Bool(result))?;
+                }
+                OpCode::Not => {
                     let value = self.pop()?;
                     self.push(EmbeddedValue::Bool(!value.is_truthy()))?;
                 }
-                EmbeddedOpCode::LoadLocal => {
-                    let index = self.read_u8(code)? as usize;
+                OpCode::LoadLocal => {
+                    let rel_index = self.read_u8(code)? as usize;
+                    let base = self.frames.last().map(|f| f.locals_base).unwrap_or(0);
+                    let index = base + rel_index;
                     let value = self
                         .locals
                         .get(index)
@@ -640,45 +746,147 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                         .unwrap_or(EmbeddedValue::Null);
                     self.push(value)?;
                 }
-                EmbeddedOpCode::StoreLocal => {
-                    let index = self.read_u8(code)? as usize;
+                OpCode::StoreLocal => {
+                    let rel_index = self.read_u8(code)? as usize;
+                    let base = self.frames.last().map(|f| f.locals_base).unwrap_or(0);
+                    let index = base + rel_index;
                     let value = self.pop()?;
-                    // Extend locals if needed
+                    if index >= self.locals.capacity() {
+                        return Err(EmbeddedError::StackOverflow);
+                    }
                     while self.locals.len() <= index {
-                        let _ = self.locals.push(EmbeddedValue::Null);
+                        self.locals
+                            .push(EmbeddedValue::Null)
+                            .map_err(|_| EmbeddedError::StackOverflow)?;
                     }
-                    if index < self.locals.len() {
-                        self.locals[index] = value;
-                    }
+                    self.locals[index] = value;
                 }
-                EmbeddedOpCode::PushStr => {
+                OpCode::PushStr => {
                     let index = self.read_u16(code)?;
-                    if self.ikin.is_none() {
-                        return Err(EmbeddedError::HalError("No Ikin attached".into()));
-                    }
-                    // Push flash string index. Let host/print operations resolve it.
+                    let active_ikin = self.ikin.as_ref().or(inline_ikin.as_ref());
+                    let Some(ikin) = active_ikin else {
+                        return Err(EmbeddedError::HalError("No Ikin attached"));
+                    };
+                    // Validate Flash string entry eagerly so bad indices fail fast
+                    let _ = ikin.consult(index as usize)?;
                     self.push(EmbeddedValue::FlashString(index))?;
                 }
-                EmbeddedOpCode::Jump => {
+                OpCode::Print | OpCode::PrintRaw => {
+                    let val = self.pop()?;
+                    let active_ikin = self.ikin.as_ref().or(inline_ikin.as_ref());
+                    match val {
+                        EmbeddedValue::FlashString(idx) => {
+                            let Some(ikin) = active_ikin else {
+                                return Err(EmbeddedError::HalError("No Ikin attached"));
+                            };
+                            let text = ikin.consult(idx as usize)?;
+                            if let Some(serial) = &mut self.serial {
+                                serial.write_bytes(text.as_bytes())?;
+                                if opcode == OpCode::Print {
+                                    serial.write_byte(b'\n')?;
+                                }
+                            }
+                        }
+                        other => {
+                            if let Some(serial) = &mut self.serial {
+                                let mut buf = heapless::String::<32>::new();
+                                match other {
+                                    EmbeddedValue::Null => {
+                                        let _ = buf.push_str("null");
+                                    }
+                                    EmbeddedValue::Bool(b) => {
+                                        let _ = buf.push_str(if b { "true" } else { "false" });
+                                    }
+                                    EmbeddedValue::Int(n) => {
+                                        let _ = write!(buf, "{}", n);
+                                    }
+                                    EmbeddedValue::Float(f) => {
+                                        let _ = write!(buf, "{}", f);
+                                    }
+                                    EmbeddedValue::Ptr(p) => {
+                                        let _ = write!(buf, "0x{:08X}", p);
+                                    }
+                                    EmbeddedValue::FlashString(_) => {}
+                                    #[cfg(feature = "alloc")]
+                                    EmbeddedValue::String(s) => {
+                                        serial.write_bytes(s.as_bytes())?;
+                                    }
+                                    #[cfg(feature = "alloc")]
+                                    EmbeddedValue::Blob(b) => {
+                                        let _ = write!(buf, "<blob:{}B>", b.len());
+                                    }
+                                }
+                                if !buf.is_empty() {
+                                    serial.write_bytes(buf.as_bytes())?;
+                                }
+                                if opcode == OpCode::Print {
+                                    serial.write_byte(b'\n')?;
+                                }
+                            }
+                        }
+                    }
+                }
+                OpCode::Jump => {
                     let offset = self.read_u16(code)? as usize;
                     self.ip = offset;
                 }
-                EmbeddedOpCode::JumpIfFalse => {
+                OpCode::JumpIfTrue => {
+                    let offset = self.read_u16(code)? as usize;
+                    let condition = self.pop()?;
+                    if condition.is_truthy() {
+                        self.ip = offset;
+                    }
+                }
+                OpCode::JumpIfFalse => {
                     let offset = self.read_u16(code)? as usize;
                     let condition = self.pop()?;
                     if !condition.is_truthy() {
                         self.ip = offset;
                     }
                 }
-                EmbeddedOpCode::Halt => {
+                OpCode::Call => {
+                    // Call target_ip (u16) + arg_count (u8)
+                    let target_ip = self.read_u16(code)? as usize;
+                    let arg_count = self.read_u8(code)? as usize;
+                    if arg_count > 16 {
+                        return Err(EmbeddedError::StackOverflow);
+                    }
+                    let mut args = heapless::Vec::<EmbeddedValue, 16>::new();
+                    for _ in 0..arg_count {
+                        let _ = args.push(self.pop()?);
+                    }
+                    let locals_base = self.locals.len();
+                    while let Some(val) = args.pop() {
+                        self.locals
+                            .push(val)
+                            .map_err(|_| EmbeddedError::CallStackOverflow)?;
+                    }
+                    self.frames
+                        .push(CallFrame {
+                            return_ip: self.ip,
+                            locals_base,
+                        })
+                        .map_err(|_| EmbeddedError::CallStackOverflow)?;
+                    self.ip = target_ip;
+                }
+                OpCode::Return => {
+                    if let Some(frame) = self.frames.pop() {
+                        self.locals.truncate(frame.locals_base);
+                        self.ip = frame.return_ip;
+                    } else {
+                        // Top level return halts the VM
+                        self.running = false;
+                    }
+                }
+                OpCode::Halt => {
                     self.running = false;
                 }
-                EmbeddedOpCode::Ref => {
+                OpCode::Ref => {
                     // Push pointer to address
                     let addr = self.read_u32(code)?;
                     self.push(EmbeddedValue::Ptr(addr))?;
                 }
-                EmbeddedOpCode::Deref => {
+                OpCode::Load32 => {
                     let addr_val = self.pop()?;
                     if let EmbeddedValue::Ptr(addr) = addr_val {
                         // Check if MMIO
@@ -687,9 +895,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                                 let val = bus.read(addr);
                                 self.push(EmbeddedValue::Int(val as IfaInt))?;
                             } else {
-                                return Err(EmbeddedError::HalError(
-                                    "MMIO bus not attached".into(),
-                                ));
+                                return Err(EmbeddedError::HalError("MMIO bus not attached"));
                             }
                         } else {
                             let val = self
@@ -700,10 +906,10 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                             self.push(val)?;
                         }
                     } else {
-                        return Err(EmbeddedError::HalError("Deref requires Ptr".into()));
+                        return Err(EmbeddedError::HalError("Deref requires Ptr"));
                     }
                 }
-                EmbeddedOpCode::StoreDeref => {
+                OpCode::Store32 => {
                     let addr_val = self.pop()?;
                     let val = self.pop()?;
 
@@ -714,21 +920,13 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                                 // Convert value to u32
                                 let bus_val = match val {
                                     EmbeddedValue::Int(i) => i as u32,
-                                    EmbeddedValue::Float(f) => f as u32, // Bitcast or cast? Casting for now
-                                    EmbeddedValue::Bool(b) => {
-                                        if b {
-                                            1
-                                        } else {
-                                            0
-                                        }
-                                    }
+                                    EmbeddedValue::Float(f) => f as u32,
+                                    EmbeddedValue::Bool(b) => u32::from(b),
                                     _ => 0,
                                 };
                                 bus.write(addr, bus_val);
                             } else {
-                                return Err(EmbeddedError::HalError(
-                                    "MMIO bus not attached".into(),
-                                ));
+                                return Err(EmbeddedError::HalError("MMIO bus not attached"));
                             }
                         } else {
                             let idx = addr as usize;
@@ -746,10 +944,10 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                             self.opon[idx] = val;
                         }
                     } else {
-                        return Err(EmbeddedError::HalError("StoreDeref requires Ptr".into()));
+                        return Err(EmbeddedError::HalError("StoreDeref requires Ptr"));
                     }
                 }
-                EmbeddedOpCode::Store8 | EmbeddedOpCode::Store16 => {
+                OpCode::Store8 | OpCode::Store16 => {
                     let addr_val = self.pop()?;
                     let val = self.pop()?;
                     if let EmbeddedValue::Ptr(addr) = addr_val {
@@ -759,32 +957,19 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                                 let int_val = match val {
                                     EmbeddedValue::Int(i) => i as u32,
                                     EmbeddedValue::Float(f) => f as u32,
-                                    EmbeddedValue::Bool(b) => {
-                                        if b {
-                                            1
-                                        } else {
-                                            0
-                                        }
-                                    }
+                                    EmbeddedValue::Bool(b) => u32::from(b),
                                     _ => 0,
                                 };
 
-                                if opcode == EmbeddedOpCode::Store8 {
+                                if opcode == OpCode::Store8 {
                                     bus.write_u8(addr, int_val as u8);
                                 } else {
                                     bus.write_u16(addr, int_val as u16);
                                 }
                             } else {
-                                return Err(EmbeddedError::HalError(
-                                    "MMIO bus not attached".into(),
-                                ));
+                                return Err(EmbeddedError::HalError("MMIO bus not attached"));
                             }
                         } else {
-                            // Writing sub-word to RAM?
-                            // Opon is an array of 32-bit Values. We can't easily write 8 bits to it without bitmasking.
-                            // But usually Store8/16 is ONLY for MMIO registers.
-                            // If user tries to do it on RAM, we can either error or just do a full write (ignoring size).
-                            // Let's do full write but truncated value to simulate behavior.
                             let idx = addr as usize;
                             if idx >= self.opon.len() {
                                 if idx < self.opon.capacity() {
@@ -798,7 +983,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
 
                             let truncated = match val {
                                 EmbeddedValue::Int(i) => {
-                                    if opcode == EmbeddedOpCode::Store8 {
+                                    if opcode == OpCode::Store8 {
                                         EmbeddedValue::Int((i & 0xFF) as IfaInt)
                                     } else {
                                         EmbeddedValue::Int((i & 0xFFFF) as IfaInt)
@@ -809,24 +994,22 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                             self.opon[idx] = truncated;
                         }
                     } else {
-                        return Err(EmbeddedError::HalError("Store8/16 requires Ptr".into()));
+                        return Err(EmbeddedError::HalError("Store8/16 requires Ptr"));
                     }
                 }
-                EmbeddedOpCode::Load8 | EmbeddedOpCode::Load16 => {
+                OpCode::Load8 | OpCode::Load16 => {
                     let addr_val = self.pop()?;
                     if let EmbeddedValue::Ptr(addr) = addr_val {
                         if addr >= self.config.mmio_base {
                             if let Some(bus) = &mut self.mmio {
-                                let val = if opcode == EmbeddedOpCode::Load8 {
+                                let val = if opcode == OpCode::Load8 {
                                     bus.read_u8(addr) as u32
                                 } else {
                                     bus.read_u16(addr) as u32
                                 };
                                 self.push(EmbeddedValue::Int(val as IfaInt))?;
                             } else {
-                                return Err(EmbeddedError::HalError(
-                                    "MMIO bus not attached".into(),
-                                ));
+                                return Err(EmbeddedError::HalError("MMIO bus not attached"));
                             }
                         } else {
                             // Read from RAM - just return full value
@@ -838,14 +1021,15 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                             self.push(val)?;
                         }
                     } else {
-                        return Err(EmbeddedError::HalError("Deref8/16 requires Ptr".into()));
+                        return Err(EmbeddedError::HalError("Deref8/16 requires Ptr"));
                     }
                 }
-                EmbeddedOpCode::Yield => {
+                OpCode::Yield => {
                     let duration = self.read_u32(code)?;
                     self.running = false; // Stop loop, but don't reset
                     return Ok(VmExit::Yield(duration));
                 }
+                _ => return Err(EmbeddedError::UnknownOpcode(opcode_byte)),
             }
         }
 
@@ -871,6 +1055,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> Default
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ifa_bytecode::embedded::EmbeddedOpCode;
 
     #[test]
     fn test_default_config() {
@@ -1001,5 +1186,34 @@ mod tests {
         assert!(EmbeddedValue::Int(1).is_truthy());
         assert!(!EmbeddedValue::Float(0.0).is_truthy());
         assert!(EmbeddedValue::Float(1.5).is_truthy());
+    }
+
+    #[test]
+    fn test_vm_call_and_return() {
+        let mut vm = EmbeddedVm::<256, 64>::default();
+        // Main:
+        // [0..3]: Call target_ip=8, args=0 (OpCode::Call, 8, 0, 0)
+        // [4..4]: Halt (OpCode::Halt)
+        // Subroutine at offset 8:
+        // [8..12]: PushInt(99)
+        // [13..13]: Return (OpCode::Return)
+        let bytecode = [
+            OpCode::Call as u8,
+            8,
+            0, // target offset = 8 (u16 little-endian)
+            0, // arg_count = 0
+            OpCode::Halt as u8,
+            0,
+            0,
+            0, // padding to offset 8
+            OpCode::PushInt as u8,
+            99,
+            0,
+            0,
+            0, // PushInt(99)
+            OpCode::Return as u8,
+        ];
+        let result = vm.start(&bytecode).unwrap();
+        assert_eq!(result, VmExit::Halted(EmbeddedValue::Int(99)));
     }
 }

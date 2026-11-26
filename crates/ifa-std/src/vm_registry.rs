@@ -72,6 +72,46 @@ pub struct StdRegistry {
 }
 
 impl StdRegistry {
+    /// Refuse an operation that needs a capability the program does not hold.
+    ///
+    /// Domain methods use this instead of silently degrading: a program that
+    /// was not granted the authority must fail loudly, not appear to work.
+    fn require(&self, cap: &Ofun, what: &str) -> IfaResult<()> {
+        if self.esu.allows(cap) {
+            Ok(())
+        } else {
+            Err(IfaError::PermissionDenied(format!(
+                "{what} needs the `{}` capability (declare it in ifa.toml [capabilities])",
+                cap.family()
+            )))
+        }
+    }
+
+    /// Capability gate for the random-number domain, which is dispatched by a
+    /// stateless helper that has no access to `self`.
+    fn dispatch_owonrin_entry(
+        &self,
+        method: &str,
+        args: Vec<IfaValue>,
+    ) -> IfaResult<IfaValue> {
+        self.require(&Ofun::Random, &format!("Owonrin.{method}"))?;
+        dispatch_owonrin(method, args)
+    }
+
+    /// Capability gate for the concurrency domain. Only `sun` (sleep) needs host
+    /// authority; spawning and awaiting are VM-internal.
+    fn dispatch_osa_entry(
+        &self,
+        method: &str,
+        args: Vec<IfaValue>,
+        ctx: &mut VmContext,
+    ) -> IfaResult<IfaValue> {
+        if matches!(method, "sun" | "sleep") {
+            self.require(&Ofun::Time, &format!("Osa.{method}"))?;
+        }
+        dispatch_osa(method, args, ctx)
+    }
+
     ifa_macros::odu_registry_dispatch! {
         domain 0 => self.dispatch_ogbe, {
             0x01 => "bere",
@@ -102,12 +142,21 @@ impl StdRegistry {
             0x06 => "is_dir"
         },
         domain 4 ctx => self.dispatch_irosu, {
-            0x01 => "te",
-            0x02 => "gba"
+            0x01 => "fo",
+            0x02 => "so",
+            0x03 => "gbo",
+            0x04 => "gbo_nomba",
+            0x05 => "mo",
+            0x06 => "san",
+            0x07 => "kigbe",
+            0x08 => "ka"
         },
-        domain 5 => dispatch_owonrin, {
-            0x01 => "tuka",
-            0x02 => "yan"
+        domain 5 => self.dispatch_owonrin_entry, {
+            0x01 => "nọmba",
+            0x02 => "yan_bool",
+            0x03 => "yan_laarin",
+            0x04 => "paaro",
+            0x05 => "uuid"
         },
         domain 6 => dispatch_obara, {
             0x01 => "ropo",
@@ -125,10 +174,13 @@ impl StdRegistry {
             0x03 => "len",
             0x04 => "push"
         },
-        domain 9 ctx => dispatch_osa, {
-            0x01 => "sa",
-            0x02 => "di",
-            0x03 => "spawn"
+        domain 9 ctx => self.dispatch_osa_entry, {
+            0x01 => "sun",
+            0x02 => "gbogbo",
+            0x03 => "sa",
+            0x04 => "duro",
+            0x05 => "ise",
+            0x06 => "ran"
         },
         domain 10 ctx => dispatch_ika, {
             0x01 => "ka",
@@ -261,22 +313,33 @@ impl OduRegistry for StdRegistry {
 
     #[inline]
     fn check_effect(&self, domain_id: u8) -> IfaResult<()> {
-        let cap = match domain_id {
+        let allowed = match domain_id {
             // Irosu: Print, Input
-            4 => Ofun::Stdio,
-            // Odi: Import (Module loading requires broad read access)
-            3 => Ofun::ReadFiles {
-                root: std::path::PathBuf::from("/"),
-            },
-            // Otura: Network access
-            12 => Ofun::Network {
-                domains: vec!["*".to_string()],
-            },
-            // Osa, Ogunda, Cpu are internal VM state manipulation, no external capability needed
-            9 | 8 | 18 => return Ok(()),
-            _ => return Ok(()),
+            domain::IROSU => self.esu.allows(&Ofun::Stdio),
+            // Odi: Import. The path is not known at the opcode, so require that
+            // *some* filesystem authority was granted rather than inventing one.
+            domain::ODI => self
+                .esu
+                .allows_any(|cap| matches!(cap, Ofun::ReadFiles { .. })),
+            // Otura: Network. The concrete host is checked by the Otura domain.
+            domain::OTURA => self
+                .esu
+                .allows_any(|cap| matches!(cap, Ofun::Network { .. })),
+            // Internal VM state manipulation — no host authority required.
+            domain::OSA | domain::OGUNDA | domain::CPU | domain::OYEKU => true,
+            // Unmapped effectful domain: deny. Adding a new effectful opcode
+            // without extending this table fails closed instead of open.
+            _ => false,
         };
-        self.esu.enforce_crossroads(&cap, "direct VM opcode")
+
+        if allowed {
+            Ok(())
+        } else {
+            Err(IfaError::PermissionDenied(format!(
+                "no capability granted for effectful domain {domain_id} \
+                 (declare it in ifa.toml [capabilities])"
+            )))
+        }
     }
 
     fn call(
@@ -348,6 +411,12 @@ impl StdRegistry {
             }
             "env" | "ayika" => {
                 let key = args.first().map(|v| v.to_string()).unwrap_or_default();
+                self.require(
+                    &Ofun::Environment {
+                        keys: vec![key.clone()],
+                    },
+                    "Ogbe.env",
+                )?;
                 if let Some(val) = ogbe.ayika(&key) {
                     Ok(IfaValue::str(val))
                 } else {
@@ -378,11 +447,13 @@ impl StdRegistry {
                 oyeku.ku(code);
             }
             "sun" | "sleep" | "wait" => {
+                self.require(&Ofun::Time, "Oyeku.sun")?;
                 let seconds = args.first().map(extract_num).unwrap_or(0.0);
                 oyeku.sun(seconds);
                 Ok(IfaValue::null())
             }
             "duro" | "stop" => {
+                self.require(&Ofun::Time, "Oyeku.duro")?;
                 let ms = args.first().and_then(as_int).unwrap_or(0) as u64;
                 oyeku.duro(ms);
                 Ok(IfaValue::null())
@@ -398,8 +469,14 @@ impl StdRegistry {
     fn dispatch_iwori(&self, method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
         let iwori = crate::odu::iwori::Iwori;
         match method {
-            "bayi" | "now" | "current" => Ok(IfaValue::str(iwori.isisinyi().to_rfc3339())),
-            "akoko" | "timestamp" => Ok(IfaValue::int(iwori.akoko())),
+            "bayi" | "now" | "current" => {
+                self.require(&Ofun::Time, "Iwori.bayi")?;
+                Ok(IfaValue::str(iwori.isisinyi().to_rfc3339()))
+            }
+            "akoko" | "timestamp" => {
+                self.require(&Ofun::Time, "Iwori.akoko")?;
+                Ok(IfaValue::int(iwori.akoko()))
+            }
             "yipo" | "iterate" => {
                 let start = args.first().and_then(as_int).unwrap_or(0);
                 let end = args.get(1).and_then(as_int).unwrap_or(0);
@@ -417,6 +494,18 @@ impl StdRegistry {
         fn dispatch_otura(&self, method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaResult<IfaValue> {
         #[cfg(feature = "network")]
         {
+            // Coarse domain gate: the concrete host/stream check happens below
+            // and in `Otura::ṣàyẹ̀wò`, but a program with no network authority at
+            // all must be refused before any socket work is attempted.
+            if !self
+                .esu
+                .allows_any(|cap| matches!(cap, Ofun::Network { .. }))
+            {
+                return Err(IfaError::PermissionDenied(format!(
+                    "Otura.{method} needs the `network` capability \
+                     (declare it in ifa.toml [capabilities])"
+                )));
+            }
             match method {
                 "gba" | "get" | "fetch" => {
                     let url = args.first().map(|v| v.to_string()).unwrap_or_default();
@@ -699,6 +788,7 @@ impl StdRegistry {
         args: Vec<IfaValue>,
         ctx: &mut VmContext,
     ) -> IfaResult<IfaValue> {
+        self.require(&Ofun::Stdio, &format!("Irosu.{method}"))?;
         match method {
             "fo" | "println" => {
                 if let Some(val) = args.first() {
@@ -764,15 +854,33 @@ impl StdRegistry {
         match method {
             "ka" | "read" => {
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
+                self.require(
+                    &Ofun::ReadFiles {
+                        root: std::path::PathBuf::from(&path),
+                    },
+                    "Odi.ka",
+                )?;
                 self.odi().ka(&path).map(IfaValue::str)
             }
             "ko" | "write" => {
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
+                self.require(
+                    &Ofun::WriteFiles {
+                        root: std::path::PathBuf::from(&path),
+                    },
+                    "Odi.ko",
+                )?;
                 let content = args.get(1).map(|v| v.to_string()).unwrap_or_default();
                 self.odi().ko(&path, &content).map(|_| IfaValue::null())
             }
             "wa" | "exists" => {
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
+                self.require(
+                    &Ofun::ReadFiles {
+                        root: std::path::PathBuf::from(&path),
+                    },
+                    "Odi.wa",
+                )?;
                 Ok(IfaValue::bool(self.odi().wa(&path)))
             }
             "si" | "open" => {
@@ -782,6 +890,12 @@ impl StdRegistry {
             "pa" | "close" => Ok(IfaValue::null()),
             "pa_iwe" | "delete" => {
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
+                self.require(
+                    &Ofun::WriteFiles {
+                        root: std::path::PathBuf::from(&path),
+                    },
+                    "Odi.pa_iwe",
+                )?;
                 self.odi().pa_faili(&path).map(|_| IfaValue::null())
             }
             _ => Err(IfaError::Custom(format!(
@@ -1277,6 +1391,15 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
             let value = args.into_iter().nth(1).unwrap_or(IfaValue::null());
             ctx.actor_send(&actor, value)?;
             Ok(IfaValue::null())
+        }
+        "duro" | "await" => {
+            match args.into_iter().next() {
+                Some(IfaValue::Future(cell)) => ctx.await_future(&cell),
+                Some(other) => Ok(other),
+                None => Err(IfaError::ArgumentError(
+                    "Osa.duro expects a Future".into(),
+                )),
+            }
         }
         _ => Err(IfaError::Custom(format!(
             "Osa: unknown method '{}'",

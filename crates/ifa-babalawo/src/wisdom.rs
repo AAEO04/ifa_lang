@@ -284,6 +284,7 @@ pub static ERROR_TO_ODU: Lazy<HashMap<&'static str, &'static str>> = Lazy::new(|
     m.insert("FILE_ALREADY_OPEN", "ODI");
     m.insert("FILE_NOT_CLOSED", "ODI");
     m.insert("PERMISSION_DENIED", "ODI");
+    m.insert("CAPABILITY_UNDECLARED", "ODI");
     m.insert("PRIVATE_ACCESS", "ODI");
 
     // Output errors → Irosu

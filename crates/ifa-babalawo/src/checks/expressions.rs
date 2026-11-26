@@ -154,7 +154,7 @@ pub(crate) fn check_expression(
 
         ExprKind::MoveExpr(inner) => {
             check_expression(inner, ctx, baba, file, span);
-            let mut inner_peeled = &**inner;
+            let inner_peeled = &**inner;
 
             if let ExprKind::Identifier(name) = &inner_peeled.kind {
                 if ctx.iwa_engine.is_borrowed(name) {
@@ -195,7 +195,7 @@ pub(crate) fn check_expression(
                 check_expression(&arg, ctx, baba, file, span);
             }
 
-            let mut inner_obj = &**object;
+            let inner_obj = &**object;
 
             let var_name_opt = if let ExprKind::Identifier(n) = &inner_obj.kind {
                 // Cross-module resolution for standard domains
@@ -479,7 +479,7 @@ pub(crate) fn check_expression(
                 ifa_types::ast::UnaryOperator::AddressOf
                     | ifa_types::ast::UnaryOperator::AddressOfMut
             ) {
-                let mut inner = &**expr;
+                let inner = &**expr;
 
                 if let ExprKind::Identifier(name) = &inner.kind {
                     is_address_of_id = true;

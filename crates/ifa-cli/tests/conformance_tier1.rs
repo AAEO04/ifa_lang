@@ -3,30 +3,26 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn get_ifa_binary() -> PathBuf {
-    // Determine the path to the ifa binary built by cargo
-    let mut path = std::env::current_exe().unwrap();
-    path.pop(); // Remove the executable name (the test runner)
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join("ifa")
+    PathBuf::from(env!("CARGO_BIN_EXE_ifa"))
 }
 
-fn parse_expected(content: &str) -> Option<String> {
-    for line in content.lines() {
-        if let Some(expected) = line.strip_prefix("# expect:") {
-            return Some(expected.trim().to_string());
-        }
-    }
-    None
+fn parse_expected(content: &str) -> Vec<String> {
+    content
+        .lines()
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("# expect:")
+                .map(|s| s.trim().to_string())
+        })
+        .collect()
 }
 
 fn run_test_file(path: &Path, engine: &str) {
     let content = fs::read_to_string(path).unwrap();
-    let expected = match parse_expected(&content) {
-        Some(s) => s,
-        None => return, // Skip files without an expect header
-    };
+    let expected = parse_expected(&content);
+    if expected.is_empty() {
+        return; // Skip files without an expect header
+    }
 
     let bin = get_ifa_binary();
     let mut cmd = Command::new(&bin);
@@ -44,8 +40,7 @@ fn run_test_file(path: &Path, engine: &str) {
                 .arg("bytecode")
                 .arg(path)
                 .arg("-o")
-                .arg(&bytecode_path)
-                .arg("--force");
+                .arg(&bytecode_path);
             let compile_output = compile_cmd.output().expect("Failed to compile to bytecode");
             assert!(
                 compile_output.status.success(),
@@ -85,16 +80,23 @@ fn run_test_file(path: &Path, engine: &str) {
     let output = cmd.output().expect("Failed to execute ifa command");
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let combined_lines: Vec<&str> = stdout
+        .lines()
+        .chain(stderr.lines())
+        .map(|l| l.trim())
+        .collect();
 
-    assert!(
-        stdout.contains(&expected) || stderr.contains(&expected),
-        "[{}] Failed on {}: Expected to find '{}' in output.\nSTDOUT: '{}'\nSTDERR: '{}'",
-        engine,
-        path.display(),
-        expected,
-        stdout,
-        stderr
-    );
+    for exp in &expected {
+        assert!(
+            combined_lines.iter().any(|line| *line == exp || line.ends_with(exp)),
+            "[{}] Failed on {}: Expected line matching '{}' in output.\nSTDOUT:\n{}\nSTDERR:\n{}",
+            engine,
+            path.display(),
+            exp,
+            stdout,
+            stderr
+        );
+    }
 
     // Cleanup bytecode and exe
     if engine == "vm" {
@@ -140,12 +142,6 @@ fn discover_and_run(dir: &str, engines: Vec<&str>) {
 fn test_conformance_shared() {
     // Shared tests MUST pass on both the VM and AOT Transpiler
     discover_and_run("shared", vec!["vm", "build"]);
-}
-
-#[test]
-fn test_tier1_ast() {
-    // AST interpreter merged into babalawo; tests should be migrated if applicable
-    // discover_and_run("ast", vec!["ast"]);
 }
 
 #[test]

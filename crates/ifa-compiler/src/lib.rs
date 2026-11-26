@@ -53,7 +53,9 @@ struct Upvalue {
 
 #[derive(Debug)]
 struct FunctionContext {
+    fn_start_ip: usize,
     locals: Vec<HashMap<String, usize>>,
+    scope_symbols: Vec<Vec<(u16, u32, String)>>,
     const_locals: Vec<HashSet<String>>,
     scope_depth: usize,
     upvalues: Vec<Upvalue>,
@@ -63,8 +65,14 @@ struct FunctionContext {
 
 impl FunctionContext {
     fn new() -> Self {
+        Self::with_start_ip(0)
+    }
+
+    fn with_start_ip(fn_start_ip: usize) -> Self {
         Self {
+            fn_start_ip,
             locals: vec![HashMap::new()],
+            scope_symbols: vec![Vec::new()],
             const_locals: vec![HashSet::new()],
             scope_depth: 0,
             upvalues: Vec::new(),
@@ -122,6 +130,7 @@ impl Compiler {
         for stmt in &program.statements {
             self.compile_statement(stmt)?;
         }
+        self.flush_remaining_scope_symbols();
         self.emit(OpCode::Halt);
         self.bytecode.exports = collect_exports(program);
         Ok(self.bytecode)
@@ -149,6 +158,7 @@ impl Compiler {
             self.compile_statement(last_stmt)?;
         }
 
+        self.flush_remaining_scope_symbols();
         self.emit(OpCode::Halt);
         self.bytecode.exports = collect_exports(program);
         Ok((self.bytecode, self.constants))
@@ -219,18 +229,21 @@ impl Compiler {
         let ctx = self.current_fn_mut();
         ctx.scope_depth += 1;
         ctx.locals.push(HashMap::new());
+        ctx.scope_symbols.push(Vec::new());
         ctx.const_locals.push(HashSet::new());
         ctx.deferred.push(Vec::new());
     }
 
     fn end_scope(&mut self) -> IfaResult<()> {
-        let (count, deferred_stmts) = {
+        let (fn_start_ip, count, scope_syms, deferred_stmts) = {
             let ctx = self.current_fn_mut();
             ctx.scope_depth -= 1;
+            let fn_start_ip = ctx.fn_start_ip as u32;
             let count = ctx.locals.pop().map(|scope| scope.len()).unwrap_or(0);
+            let scope_syms = ctx.scope_symbols.pop().unwrap_or_default();
             let _ = ctx.const_locals.pop();
             let deferred = ctx.deferred.pop().unwrap_or_default();
-            (count, deferred)
+            (fn_start_ip, count, scope_syms, deferred)
         };
         // Compile deferred cleanups in reverse (LIFO) before popping locals
         for stmts in deferred_stmts.into_iter().rev() {
@@ -238,10 +251,42 @@ impl Compiler {
                 self.compile_statement(&s)?;
             }
         }
+        let end_offset = self.current_offset() as u32;
+        for (slot, start_offset, name) in scope_syms {
+            self.bytecode
+                .local_symbols
+                .push(ifa_types::bytecode::LocalSymbol {
+                    fn_start_ip,
+                    start_offset,
+                    end_offset,
+                    slot,
+                    name,
+                });
+        }
         for _ in 0..count {
             self.emit(OpCode::Pop);
         }
         Ok(())
+    }
+
+    fn flush_remaining_scope_symbols(&mut self) {
+        let end_offset = self.current_offset() as u32;
+        if let Some(ctx) = self.functions.last_mut() {
+            let fn_start_ip = ctx.fn_start_ip as u32;
+            for scope_syms in ctx.scope_symbols.drain(..) {
+                for (slot, start_offset, name) in scope_syms {
+                    self.bytecode
+                        .local_symbols
+                        .push(ifa_types::bytecode::LocalSymbol {
+                            fn_start_ip,
+                            start_offset,
+                            end_offset,
+                            slot,
+                            name,
+                        });
+                }
+            }
+        }
     }
 
     fn is_const_binding(&self, name: &str) -> bool {
@@ -253,10 +298,16 @@ impl Compiler {
     }
 
     fn declare_local(&mut self, name: &str) -> usize {
+        let start_offset = self.current_offset() as u32;
         let ctx = self.current_fn_mut();
         let slot = ctx.locals.iter().map(|m| m.len()).sum();
         if let Some(scope) = ctx.locals.last_mut() {
             scope.insert(name.to_string(), slot);
+        }
+        if !name.starts_with('.')
+            && let Some(sym_scope) = ctx.scope_symbols.last_mut()
+        {
+            sym_scope.push((slot as u16, start_offset, name.to_string()));
         }
         slot
     }
@@ -640,7 +691,10 @@ impl Compiler {
                 self.emit(OpCode::Halt);
             }
 
-            Statement::Abo { .. } => {}
+            Statement::Abo { .. } => {
+                // Abo (strict security boundary) is a static directive enforced
+                // during Babalawo analysis (is_strict), no runtime bytecode emitted.
+            }
 
             Statement::Ori { limit_ms, .. } => {
                 self.emit(OpCode::SetOriLimit);
@@ -950,8 +1004,7 @@ impl Compiler {
                 }
                 let skip_catch_jump = self.emit_jump(OpCode::Jump);
                 let catch_start_offset = self.current_offset();
-                let jump_distance = (catch_start_offset - try_begin_offset - 4) as u32;
-                let bytes = jump_distance.to_le_bytes();
+                let bytes = (catch_start_offset as u32).to_le_bytes();
                 self.bytecode.code[try_begin_offset] = bytes[0];
                 self.bytecode.code[try_begin_offset + 1] = bytes[1];
                 self.bytecode.code[try_begin_offset + 2] = bytes[2];
@@ -1039,14 +1092,22 @@ impl Compiler {
         body: &[Statement],
         is_async: bool,
     ) -> IfaResult<()> {
+        let enclosing_line = self.bytecode.lines.last().map(|(_, l)| *l);
+
         // 1. Emit Jump over the body
         let jump = self.emit_jump(OpCode::Jump);
 
         // 2. Record Start IP
         let start_ip = self.current_offset();
+        if let Some(first_stmt) = body.first() {
+            let first_line = first_stmt.span().line as u32;
+            if self.bytecode.lines.last().map(|(off, _)| *off) != Some(start_ip) {
+                self.bytecode.lines.push((start_ip, first_line));
+            }
+        }
 
         // 2.5. New function context
-        self.functions.push(FunctionContext::new());
+        self.functions.push(FunctionContext::with_start_ip(start_ip));
 
         // 3. Begin Scope & Bind Params
         self.begin_scope();
@@ -1069,8 +1130,15 @@ impl Compiler {
         let upvalues = self.current_fn().upvalues.clone();
         self.functions.pop();
 
-        // 6. Patch Jump
+        // 6. Patch Jump & restore enclosing statement line so PushFn/StoreGlobal
+        // map to the function declaration site rather than the end of its body.
         self.patch_jump(jump);
+        if let Some(line) = enclosing_line {
+            let offset = self.current_offset();
+            if self.bytecode.lines.last().map(|(off, _)| *off) != Some(offset) {
+                self.bytecode.lines.push((offset, line));
+            }
+        }
 
         // 7. Emit PushFn instruction with deduplicated name string.
         self.emit(OpCode::PushFn);
@@ -1088,7 +1156,14 @@ impl Compiler {
         if !upvalues.is_empty() {
             self.emit(OpCode::MakeClosure);
             self.emit_byte(upvalues.len() as u8);
-            for up in upvalues {
+            for (up_idx, up) in upvalues.into_iter().enumerate() {
+                self.bytecode
+                    .upvalue_symbols
+                    .push(ifa_types::bytecode::UpvalueSymbol {
+                        fn_start_ip: start_ip as u32,
+                        index: up_idx as u16,
+                        name: up.name,
+                    });
                 self.emit_byte(if up.is_local { 0 } else { 1 });
                 let idx = up.index as u16;
                 self.emit_byte((idx & 0xff) as u8);
@@ -1648,19 +1723,35 @@ impl Compiler {
     }
 
     fn compile_odu_call(&mut self, call: &OduCall) -> IfaResult<()> {
-        // Intrinsic: Store.write8/16
+        if call.domain.is_reserved() {
+            return Err(IfaError::Compile(format!(
+                "Domain '{}' is a reserved pseudo-domain and has no direct opcode dispatch.",
+                call.domain
+            )));
+        }
+
+        // Intrinsic: Storage.write8/16/32 and read8/16/32
         if call.domain == OduDomain::Storage {
             if call.method == "write8" && call.args.len() == 2 {
                 // write8(ptr, val). Expected stack: [Val, Ptr]
                 self.compile_expression(&call.args[1])?; // Val
                 self.compile_expression(&call.args[0])?; // Ptr
                 self.emit(OpCode::Store8);
+                self.emit(OpCode::PushNull);
                 return Ok(());
             }
             if call.method == "write16" && call.args.len() == 2 {
                 self.compile_expression(&call.args[1])?;
                 self.compile_expression(&call.args[0])?;
                 self.emit(OpCode::Store16);
+                self.emit(OpCode::PushNull);
+                return Ok(());
+            }
+            if matches!(call.method.as_str(), "write32" | "poke32") && call.args.len() == 2 {
+                self.compile_expression(&call.args[1])?;
+                self.compile_expression(&call.args[0])?;
+                self.emit(OpCode::Store32);
+                self.emit(OpCode::PushNull);
                 return Ok(());
             }
             if call.method == "read8" && call.args.len() == 1 {
@@ -1671,6 +1762,11 @@ impl Compiler {
             if call.method == "read16" && call.args.len() == 1 {
                 self.compile_expression(&call.args[0])?;
                 self.emit(OpCode::Load16);
+                return Ok(());
+            }
+            if matches!(call.method.as_str(), "read32" | "peek32") && call.args.len() == 1 {
+                self.compile_expression(&call.args[0])?;
+                self.emit(OpCode::Load32);
                 return Ok(());
             }
         }

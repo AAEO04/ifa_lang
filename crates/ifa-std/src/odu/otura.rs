@@ -85,40 +85,79 @@ impl Otura {
             }
         }
 
-        // Block private IP ranges
-        if let Ok(ip) = host.parse::<IpAddr>() {
-            match ip {
-                IpAddr::V4(v4) => {
-                    if v4.is_loopback() || v4.is_private() || v4.is_link_local() {
-                        return false;
-                    }
-                }
-                IpAddr::V6(v6) => {
-                    if v6.is_loopback() {
-                        return false;
-                    }
-                }
-            }
+        // Block private/reserved IP ranges
+        if let Ok(ip) = host.parse::<IpAddr>()
+            && is_blocked_ip(ip)
+        {
+            return false;
         }
 
         true
     }
 }
 
+fn is_blocked_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || is_cgnat
+        }
+        IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_blocked_ip(IpAddr::V4(mapped));
+            }
+            let segs = v6.segments();
+            let is_ula = (segs[0] & 0xfe00) == 0xfc00;
+            let is_link_local = (segs[0] & 0xffc0) == 0xfe80;
+            v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || is_ula || is_link_local
+        }
+    }
+}
+
 #[cfg(feature = "network")]
 impl Otura {
+    async fn check_url_ssrf(&self, url: &str) -> IfaResult<()> {
+        let authority = url
+            .split("://")
+            .nth(1)
+            .and_then(|s| s.split('/').next())
+            .ok_or_else(|| IfaError::Runtime("Invalid URL".into()))?;
+        let host = authority.split(':').next().unwrap_or(authority);
+        if !self.ṣàyẹ̀wò(host) {
+            return Err(IfaError::SsrfBlocked(host.to_string()));
+        }
+        if host.parse::<IpAddr>().is_err() {
+            let port: u16 = authority
+                .split(':')
+                .nth(1)
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(if url.starts_with("https://") { 443 } else { 80 });
+            let addrs = tokio::net::lookup_host((host, port))
+                .await
+                .map_err(|e| IfaError::ConnectionFailed(format!("DNS resolution failed: {e}")))?;
+            for addr in addrs {
+                if is_blocked_ip(addr.ip()) {
+                    return Err(IfaError::SsrfBlocked(format!(
+                        "{host} resolved to blocked IP {}",
+                        addr.ip()
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// HTTP GET request (gbà)
     /// Uses the shared `reqwest::Client` for connection pooling and keep-alive.
     pub async fn gba(&self, url: &str) -> IfaResult<String> {
-        // Extract host for SSRF check
-        if let Some(host) = url.split("://").nth(1).and_then(|s| s.split('/').next()) {
-            let host = host.split(':').next().unwrap_or(host);
-            if !self.ṣàyẹ̀wò(host) {
-                return Err(IfaError::SsrfBlocked(host.to_string()));
-            }
-        } else {
-            return Err(IfaError::Runtime("Invalid URL".into()));
-        }
+        self.check_url_ssrf(url).await?;
 
         self.client
             .get(url)
@@ -133,13 +172,7 @@ impl Otura {
     /// HTTP POST request (rán)
     /// Uses the shared `reqwest::Client` for connection pooling and keep-alive.
     pub async fn ran(&self, url: &str, body: &str) -> IfaResult<String> {
-        // SSRF Check
-        if let Some(host) = url.split("://").nth(1).and_then(|s| s.split('/').next()) {
-            let host = host.split(':').next().unwrap_or(host);
-            if !self.ṣàyẹ̀wò(host) {
-                return Err(IfaError::SsrfBlocked(host.to_string()));
-            }
-        }
+        self.check_url_ssrf(url).await?;
 
         self.client
             .post(url)

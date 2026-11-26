@@ -1,4 +1,4 @@
-use ifa_types::ast::{ExprKind, Span, TypeHint, Visibility};
+use ifa_types::ast::{Span, TypeHint, Visibility};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]

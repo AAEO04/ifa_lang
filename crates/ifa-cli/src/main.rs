@@ -9,7 +9,7 @@ mod docgen;
 mod lsp;
 mod oja;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use eyre::{Result, WrapErr};
 use ifa_parser::parse;
 use ifa_types::ast::Program;
@@ -85,6 +85,9 @@ enum Commands {
         /// Output path
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Target profile: native (default 64-bit .ifab) or embedded (32-bit MCU bytecode)
+        #[arg(long, default_value = "native")]
+        target: String,
     },
 
     /// Run compiled bytecode
@@ -180,6 +183,14 @@ enum Commands {
     Check {
         /// Path to .ifa source file
         file: PathBuf,
+        /// Target tier used to pick diagnostic severity
+        ///
+        /// `native` (default) warns about undeclared capabilities because the
+        /// runtime still fails closed. `embedded` errors instead: there is no
+        /// runtime check on that tier, so an undeclared capability is a build
+        /// defect.
+        #[arg(long, default_value = "native", value_parser = ["native", "embedded"])]
+        target: String,
     },
 
     /// Format source code
@@ -335,13 +346,62 @@ fn run_babalawo(
     program: &Program,
     filepath: &std::path::Path,
 ) -> Option<ifa_babalawo::LintContext> {
+    run_babalawo_with_target(
+        program,
+        filepath,
+        None,
+        ifa_babalawo::Severity::Warning,
+        ifa_types::target::Target::Native,
+    )
+}
+
+/// Run Babalawo, optionally adding declared-versus-used capability findings and target constraints.
+#[allow(dead_code)]
+fn run_babalawo_with(
+    program: &Program,
+    filepath: &std::path::Path,
+    declared: Option<&ifa_types::capability::CapabilitySet>,
+    capability_severity: ifa_babalawo::Severity,
+) -> Option<ifa_babalawo::LintContext> {
+    run_babalawo_with_target(
+        program,
+        filepath,
+        declared,
+        capability_severity,
+        ifa_types::target::Target::Native,
+    )
+}
+
+fn run_babalawo_with_target(
+    program: &Program,
+    filepath: &std::path::Path,
+    declared: Option<&ifa_types::capability::CapabilitySet>,
+    capability_severity: ifa_babalawo::Severity,
+    target: ifa_types::target::Target,
+) -> Option<ifa_babalawo::LintContext> {
     let filename = filepath.display().to_string();
     let config = ifa_babalawo::BabalawoConfig {
-        target: ifa_types::target::Target::Native,
+        target,
         include_wisdom: true,
         taboos: Vec::new(),
     };
-    let (baba, ctx) = ifa_babalawo::analyze_program(program, &filename, config);
+    let (mut baba, ctx) = ifa_babalawo::analyze_program(program, &filename, config);
+
+    if let Some(declared) = declared {
+        let base_dir = filepath
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let requirements = ifa_babalawo::infer_requirements_in(program, base_dir);
+        ifa_babalawo::report_undeclared(
+            &mut baba,
+            &requirements,
+            declared,
+            &filename,
+            capability_severity,
+        );
+    }
+
     if baba.error_count() > 0 || baba.warning_count() > 0 {
         eprintln!("{}", baba.format());
     }
@@ -356,22 +416,99 @@ fn run_babalawo(
     Some(ctx)
 }
 
+/// Walk up from `file` looking for `ifa.toml` (or legacy `Iwe.toml`).
+///
+/// A malformed manifest is an error, not a silent "nothing declared": quietly
+/// disabling the capability check would be fail-open.
+fn find_manifest(filepath: &std::path::Path) -> Result<Option<oja::IfaManifest>> {
+    let mut dir = match filepath.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => std::path::Path::new("."),
+    };
+
+    loop {
+        for name in ["ifa.toml", "Iwe.toml"] {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                let text = std::fs::read_to_string(&candidate)
+                    .wrap_err_with(|| format!("Failed to read {}", candidate.display()))?;
+                let manifest = toml::from_str(&text)
+                    .wrap_err_with(|| format!("Failed to parse {}", candidate.display()))?;
+                return Ok(Some(manifest));
+            }
+        }
+        dir = match dir.parent() {
+            Some(parent) => parent,
+            None => return Ok(None),
+        };
+    }
+}
+
+/// The authority declared by the nearest manifest, plus the runtime defaults.
+pub(crate) fn declared_capabilities(
+    filepath: &std::path::Path,
+) -> Result<Option<ifa_types::capability::CapabilitySet>> {
+    let Some(manifest) = find_manifest(filepath)? else {
+        return Ok(None);
+    };
+
+    let mut caps = manifest.capabilities.to_capability_set();
+    // `ifa run` grants stdio unconditionally, so it can never be the reason a
+    // program is refused. Treating it as declared keeps the diagnostic about
+    // authority the runtime would actually deny.
+    caps.grant(ifa_types::capability::Ofun::Stdio);
+    Ok(Some(caps))
+}
+
 fn cli_args_value(args: Vec<String>) -> IfaValue {
     IfaValue::list(args.into_iter().map(IfaValue::str).collect())
 }
 
 fn main() -> Result<()> {
+    // The parser, the Babalawo analyzer and the compiler are all recursive
+    // descent. A call expression in value position (`ayanmo x = f(1);`,
+    // `pada a.get();`) nests every precedence level per argument, which blows
+    // the ~1 MiB main-thread stack Windows gives a process. Run the CLI on a
+    // worker thread with a stack sized for the deepest legitimate tree.
+    //
+    // `IFA_STACK_SIZE` overrides it for unusual inputs; 64 MiB is virtual
+    // address space, not resident memory.
+    let stack_size = std::env::var("IFA_STACK_SIZE")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(64 * 1024 * 1024);
+
+    let worker = std::thread::Builder::new()
+        .name("ifa-cli".to_string())
+        .stack_size(stack_size)
+        .spawn(run_cli)
+        .expect("failed to spawn the CLI worker thread");
+
+    match worker.join() {
+        Ok(result) => result,
+        // A panic on the worker must still exit non-zero, but the panic
+        // message was already printed by the default hook.
+        Err(_) => std::process::exit(101),
+    }
+}
+
+fn is_known_subcommand(arg: &str) -> bool {
+    if arg == "help" {
+        return true;
+    }
+    let cmd = Cli::command();
+    cmd.get_subcommands()
+        .any(|sub| sub.get_name() == arg || sub.get_all_aliases().any(|alias| alias == arg))
+}
+
+fn run_cli() -> Result<()> {
     color_eyre::install()?;
 
     // Intercept arguments to support implicit 'run' subcommand for `ifa <file>`
     let mut args: Vec<String> = std::env::args().collect();
     if args.len() >= 2 && !args[1].starts_with('-') {
         let first_arg = args[1].as_str();
-        let subcommands = [
-            "run", "runb", "bytecode", "check", "doc", "fmt", "test", "lsp", "oja", "deploy",
-            "help", "build", "sandbox", "flash", "babalawo", "repl",
-        ];
-        if !subcommands.contains(&first_arg) {
+        if !is_known_subcommand(first_arg) {
             args.insert(1, "run".to_string());
         }
     }
@@ -430,6 +567,15 @@ fn main() -> Result<()> {
             } else {
                 // Configurable permissions
                 caps.grant(Ofun::Stdio); // Default allow stdio for now
+                // Module imports resolve relative to the program, so grant read
+                // access to its directory only — never the whole filesystem.
+                let program_dir = file
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or_else(|| std::path::Path::new("."));
+                caps.grant(Ofun::ReadFiles {
+                    root: program_dir.to_path_buf(),
+                });
                 for path in allow_read {
                     caps.grant(Ofun::ReadFiles { root: path });
                 }
@@ -505,27 +651,23 @@ fn main() -> Result<()> {
             let bytecode =
                 compile_res.map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?;
 
-            let mut registry = ifa_std::vm_registry::StdRegistry::new();
-            registry.set_capabilities(caps.clone());
-            let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
-            vm.set_global("sys.args", cli_args_value(args));
-
             // Handle sandbox modes
+            let enforce_wasm_timeout = sandbox == "wasm";
             match sandbox.as_str() {
                 "wasm" => {
                     use ifa_sandbox::{SandboxConfig, SecurityProfile};
 
-                    println!("Running in OmniBox (WASM) sandbox...");
+                    println!("Running in OmniBox (WASM) sandbox (30s timeout)...");
 
                     // Create sandbox config from capabilities
                     let mut config = SandboxConfig::new(SecurityProfile::Standard);
-                    config.capabilities = caps;
+                    config.capabilities = caps.clone();
                     config.force_wasm = true;
 
                     // Note: Full WASM execution would compile .ifa to .wasm first
-                    // For now, we run on VM but with the capability restrictions
+                    // For now, we run on VM with capability restrictions and a 30s timeout
                     println!(
-                        "   (WASM compilation not yet implemented - using capability enforcement)"
+                        "   (WASM compilation not yet implemented - using capability enforcement + 30s timeout)"
                     );
                 }
                 "native" => {
@@ -540,16 +682,51 @@ fn main() -> Result<()> {
                 }
             }
 
-            match vm.execute(&bytecode) {
+            let exec_outcome: Result<(), (Option<i32>, String)> = if enforce_wasm_timeout {
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let mut registry = ifa_std::vm_registry::StdRegistry::new();
+                    registry.set_capabilities(caps);
+                    let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
+                    vm.set_global("sys.args", cli_args_value(args));
+                    let outcome = match vm.execute(&bytecode) {
+                        Ok(_) => Ok(()),
+                        Err(ifa_types::IfaError::Exit(code)) => Err((Some(code), String::new())),
+                        Err(e) => Err((None, e.to_string())),
+                    };
+                    let _ = tx.send(outcome);
+                });
+                match rx.recv_timeout(std::time::Duration::from_secs(30)) {
+                    Ok(res) => res,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        Err((None, "OmniBox sandbox execution timed out after 30s".into()))
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        Err((None, "OmniBox sandbox worker panicked".into()))
+                    }
+                }
+            } else {
+                let mut registry = ifa_std::vm_registry::StdRegistry::new();
+                registry.set_capabilities(caps);
+                let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
+                vm.set_global("sys.args", cli_args_value(args));
+                match vm.execute(&bytecode) {
+                    Ok(_) => Ok(()),
+                    Err(ifa_types::IfaError::Exit(code)) => Err((Some(code), String::new())),
+                    Err(e) => Err((None, e.to_string())),
+                }
+            };
+
+            match exec_outcome {
                 Ok(_) => {
                     println!();
                     println!("---");
                     println!("Program completed successfully");
                 }
-                Err(ifa_types::IfaError::Exit(code)) => {
+                Err((Some(code), _)) => {
                     std::process::exit(code);
                 }
-                Err(e) => {
+                Err((None, e)) => {
                     println!();
                     println!("---");
                     println!("Runtime error: {}", e);
@@ -560,10 +737,13 @@ fn main() -> Result<()> {
             Ok(())
         }
 
-        Commands::Bytecode { file, output } => {
-            let out = output.unwrap_or_else(|| file.with_extension("ifab"));
+        Commands::Bytecode { file, output, target } => {
+            let is_embedded = target.eq_ignore_ascii_case("embedded");
+            let default_ext = if is_embedded { "bin" } else { "ifab" };
+            let out = output.unwrap_or_else(|| file.with_extension(default_ext));
             println!(
-                "📦 Compiling to bytecode: {} -> {}",
+                "📦 Compiling to bytecode ({} profile): {} -> {}",
+                if is_embedded { "embedded 32-bit" } else { "native 64-bit" },
                 file.display(),
                 out.display()
             );
@@ -575,6 +755,29 @@ fn main() -> Result<()> {
             // Compile to bytecode
             let program = ifa_vm::parse(&source)
                 .map_err(|e| color_eyre::eyre::eyre!("Parse error: {}", e))?;
+
+            if is_embedded {
+                // Static analysis under embedded target profile
+                let target_kind = ifa_types::target::Target::EmbeddedTier0;
+                let declared = declared_capabilities(&file)?;
+                if run_babalawo_with_target(&program, &file, declared.as_ref(), ifa_babalawo::Severity::Error, target_kind.clone()).is_none() {
+                    std::process::exit(1);
+                }
+
+                // Compile using EmbeddedCodegen
+                let codegen = ifa_compiler::embedded::EmbeddedCodegen::new(target_kind);
+                let raw_bytes = codegen.compile(&program).map_err(|e| color_eyre::eyre::eyre!("Embedded codegen error: {}", e))?;
+
+                std::fs::write(&out, &raw_bytes)
+                    .map_err(|e| color_eyre::eyre::eyre!("Failed to write embedded bytecode: {}", e))?;
+
+                println!(
+                    "Compiled {} bytes of embedded bytecode to {}",
+                    raw_bytes.len(),
+                    out.display()
+                );
+                return Ok(());
+            }
 
             // Run Babalawo Static Analysis and Compiler in parallel
             let (babalawo_res, compile_res) = std::thread::scope(|s| {
@@ -679,6 +882,15 @@ fn main() -> Result<()> {
                 caps.grant(Ofun::Stdio);
             } else {
                 caps.grant(Ofun::Stdio); // Default allow stdio
+                // Imports resolve relative to the module, so grant read access
+                // to its directory only — never the whole filesystem.
+                let program_dir = file
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or_else(|| std::path::Path::new("."));
+                caps.grant(Ofun::ReadFiles {
+                    root: program_dir.to_path_buf(),
+                });
                 for path in allow_read {
                     caps.grant(Ofun::ReadFiles { root: path });
                 }
@@ -1000,14 +1212,278 @@ lto = true
         }
 
         Commands::Flash { file, target, port } => {
-            println!("🔌 Flashing to: {}", target);
+            println!("🔌 Compiling and flashing to: {}", target);
             println!("   Source: {}", file.display());
             if let Some(ref p) = port {
                 println!("   Port: {}", p);
             }
+
+            // 1. Validate target family upfront before spending time building
+            let target_lower = target.to_lowercase();
+            let (rust_triple, cargo_feature, vendor_family) = if target_lower.contains("stm32") {
+                ("thumbv7em-none-eabihf", "stm32", "stm32")
+            } else if target_lower.contains("rp2040") || target_lower.contains("pico") {
+                ("thumbv6m-none-eabi", "rp2040", "rp2040")
+            } else if target_lower.contains("esp32c3")
+                || target_lower.contains("esp32-c3")
+                || target_lower.contains("esp32c6")
+                || target_lower.contains("esp32-c6")
+            {
+                ("riscv32imc-unknown-none-elf", "esp32", "esp32c3")
+            } else if target_lower.starts_with("esp32") {
+                return Err(color_eyre::eyre::eyre!(
+                    "Target '{}' uses an Xtensa CPU (`xtensa-esp32-none-elf`), which is not part of mainline rustup.\n\
+                     For RISC-V Espressif chips (ESP32-C3 / ESP32-C6), pass `--target esp32c3`.",
+                    target
+                ));
+            } else {
+                return Err(color_eyre::eyre::eyre!(
+                    "Unsupported flash target '{}'. Supported MCU targets: stm32, rp2040, esp32c3",
+                    target
+                ));
+            };
+
+            // 2. Read & parse source
+            let source = std::fs::read_to_string(&file)
+                .map_err(|e| color_eyre::eyre::eyre!("Failed to read source file: {}", e))?;
+            let program = ifa_vm::parse(&source)
+                .map_err(|e| color_eyre::eyre::eyre!("Parse error: {}", e))?;
+
+            // 3. Validate under Embedded target rules
+            let target_kind = ifa_types::target::Target::EmbeddedTier0;
+            let declared = declared_capabilities(&file)?;
+            if run_babalawo_with_target(
+                &program,
+                &file,
+                declared.as_ref(),
+                ifa_babalawo::Severity::Error,
+                target_kind.clone(),
+            )
+            .is_none()
+            {
+                std::process::exit(1);
+            }
+
+            // 4. Compile embedded image (IFAE header + Flash Ikin string pool + 32-bit bytecode)
+            let codegen = ifa_compiler::embedded::EmbeddedCodegen::new(target_kind);
+            let bytecode_bytes = codegen
+                .compile(&program)
+                .map_err(|e| color_eyre::eyre::eyre!("Embedded codegen error: {}", e))?;
+
+            let temp_dir = std::env::temp_dir().join(format!("ifa_flash_{}", std::process::id()));
+            std::fs::create_dir_all(&temp_dir)?;
+            let bin_path = temp_dir.join("payload.bin");
+            std::fs::write(&bin_path, &bytecode_bytes)?;
             println!(
-                "   (IoT flashing has been delegated to external tools - stacks are now external libraries)"
+                "   📦 Compiled embedded IFAE image: {} bytes",
+                bytecode_bytes.len()
             );
+
+            // 5. Locate `crates/ifa-firmware-template` and copy payload + build ELF container
+            let template_dir = if let Ok(dir) = std::env::var("IFA_FIRMWARE_TEMPLATE_DIR") {
+                std::path::PathBuf::from(dir)
+            } else {
+                let exe_path = std::env::current_exe()?;
+                let exe_dir = exe_path.parent().unwrap_or(&exe_path);
+                let ws_root = if exe_dir.ends_with("deps") {
+                    exe_dir
+                        .parent()
+                        .and_then(|p| p.parent())
+                        .and_then(|p| p.parent())
+                        .unwrap_or(exe_dir)
+                        .to_path_buf()
+                } else {
+                    exe_dir
+                        .parent()
+                        .and_then(|p| p.parent())
+                        .unwrap_or(exe_dir)
+                        .to_path_buf()
+                };
+                let candidate = ws_root.join("crates").join("ifa-firmware-template");
+                if candidate.join("Cargo.toml").is_file() {
+                    candidate
+                } else {
+                    std::env::current_dir()?
+                        .join("crates")
+                        .join("ifa-firmware-template")
+                }
+            };
+
+            let manifest_path = template_dir.join("Cargo.toml");
+            if !manifest_path.is_file() {
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                return Err(color_eyre::eyre::eyre!(
+                    "Firmware container template not found at '{}'. Set IFA_FIRMWARE_TEMPLATE_DIR to its path.",
+                    manifest_path.display()
+                ));
+            }
+
+            let build_target_dir = temp_dir.join("firmware_target");
+            println!(
+                "   🛠️  Building firmware container ELF for '{}' (feature: {})...",
+                rust_triple, cargo_feature
+            );
+
+            // Pass compiled payload strictly via IFA_BYTECODE_PATH + isolated --target-dir
+            // so the workspace source checkout is never mutated.
+            let cargo_out = std::process::Command::new("cargo")
+                .arg("build")
+                .arg("--manifest-path")
+                .arg(&manifest_path)
+                .arg("--target")
+                .arg(rust_triple)
+                .arg("--release")
+                .arg("--features")
+                .arg(format!("embedded_payload,{}", cargo_feature))
+                .arg("--target-dir")
+                .arg(&build_target_dir)
+                .env("IFA_BYTECODE_PATH", &bin_path)
+                .output()
+                .map_err(|e| {
+                    let _ = std::fs::remove_dir_all(&temp_dir);
+                    color_eyre::eyre::eyre!("Failed to invoke cargo to build firmware container: {}", e)
+                })?;
+
+            if !cargo_out.status.success() {
+                let stderr = String::from_utf8_lossy(&cargo_out.stderr);
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                if stderr.contains("can't find crate for `core`")
+                    || stderr.contains("may not be installed")
+                {
+                    return Err(color_eyre::eyre::eyre!(
+                        "Rust cross-compilation target '{}' is not installed.\n\
+                         Install it via: rustup target add {}\n\nCargo stderr:\n{}",
+                        rust_triple,
+                        rust_triple,
+                        stderr.trim()
+                    ));
+                }
+                return Err(color_eyre::eyre::eyre!(
+                    "Firmware container build failed for target '{}':\n{}",
+                    rust_triple,
+                    stderr.trim()
+                ));
+            }
+
+            let elf_path = build_target_dir
+                .join(rust_triple)
+                .join("release")
+                .join("ifa-firmware-template");
+            if !elf_path.is_file() {
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                return Err(color_eyre::eyre::eyre!(
+                    "Expected firmware ELF was not produced at '{}'",
+                    elf_path.display()
+                ));
+            }
+            println!("   ✅ Built bare-metal ELF: {}", elf_path.display());
+
+            // 6. Hand generated ELF / image to the appropriate vendor flasher
+            let flash_result: color_eyre::Result<()> = match vendor_family {
+                "stm32" => {
+                    let chip = if target_lower == "stm32" {
+                        "STM32F411CEUx"
+                    } else {
+                        target.as_str()
+                    };
+                    let mut cmd = std::process::Command::new("probe-rs");
+                    cmd.arg("download").arg("--chip").arg(chip).arg(&elf_path);
+                    println!("   🚀 Flashing ELF via probe-rs: {:?}", cmd);
+                    match cmd.status() {
+                        Ok(s) if s.success() => Ok(()),
+                        Ok(s) => Err(color_eyre::eyre::eyre!(
+                            "probe-rs exited with failure status: {}",
+                            s
+                        )),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(
+                            color_eyre::eyre::eyre!(
+                                "Vendor flashing tool 'probe-rs' not found in PATH (install via `cargo install probe-rs-tools`)."
+                            ),
+                        ),
+                        Err(e) => Err(color_eyre::eyre::eyre!("Failed to execute probe-rs: {}", e)),
+                    }
+                }
+                "rp2040" => {
+                    let mut cmd = std::process::Command::new("picotool");
+                    cmd.arg("load")
+                        .arg("-f")
+                        .arg("-x")
+                        .arg("-t")
+                        .arg("elf")
+                        .arg(&elf_path);
+                    println!("   🚀 Flashing ELF via picotool: {:?}", cmd);
+                    match cmd.status() {
+                        Ok(s) if s.success() => Ok(()),
+                        Ok(s) => Err(color_eyre::eyre::eyre!(
+                            "picotool exited with failure status: {}",
+                            s
+                        )),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(
+                            color_eyre::eyre::eyre!(
+                                "Vendor flashing tool 'picotool' not found in PATH (install via Raspberry Pi Pico SDK)."
+                            ),
+                        ),
+                        Err(e) => Err(color_eyre::eyre::eyre!("Failed to execute picotool: {}", e)),
+                    }
+                }
+                _ => {
+                    // ESP32-C3 / ESP32: convert ELF -> Espressif 0xE9 image via `esptool.py elf2image`, then `write_flash`
+                    let esp_chip = if target_lower.contains("c3") || target_lower == "esp32" {
+                        "esp32c3"
+                    } else {
+                        target_lower.as_str()
+                    };
+                    let esp_img_path = temp_dir.join("firmware.esp.bin");
+                    let mut elf2img = std::process::Command::new("esptool.py");
+                    elf2img
+                        .arg("--chip")
+                        .arg(esp_chip)
+                        .arg("elf2image")
+                        .arg(&elf_path)
+                        .arg("-o")
+                        .arg(&esp_img_path);
+                    println!("   🔧 Converting ELF to Espressif image: {:?}", elf2img);
+                    match elf2img.status() {
+                        Ok(s) if s.success() => {
+                            let mut flash_cmd = std::process::Command::new("esptool.py");
+                            flash_cmd.arg("--chip").arg(esp_chip);
+                            if let Some(ref p) = port {
+                                flash_cmd.arg("--port").arg(p);
+                            }
+                            flash_cmd.arg("write_flash").arg("0x0").arg(&esp_img_path);
+                            println!("   🚀 Flashing image via esptool.py: {:?}", flash_cmd);
+                            match flash_cmd.status() {
+                                Ok(fs) if fs.success() => Ok(()),
+                                Ok(fs) => Err(color_eyre::eyre::eyre!(
+                                    "esptool.py write_flash exited with failure status: {}",
+                                    fs
+                                )),
+                                Err(e) => Err(color_eyre::eyre::eyre!(
+                                    "Failed to execute esptool.py write_flash: {}",
+                                    e
+                                )),
+                            }
+                        }
+                        Ok(s) => Err(color_eyre::eyre::eyre!(
+                            "esptool.py elf2image exited with failure status: {}",
+                            s
+                        )),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(
+                            color_eyre::eyre::eyre!(
+                                "Vendor flashing tool 'esptool.py' not found in PATH (install via `pip install esptool`)."
+                            ),
+                        ),
+                        Err(e) => Err(color_eyre::eyre::eyre!(
+                            "Failed to execute esptool.py: {}",
+                            e
+                        )),
+                    }
+                }
+            };
+
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            flash_result?;
+            println!("   ✅ Firmware container flashed successfully.");
             Ok(())
         }
 
@@ -1092,10 +1568,29 @@ lto = true
             Ok(())
         }
 
-        Commands::Check { file } => {
+        Commands::Check { file, target } => {
             println!("🔍 Checking syntax of {}...", file.display());
             let cache_manager = cache::CacheManager::new();
-            if let Some(true) = cache_manager.check_cache("check", &file) {
+            let embedded = target.eq_ignore_ascii_case("embedded");
+
+            // The cache key is the source file: it cannot notice an edit to
+            // `ifa.toml`, and it cannot tell a `native` verdict from an
+            // `embedded` one. So (a) fail closed for `embedded` before the
+            // cache is consulted, and (b) only cache the hosted tier with no
+            // manifest to consult.
+            let declared = declared_capabilities(&file)?;
+            if embedded && declared.is_none() {
+                color_eyre::eyre::bail!(
+                    "`--target embedded` needs a manifest (`ifa.toml` or `Iwe.toml`): \
+                     that tier enforces capabilities at compile time only, so an \
+                     undeclared program cannot run"
+                );
+            }
+
+            if !embedded
+                && declared.is_none()
+                && let Some(true) = cache_manager.check_cache("check", &file)
+            {
                 println!(
                     "✅ No syntax or static analysis errors found in {} (cached)",
                     file.display()
@@ -1103,10 +1598,22 @@ lto = true
                 return Ok(());
             }
 
+            let severity = if embedded {
+                ifa_babalawo::Severity::Error
+            } else {
+                ifa_babalawo::Severity::Warning
+            };
+
+            let target_kind = if embedded {
+                ifa_types::target::Target::EmbeddedTier0
+            } else {
+                ifa_types::target::Target::Native
+            };
+
             let source = std::fs::read_to_string(&file).wrap_err("Failed to read file")?;
             match ifa_vm::parse(&source) {
                 Ok(program) => {
-                    if run_babalawo(&program, &file).is_some() {
+                    if run_babalawo_with_target(&program, &file, declared.as_ref(), severity, target_kind).is_some() {
                         println!(
                             "✅ No syntax or static analysis errors found in {}",
                             file.display()
@@ -1129,8 +1636,13 @@ lto = true
         Commands::Fmt {
             file,
             check,
-            unstable: _,
+            unstable,
         } => {
+            if !unstable {
+                color_eyre::eyre::bail!(
+                    "`ifa fmt` is experimental and requires `--unstable`."
+                );
+            }
             let source = std::fs::read_to_string(&file).wrap_err("Failed to read file")?;
 
             use ifa_fmt::{FormatterConfig, format};
@@ -1154,19 +1666,7 @@ lto = true
         }
 
         Commands::Debug { file } => {
-            if let Some(path) = file {
-                debug_adapter::run_debug_session(path)?;
-            } else {
-                // If no file provided (e.g. launch request with no args initially?),
-                // the adapter might expect to receive 'launch' request with program path.
-                // But our run_debug_session implementation currently requires a file to start interpreter.
-                // DAP Launch request usually comes later.
-                // We'll need to adjust run_debug_session to handle "wait for launch config".
-                // For now, let's require file or error.
-                return Err(color_eyre::eyre::eyre!(
-                    "Debug command requires --file <PATH>"
-                ));
-            }
+            debug_adapter::run_debug_session(file)?;
             Ok(())
         }
 
@@ -1545,20 +2045,73 @@ lto = true
                                 caps.grant(ifa_sandbox::Ofun::Stdio);
                                 registry.set_capabilities(caps);
 
+                                let expects: Vec<String> = source
+                                    .lines()
+                                    .filter_map(|line| {
+                                        let trimmed = line.trim();
+                                        trimmed
+                                            .strip_prefix("# expect:")
+                                            .or_else(|| trimmed.strip_prefix("// # expect:"))
+                                            .map(|s| s.trim().to_string())
+                                    })
+                                    .collect();
+
                                 let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
                                 match vm.execute(&bytecode) {
                                     Ok(_) => {
-                                        println!("ok");
-                                        passed += 1;
-                                        cache_manager.update_cache("test", file, true);
+                                        if expects.is_empty() {
+                                            println!("ok");
+                                            passed += 1;
+                                            cache_manager.update_cache("test", file, true);
+                                        } else {
+                                            let captured: Vec<String> = vm
+                                                .opon
+                                                .get_history()
+                                                .into_iter()
+                                                .filter(|e| {
+                                                    e.spirit == "Ìrosù"
+                                                        && e.action.starts_with("fọ̀")
+                                                })
+                                                .map(|e| e.value)
+                                                .collect();
+                                            let output = captured.join("\n");
+                                            let missing: Vec<&String> = expects
+                                                .iter()
+                                                .filter(|exp| !output.contains(exp.as_str()))
+                                                .collect();
+                                            if missing.is_empty() {
+                                                println!("ok");
+                                                passed += 1;
+                                                cache_manager.update_cache("test", file, true);
+                                            } else {
+                                                println!("FAIL (expectation mismatch)");
+                                                if verbose {
+                                                    println!("    expected: {:?}", missing);
+                                                    println!("    got:\n{}", output);
+                                                }
+                                                failed += 1;
+                                                cache_manager.update_cache("test", file, false);
+                                            }
+                                        }
                                     }
                                     Err(e) => {
-                                        println!("FAIL");
-                                        if verbose {
-                                            println!("    {}", e);
+                                        let err_str = e.to_string();
+                                        if !expects.is_empty()
+                                            && expects
+                                                .iter()
+                                                .all(|exp| err_str.contains(exp.as_str()))
+                                        {
+                                            println!("ok (expected error)");
+                                            passed += 1;
+                                            cache_manager.update_cache("test", file, true);
+                                        } else {
+                                            println!("FAIL");
+                                            if verbose {
+                                                println!("    {}", e);
+                                            }
+                                            failed += 1;
+                                            cache_manager.update_cache("test", file, false);
                                         }
-                                        failed += 1;
-                                        cache_manager.update_cache("test", file, false);
                                     }
                                 }
                             }

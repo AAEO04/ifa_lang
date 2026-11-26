@@ -139,6 +139,18 @@ impl OduDomain {
         }
     }
 
+    /// Effects that are VM bookkeeping rather than host authority.
+    ///
+    /// Scheduler, epoch, halt and raw memory opcodes mutate only VM-internal
+    /// state. Everything else that classifies as an effect needs a capability
+    /// decision from an attached registry.
+    pub fn is_internal_effect(&self) -> bool {
+        matches!(
+            self,
+            OduDomain::Osa | OduDomain::Ogunda | OduDomain::Oyeku | OduDomain::Cpu
+        )
+    }
+
     /// The Yorùbá name.
     pub fn yoruba_name(&self) -> &'static str {
         match self {

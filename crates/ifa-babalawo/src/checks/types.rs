@@ -11,15 +11,15 @@ pub(crate) fn check_iwa_compliance(
 ) {
     if let TypeHint::Iwa(iwa_name) = th {
         if let Some(iwa_def) = ctx.iwa_defs.get(iwa_name).cloned() {
-            let mut inner_val = value;
+            let inner_val = value;
 
             match &inner_val.kind {
                 ExprKind::Map(entries) => {
                     let mut map_keys = HashSet::new();
                     for (k, v) in entries {
-                        let mut inner_k = k;
+                        let inner_k = k;
 
-                        let mut inner_v = v;
+                        let inner_v = v;
 
                         if let ExprKind::String(k_str) = &inner_k.kind {
                             if matches!(

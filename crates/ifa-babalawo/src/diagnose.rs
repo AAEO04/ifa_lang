@@ -189,6 +189,37 @@ impl Babalawo {
         self.add_diagnostic(Severity::Info, code, msg, file, line, col);
     }
 
+    /// Add a diagnostic at a source span with an explicit severity.
+    ///
+    /// Unlike [`Babalawo::warning`], this does not promote to an error in
+    /// strict mode: the caller has already chosen the severity for the target
+    /// tier (a hosted build warns, an embedded build errors).
+    pub fn add_at(
+        &mut self,
+        severity: Severity,
+        code: &str,
+        msg: &str,
+        file: &str,
+        span: ifa_types::ast::Span,
+    ) {
+        let odu_key = ERROR_TO_ODU.get(code).copied().unwrap_or("OKANRAN");
+
+        let wisdom = if self.include_wisdom {
+            ODU_WISDOM.get(odu_key).map(|w| w.advice.to_string())
+        } else {
+            None
+        };
+
+        let diagnostic = Diagnostic {
+            severity,
+            error: LintError::new(code, msg, file, span.line, span.column).with_span(span),
+            odu: odu_key.to_string(),
+            wisdom,
+        };
+
+        self.diagnostics.push(diagnostic);
+    }
+
     fn add_diagnostic(
         &mut self,
         severity: Severity,

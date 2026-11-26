@@ -1,21 +1,28 @@
 //! Embedded Codegen
 //!
-//! Compiles an AST directly to the embedded instruction set.
+//! Compiles an AST directly to the embedded instruction profile (`TargetProfile::Embedded32`),
+//! packaging the Flash string constant pool (`Ikin`) and 32-bit bytecode into a self-contained
+//! `IFAE` binary container.
 
-use ifa_bytecode::embedded::EmbeddedOpCode;
+use ifa_bytecode::embedded::{EMBEDDED_HEADER_LEN, EMBEDDED_MAGIC, EMBEDDED_VERSION};
+use ifa_bytecode::{OpCode, TargetProfile};
 use ifa_types::ast::{
-    ExprKind, {BinaryOperator, Expression, Program, Statement},
+    AssignTarget, BinaryOperator, ExprKind, Expression, OduCall, Program, Statement, UnaryOperator,
 };
+use ifa_types::domain::OduDomain;
 use ifa_types::target::Target;
 
-/// Compiles AST to EmbeddedOpCode bytes
+/// Compiles AST to embedded profile OpCode bytes + Flash `Ikin` string table.
 pub struct EmbeddedCodegen {
     bytecode: Vec<u8>,
     locals: std::collections::HashMap<String, u8>,
+    functions: std::collections::HashMap<String, usize>,
+    forward_calls: Vec<(usize, String, u8)>, // (bytecode_offset_of_addr, fn_name, arg_count)
+    strings: Vec<String>,
+    profile: TargetProfile,
 }
 
-// Note: We don't store the `Target` (e.g. EmbeddedTier0) here because
-// target-specific constraints and gatekeeping are handled strictly upstream
+// Note: Target-specific constraints and gatekeeping are handled strictly upstream
 // in the static analysis phase (EmbeddedTargetChecker). By the time we
 // reach codegen, the AST is already validated as safe for the target.
 impl EmbeddedCodegen {
@@ -23,51 +30,333 @@ impl EmbeddedCodegen {
         Self {
             bytecode: Vec::new(),
             locals: std::collections::HashMap::new(),
+            functions: std::collections::HashMap::new(),
+            forward_calls: Vec::new(),
+            strings: Vec::new(),
+            profile: TargetProfile::Embedded32,
         }
     }
 
+    /// Encode collected string literals into the contiguous Flash `Ikin` blob format:
+    /// `[count: u16 LE][offset_0: u16 LE, ...][len_0: u8, bytes_0..., len_1: u8, bytes_1...]`
+    /// where each `offset_i` is relative to the start of the string data region.
+    pub fn encode_ikin_pool(strings: &[String]) -> Result<Vec<u8>, String> {
+        if strings.is_empty() {
+            return Ok(Vec::new());
+        }
+        let count = u16::try_from(strings.len())
+            .map_err(|_| "String pool exceeded u16 entry limit on embedded".to_string())?;
+
+        let mut offsets = Vec::with_capacity(strings.len());
+        let mut data = Vec::new();
+
+        for s in strings {
+            let bytes = s.as_bytes();
+            let len_u8 = u8::try_from(bytes.len()).map_err(|_| {
+                format!(
+                    "Embedded string literal exceeds 255-byte Flash entry limit ({} bytes)",
+                    bytes.len()
+                )
+            })?;
+            let rel_offset = u16::try_from(data.len()).map_err(|_| {
+                "Embedded Flash string pool data exceeded 64 KiB offset limit".to_string()
+            })?;
+            offsets.push(rel_offset);
+            data.push(len_u8);
+            data.extend_from_slice(bytes);
+        }
+
+        let mut blob = Vec::with_capacity(2 + offsets.len() * 2 + data.len());
+        blob.extend_from_slice(&count.to_le_bytes());
+        for off in offsets {
+            blob.extend_from_slice(&off.to_le_bytes());
+        }
+        blob.extend_from_slice(&data);
+        Ok(blob)
+    }
+
+    /// Compile an AST into a packaged `IFAE` binary image containing the header,
+    /// `Ikin` Flash string constant table, and 32-bit embedded bytecode.
     pub fn compile(mut self, program: &Program) -> Result<Vec<u8>, String> {
+        // Partition into functions and top-level statements
+        let mut functions = Vec::new();
+        let mut top_level = Vec::new();
+
         for stmt in &program.statements {
+            if let Statement::EseDef { .. } = stmt {
+                functions.push(stmt);
+            } else {
+                top_level.push(stmt);
+            }
+        }
+
+        // If there are functions, jump over them to the main body
+        let jump_to_main_offset = if !functions.is_empty() {
+            self.emit(OpCode::Jump)?;
+            let offset_pos = self.bytecode.len();
+            self.emit_u16(0); // Placeholder
+            Some(offset_pos)
+        } else {
+            None
+        };
+
+        // Compile functions
+        for stmt in functions {
             self.compile_statement(stmt)?;
         }
-        self.emit(EmbeddedOpCode::Halt);
-        Ok(self.bytecode)
+
+        // Patch jump to main
+        if let Some(pos) = jump_to_main_offset {
+            let main_start = u16::try_from(self.bytecode.len())
+                .map_err(|_| "Embedded bytecode exceeded 64 KiB jump range".to_string())?;
+            self.bytecode[pos..pos + 2].copy_from_slice(&main_start.to_le_bytes());
+        }
+
+        // Compile top-level statements
+        for stmt in top_level {
+            self.compile_statement(stmt)?;
+        }
+        self.emit(OpCode::Halt)?;
+
+        // Resolve forward call addresses
+        for (offset_pos, fn_name, _arg_count) in self.forward_calls {
+            let target_addr = self
+                .functions
+                .get(&fn_name)
+                .ok_or_else(|| format!("Undefined function '{}' in embedded codegen", fn_name))?;
+            let addr_u16 = u16::try_from(*target_addr)
+                .map_err(|_| "Embedded function offset exceeded 64 KiB range".to_string())?;
+            self.bytecode[offset_pos..offset_pos + 2].copy_from_slice(&addr_u16.to_le_bytes());
+        }
+
+        let ikin_blob = Self::encode_ikin_pool(&self.strings)?;
+        let ikin_len = u16::try_from(ikin_blob.len())
+            .map_err(|_| "Embedded Ikin Flash pool exceeded 64 KiB section limit".to_string())?;
+        let code_len = u32::try_from(self.bytecode.len())
+            .map_err(|_| "Embedded code section exceeded u32 limit".to_string())?;
+
+        let mut image =
+            Vec::with_capacity(EMBEDDED_HEADER_LEN + ikin_blob.len() + self.bytecode.len());
+        image.extend_from_slice(&EMBEDDED_MAGIC);
+        image.push(EMBEDDED_VERSION);
+        image.push(0u8); // flags
+        image.extend_from_slice(&ikin_len.to_le_bytes());
+        image.extend_from_slice(&code_len.to_le_bytes());
+        image.extend_from_slice(&ikin_blob);
+        image.extend_from_slice(&self.bytecode);
+
+        Ok(image)
     }
 
-    fn emit(&mut self, op: EmbeddedOpCode) {
+    fn emit(&mut self, op: OpCode) -> Result<(), String> {
+        if !op.is_supported_on(self.profile) {
+            return Err(format!(
+                "OpCode '{:?}' is not supported on embedded profile",
+                op
+            ));
+        }
         self.bytecode.push(op as u8);
+        Ok(())
     }
 
     fn emit_u8(&mut self, val: u8) {
         self.bytecode.push(val);
     }
 
-    // Note: `emit_u16` was removed because the current `EmbeddedOpCode`
-    // instruction set only uses 8-bit registers or 32-bit immediate offsets.
+    fn emit_u16(&mut self, val: u16) {
+        self.bytecode.extend_from_slice(&val.to_le_bytes());
+    }
+
+    fn emit_u32(&mut self, val: u32) {
+        self.bytecode.extend_from_slice(&val.to_le_bytes());
+    }
 
     fn emit_i32(&mut self, val: i32) {
         self.bytecode.extend_from_slice(&val.to_le_bytes());
     }
 
+    fn intern_string(&mut self, s: &str) -> Result<u16, String> {
+        let idx = if let Some(pos) = self.strings.iter().position(|x| x == s) {
+            pos
+        } else {
+            let pos = self.strings.len();
+            self.strings.push(s.to_string());
+            pos
+        };
+        u16::try_from(idx).map_err(|_| "String pool exceeded u16 capacity on embedded".to_string())
+    }
+
     fn compile_statement(&mut self, stmt: &Statement) -> Result<(), String> {
         match stmt {
-            Statement::VarDecl { name, value, .. } => {
+            Statement::VarDecl { name, value, .. } | Statement::Const { name, value, .. } => {
                 self.compile_expression(value)?;
-                let next_idx = self.locals.len();
-                if next_idx > 255 {
-                    return Err("Too many local variables for embedded target".to_string());
-                }
-                let idx = next_idx as u8;
-                self.locals.insert(name.clone(), idx);
-                self.emit(EmbeddedOpCode::StoreLocal);
+                let idx = if let Some(&existing) = self.locals.get(name) {
+                    existing
+                } else {
+                    let next_idx = self.locals.len();
+                    if next_idx >= 32 {
+                        return Err(
+                            "Too many local variables for embedded target (max 32)".to_string(),
+                        );
+                    }
+                    let idx = next_idx as u8;
+                    self.locals.insert(name.clone(), idx);
+                    idx
+                };
+                self.emit(OpCode::StoreLocal)?;
                 self.emit_u8(idx);
+            }
+            Statement::Assignment { target, value, .. } => match target {
+                AssignTarget::Variable(name) => {
+                    let &idx = self
+                        .locals
+                        .get(name)
+                        .ok_or_else(|| format!("Undefined variable '{}'", name))?;
+                    self.compile_expression(value)?;
+                    self.emit(OpCode::StoreLocal)?;
+                    self.emit_u8(idx);
+                }
+                AssignTarget::Dereference(addr_expr) => {
+                    // EmbeddedVm Store32 pops addr first, then val: push val, then push addr
+                    self.compile_expression(value)?;
+                    self.compile_expression(addr_expr)?;
+                    self.emit(OpCode::Store32)?;
+                }
+                _ => {
+                    return Err("Indexed assignment is not supported on embedded".to_string());
+                }
+            },
+            Statement::Instruction { call, .. } => {
+                self.compile_odu_call(call, false)?;
+            }
+            Statement::If {
+                condition,
+                then_body,
+                else_body,
+                ..
+            } => {
+                self.compile_expression(condition)?;
+                self.emit(OpCode::JumpIfFalse)?;
+                let else_patch = self.bytecode.len();
+                self.emit_u16(0);
+
+                for s in then_body {
+                    self.compile_statement(s)?;
+                }
+
+                if let Some(else_stmts) = else_body {
+                    self.emit(OpCode::Jump)?;
+                    let end_patch = self.bytecode.len();
+                    self.emit_u16(0);
+
+                    let else_start = u16::try_from(self.bytecode.len())
+                        .map_err(|_| "Jump offset overflow on embedded".to_string())?;
+                    self.bytecode[else_patch..else_patch + 2]
+                        .copy_from_slice(&else_start.to_le_bytes());
+
+                    for s in else_stmts {
+                        self.compile_statement(s)?;
+                    }
+
+                    let end_pos = u16::try_from(self.bytecode.len())
+                        .map_err(|_| "Jump offset overflow on embedded".to_string())?;
+                    self.bytecode[end_patch..end_patch + 2].copy_from_slice(&end_pos.to_le_bytes());
+                } else {
+                    let end_pos = u16::try_from(self.bytecode.len())
+                        .map_err(|_| "Jump offset overflow on embedded".to_string())?;
+                    self.bytecode[else_patch..else_patch + 2]
+                        .copy_from_slice(&end_pos.to_le_bytes());
+                }
+            }
+            Statement::While {
+                condition, body, ..
+            } => {
+                let loop_start = u16::try_from(self.bytecode.len())
+                    .map_err(|_| "Loop offset overflow on embedded".to_string())?;
+                self.compile_expression(condition)?;
+                self.emit(OpCode::JumpIfFalse)?;
+                let exit_patch = self.bytecode.len();
+                self.emit_u16(0);
+
+                for s in body {
+                    self.compile_statement(s)?;
+                }
+
+                self.emit(OpCode::Jump)?;
+                self.emit_u16(loop_start);
+
+                let loop_end = u16::try_from(self.bytecode.len())
+                    .map_err(|_| "Loop offset overflow on embedded".to_string())?;
+                self.bytecode[exit_patch..exit_patch + 2].copy_from_slice(&loop_end.to_le_bytes());
+            }
+            Statement::Ailewu { body, .. } => {
+                for s in body {
+                    self.compile_statement(s)?;
+                }
+            }
+            Statement::Yield { duration, .. } => {
+                let hint_us = match &duration.kind {
+                    ExprKind::Int(v) => u32::try_from(*v)
+                        .map_err(|_| "Yield duration out of u32 range on embedded".to_string())?,
+                    _ => return Err("Embedded yield requires a constant u32 duration".to_string()),
+                };
+                self.emit(OpCode::Yield)?;
+                self.emit_u32(hint_us);
+            }
+            Statement::Ase { .. } | Statement::Opon { .. } | Statement::IwaDef(_) => {
+                // Compile-time directives erased in embedded bytecode
             }
             Statement::Expr { expr, span: _ } => {
                 self.compile_expression(expr)?;
-                self.emit(EmbeddedOpCode::Pop);
+                self.emit(OpCode::Pop)?;
             }
-            Statement::IwaDef(_) => {
-                // Erased at runtime
+            Statement::Return { value, .. } => {
+                if let Some(val) = value {
+                    self.compile_expression(val)?;
+                } else {
+                    self.emit(OpCode::PushNull)?;
+                }
+                self.emit(OpCode::Return)?;
+            }
+            Statement::EseDef {
+                name,
+                params,
+                body,
+                ..
+            } => {
+                let fn_entry = self.bytecode.len();
+                self.functions.insert(name.clone(), fn_entry);
+
+                // Scope locals for this function
+                if params.len() > 16 {
+                    return Err(format!(
+                        "Function '{}' has {} parameters; embedded profile allows at most 16",
+                        name,
+                        params.len()
+                    ));
+                }
+                let old_locals = std::mem::take(&mut self.locals);
+
+                // Map parameters to local slots
+                for (i, param) in params.iter().enumerate() {
+                    self.locals.insert(param.name.clone(), i as u8);
+                }
+
+                for s in body {
+                    self.compile_statement(s)?;
+                }
+
+                // Default return null if function didn't end with return
+                let last_is_ret = body
+                    .last()
+                    .map(|s| matches!(s, Statement::Return { .. }))
+                    .unwrap_or(false);
+                if !last_is_ret {
+                    self.emit(OpCode::PushNull)?;
+                    self.emit(OpCode::Return)?;
+                }
+
+                self.locals = old_locals;
             }
             _ => {
                 return Err(format!(
@@ -79,46 +368,189 @@ impl EmbeddedCodegen {
         Ok(())
     }
 
+    fn compile_odu_call(&mut self, call: &OduCall, push_result: bool) -> Result<(), String> {
+        match (&call.domain, call.method.as_str()) {
+            (OduDomain::Irosu, "fo" | "println") => {
+                if call.args.len() != 1 {
+                    return Err("Irosu.fo expects exactly 1 argument on embedded".to_string());
+                }
+                self.compile_expression(&call.args[0])?;
+                self.emit(OpCode::Print)?;
+                if push_result {
+                    self.emit(OpCode::PushNull)?;
+                }
+            }
+            (OduDomain::Irosu, "so" | "print") => {
+                if call.args.len() != 1 {
+                    return Err("Irosu.so expects exactly 1 argument on embedded".to_string());
+                }
+                self.compile_expression(&call.args[0])?;
+                self.emit(OpCode::PrintRaw)?;
+                if push_result {
+                    self.emit(OpCode::PushNull)?;
+                }
+            }
+            (OduDomain::Storage, "addr" | "ref") => {
+                if call.args.len() != 1 {
+                    return Err("Storage.addr expects 1 constant u32 address".to_string());
+                }
+                let addr = match &call.args[0].kind {
+                    ExprKind::Int(v) => u32::try_from(*v)
+                        .map_err(|_| "MMIO address out of u32 range on embedded".to_string())?,
+                    _ => return Err("Storage.addr requires an integer literal address".to_string()),
+                };
+                self.emit(OpCode::Ref)?;
+                self.emit_u32(addr);
+                if !push_result {
+                    self.emit(OpCode::Pop)?;
+                }
+            }
+            (OduDomain::Storage, method @ ("write8" | "write16" | "write32")) => {
+                if call.args.len() != 2 {
+                    return Err(format!("Storage.{method} expects (addr, val)"));
+                }
+                // Stack order for Store*: push val first, then push addr
+                self.compile_expression(&call.args[1])?;
+                if let ExprKind::Int(raw_addr) = &call.args[0].kind {
+                    let addr = u32::try_from(*raw_addr)
+                        .map_err(|_| "MMIO address out of u32 range".to_string())?;
+                    self.emit(OpCode::Ref)?;
+                    self.emit_u32(addr);
+                } else {
+                    self.compile_expression(&call.args[0])?;
+                }
+                match method {
+                    "write8" => self.emit(OpCode::Store8)?,
+                    "write16" => self.emit(OpCode::Store16)?,
+                    _ => self.emit(OpCode::Store32)?,
+                }
+                if push_result {
+                    self.emit(OpCode::PushNull)?;
+                }
+            }
+            (OduDomain::Storage, method @ ("read8" | "read16" | "read32")) => {
+                if call.args.len() != 1 {
+                    return Err(format!("Storage.{method} expects (addr)"));
+                }
+                if let ExprKind::Int(raw_addr) = &call.args[0].kind {
+                    let addr = u32::try_from(*raw_addr)
+                        .map_err(|_| "MMIO address out of u32 range".to_string())?;
+                    self.emit(OpCode::Ref)?;
+                    self.emit_u32(addr);
+                } else {
+                    self.compile_expression(&call.args[0])?;
+                }
+                match method {
+                    "read8" => self.emit(OpCode::Load8)?,
+                    "read16" => self.emit(OpCode::Load16)?,
+                    _ => self.emit(OpCode::Load32)?,
+                }
+                if !push_result {
+                    self.emit(OpCode::Pop)?;
+                }
+            }
+            (OduDomain::Oyeku, "sun" | "duro" | "sleep") => {
+                if call.args.len() != 1 {
+                    return Err("Oyeku.sun expects 1 constant millisecond duration on embedded".to_string());
+                }
+                let ms = match &call.args[0].kind {
+                    ExprKind::Int(v) => u32::try_from(*v)
+                        .map_err(|_| "Sleep duration out of u32 range".to_string())?,
+                    _ => return Err("Oyeku.sun requires an integer literal duration on embedded".to_string()),
+                };
+                self.emit(OpCode::Yield)?;
+                self.emit_u32(ms.saturating_mul(1000));
+                if push_result {
+                    self.emit(OpCode::PushNull)?;
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "Domain call '{}.{}' is not supported on embedded profile",
+                    call.domain, call.method
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn compile_expression(&mut self, expr: &Expression) -> Result<(), String> {
         match &expr.kind {
             ExprKind::Int(val) => {
-                self.emit(EmbeddedOpCode::PushInt);
-                self.emit_i32(*val as i32); // Note: Lossy for now
+                let v = i32::try_from(*val).map_err(|_| {
+                    format!("Integer literal {} out of i32 range for embedded target", val)
+                })?;
+                self.emit(OpCode::PushInt)?;
+                self.emit_i32(v);
             }
-            ExprKind::Float(_) => {
-                // Not supported in this simplified impl yet
-                return Err("Floats not yet supported in codegen".to_string());
+            ExprKind::Float(val) => {
+                self.emit(OpCode::PushFloat)?;
+                self.bytecode.extend_from_slice(&(*val as f32).to_le_bytes());
             }
             ExprKind::Bool(true) => {
-                self.emit(EmbeddedOpCode::PushTrue);
+                self.emit(OpCode::PushTrue)?;
             }
             ExprKind::Bool(false) => {
-                self.emit(EmbeddedOpCode::PushFalse);
+                self.emit(OpCode::PushFalse)?;
             }
             ExprKind::Nil => {
-                self.emit(EmbeddedOpCode::PushNull);
+                self.emit(OpCode::PushNull)?;
+            }
+            ExprKind::String(s) => {
+                let u16_idx = self.intern_string(s)?;
+                self.emit(OpCode::PushStr)?;
+                self.emit_u16(u16_idx);
             }
             ExprKind::Identifier(name) => {
                 if let Some(&idx) = self.locals.get(name) {
-                    self.emit(EmbeddedOpCode::LoadLocal);
+                    self.emit(OpCode::LoadLocal)?;
                     self.emit_u8(idx);
                 } else {
                     return Err(format!("Undefined variable '{}'", name));
+                }
+            }
+            ExprKind::UnaryOp { op, expr: inner } => {
+                self.compile_expression(inner)?;
+                match op {
+                    UnaryOperator::Neg => self.emit(OpCode::Neg)?,
+                    UnaryOperator::Not => self.emit(OpCode::Not)?,
+                    UnaryOperator::Dereference => self.emit(OpCode::Load32)?,
+                    _ => return Err(format!("Unary op '{:?}' not supported on embedded", op)),
                 }
             }
             ExprKind::BinaryOp { left, op, right } => {
                 self.compile_expression(left)?;
                 self.compile_expression(right)?;
                 match op {
-                    BinaryOperator::Add => self.emit(EmbeddedOpCode::Add),
-                    BinaryOperator::Sub => self.emit(EmbeddedOpCode::Sub),
-                    BinaryOperator::Mul => self.emit(EmbeddedOpCode::Mul),
-                    BinaryOperator::Div => self.emit(EmbeddedOpCode::Div),
-                    BinaryOperator::Eq => self.emit(EmbeddedOpCode::Eq),
-                    BinaryOperator::Lt => self.emit(EmbeddedOpCode::Lt),
-                    BinaryOperator::Gt => self.emit(EmbeddedOpCode::Gt),
+                    BinaryOperator::Add => self.emit(OpCode::Add)?,
+                    BinaryOperator::Sub => self.emit(OpCode::Sub)?,
+                    BinaryOperator::Mul => self.emit(OpCode::Mul)?,
+                    BinaryOperator::Div => self.emit(OpCode::Div)?,
+                    BinaryOperator::Mod => self.emit(OpCode::Mod)?,
+                    BinaryOperator::Eq => self.emit(OpCode::Eq)?,
+                    BinaryOperator::NotEq => self.emit(OpCode::Ne)?,
+                    BinaryOperator::Lt => self.emit(OpCode::Lt)?,
+                    BinaryOperator::LtEq => self.emit(OpCode::Le)?,
+                    BinaryOperator::Gt => self.emit(OpCode::Gt)?,
+                    BinaryOperator::GtEq => self.emit(OpCode::Ge)?,
                     _ => return Err(format!("Binary op '{:?}' not supported on embedded", op)),
                 }
+            }
+            ExprKind::OduCall(call) => {
+                self.compile_odu_call(call, true)?;
+            }
+            ExprKind::Call { name, args } => {
+                let arg_count = u8::try_from(args.len())
+                    .map_err(|_| "Too many arguments for embedded call".to_string())?;
+                // Push arguments in order
+                for arg in args {
+                    self.compile_expression(arg)?;
+                }
+                self.emit(OpCode::Call)?;
+                let addr_pos = self.bytecode.len();
+                self.emit_u16(0); // Placeholder to patch in second pass
+                self.emit_u8(arg_count);
+                self.forward_calls.push((addr_pos, name.clone(), arg_count));
             }
             _ => {
                 return Err(format!(

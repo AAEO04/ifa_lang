@@ -1,0 +1,16 @@
+[package]
+name = "ifa-firmware-template"
+version = "0.1.0"
+edition = "2021"
+description = "Minimal #![no_std] firmware container for executing Ifa bytecode on bare-metal targets"
+
+[dependencies]
+ifa-embedded = { path = "../ifa-embedded", default-features = false }
+ifa-bytecode = { path = "../ifa-bytecode", default-features = false }
+
+[features]
+default = []
+embedded_payload = []
+esp32 = ["ifa-embedded/esp32"]
+stm32 = ["ifa-embedded/stm32"]
+rp2040 = ["ifa-embedded/rp2040"]

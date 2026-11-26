@@ -19,7 +19,7 @@ use crate::effects::EffectChecker;
 use crate::iwa::IwaEngine;
 use crate::movement::{MoveCheckResult, MoveTracker};
 use crate::taboo::TabooEnforcer;
-use ifa_types::ast::{ExprKind, Expression, Program, Statement, TypeHint, Visibility};
+use ifa_types::ast::{Expression, Program, Statement, TypeHint, Visibility};
 use std::collections::{HashMap, HashSet};
 
 /// Context for linting - tracks state as we walk the AST
@@ -436,8 +436,6 @@ fn collect_definitions(stmt: &Statement, ctx: &mut LintContext) {
         _ => {}
     }
 }
-
-use ifa_types::ast::{AssignTarget, Span};
 
 /// Check if a name is a builtin
 fn is_builtin(name: &str) -> bool {

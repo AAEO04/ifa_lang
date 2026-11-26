@@ -6,7 +6,8 @@ use ifa_vm::parser::parse;
 use ifa_vm::transpile_to_rust;
 use ifa_vm::vm::IfaVM;
 
-/// Evaluates source code on VM and Transpiler.
+/// Evaluates source code on the Bytecode VM and verifies transpiler codegen emits non-empty Rust
+/// containing the expected variable binding. (End-to-end native execution is tested in `conformance_tier1.rs`.)
 fn assert_conformance(source: &str, var_name: &str, expected: IfaValue) {
     let program = parse(source).expect("Failed to parse source code");
 
@@ -22,17 +23,21 @@ fn assert_conformance(source: &str, var_name: &str, expected: IfaValue) {
         .get_global(var_name)
         .unwrap_or_else(|| panic!("Bytecode VM: Variable '{}' not found", var_name));
 
-    // 2. Transpiler (Native)
-    let rust_code = transpile_to_rust(&program);
-    assert!(!rust_code.is_empty(), "Transpiler output was empty");
-
-    // 3. Conformance Checks
     assert_eq!(
         vm_val.clone(),
         expected,
         "Bytecode VM mismatch. Expected {:?}, got {:?}",
         expected,
         vm_val
+    );
+
+    // 2. Transpiler codegen check (structural only; full rustc build runs in ifa-cli conformance_tier1)
+    let rust_code = transpile_to_rust(&program);
+    assert!(
+        rust_code.contains(var_name),
+        "Transpiler output did not emit binding for '{}':\n{}",
+        var_name,
+        rust_code
     );
 }
 

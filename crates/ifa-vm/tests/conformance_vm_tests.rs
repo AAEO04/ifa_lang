@@ -6,8 +6,24 @@ use std::path::{Path, PathBuf};
 use ifa_types::IfaValue;
 use ifa_vm::compiler::Compiler;
 use ifa_vm::error::IfaError;
+use ifa_vm::native::OduRegistry;
 use ifa_vm::parser::parse;
 use ifa_vm::vm::IfaVM;
+
+/// Registry granting read access to `dir`, for tests that import modules.
+///
+/// `IfaVM::new()` attaches no policy, and effectful bytecode is refused
+/// without one; module imports are effectful.
+fn module_registry(dir: &Path) -> Box<dyn OduRegistry> {
+    let mut registry = ifa_std::vm_registry::StdRegistry::new();
+    let mut caps = ifa_types::capability::CapabilitySet::new();
+    caps.grant(ifa_types::capability::Ofun::ReadFiles {
+        root: dir.to_path_buf(),
+    });
+    caps.grant(ifa_types::capability::Ofun::Stdio);
+    registry.set_capabilities(caps);
+    Box::new(registry)
+}
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -439,7 +455,7 @@ fn conformance_vm_import_executes_module() {
     let compiler = Compiler::new(main_path.to_string_lossy().as_ref());
     let bytecode = compiler.compile(&program).expect("compile failed");
 
-    let mut vm = IfaVM::with_file(&main_path);
+    let mut vm = IfaVM::with_file(&main_path).with_registry(module_registry(&root));
     let got = vm.execute(&bytecode).expect("vm failed");
     assert_eq!(got, IfaValue::Int(3));
 }
@@ -483,7 +499,7 @@ fn conformance_vm_import_reloads_on_change() {
     let compiler = Compiler::new(main_path.to_string_lossy().as_ref());
     let bytecode = compiler.compile(&program).expect("compile failed");
 
-    let mut vm = IfaVM::with_file(&main_path);
+    let mut vm = IfaVM::with_file(&main_path).with_registry(module_registry(&root));
     let got1 = vm.execute(&bytecode).expect("vm failed");
     assert_eq!(got1, IfaValue::Int(1));
 
