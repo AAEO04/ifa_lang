@@ -122,6 +122,15 @@ impl IfaValue {{
         }}
     }}
 
+    pub fn as_int(&self) -> i64 {{
+        match self {{
+            IfaValue::Int(i) => *i,
+            IfaValue::Float(f) => *f as i64,
+            IfaValue::Bool(b) => if *b {{ 1 }} else {{ 0 }},
+            _ => 0,
+        }}
+    }}
+
     pub fn pow(&self, other: &Self) -> Self {{
         match (self, other) {{
             (IfaValue::Int(a), IfaValue::Int(b)) => {{

@@ -1769,10 +1769,10 @@ mod tests {
         assert_eq!(program.statements.len(), 1);
 
         if let Statement::Expr { expr, .. } = &program.statements[0] {
-            if let ExprKind::Call { name, args } = expr {
+            if let ExprKind::Call { name, args } = &expr.kind {
                 assert_eq!(name, "print");
                 assert_eq!(args.len(), 1);
-                assert!(matches!(&args[0], ExprKind::String(s) if s == "hello"));
+                assert!(matches!(&args[0].kind, ExprKind::String(s) if s == "hello"));
             } else {
                 assert!(false, "Expected ExprKind::Call");
             }
@@ -1788,7 +1788,7 @@ mod tests {
 
         if let Statement::VarDecl { name, value, .. } = &program.statements[0] {
             assert_eq!(name, "x");
-            assert!(matches!(value, ExprKind::Int(42)));
+            assert!(matches!(&value.kind, ExprKind::Int(42)));
         } else {
             assert!(false, "Expected VarDecl");
         }

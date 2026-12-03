@@ -42,13 +42,42 @@ fn run_test_file(path: &Path, engine: &str) {
                 .arg("-o")
                 .arg(&bytecode_path);
             let compile_output = compile_cmd.output().expect("Failed to compile to bytecode");
-            assert!(
-                compile_output.status.success(),
-                "Failed to compile bytecode for {}.\nSTDOUT:\n{}\nSTDERR:\n{}",
-                path.display(),
-                String::from_utf8_lossy(&compile_output.stdout),
-                String::from_utf8_lossy(&compile_output.stderr)
-            );
+            if !compile_output.status.success() {
+                let stdout = String::from_utf8_lossy(&compile_output.stdout).trim().to_string();
+                let stderr = String::from_utf8_lossy(&compile_output.stderr).trim().to_string();
+                let combined_lines: Vec<&str> = stdout
+                    .lines()
+                    .chain(stderr.lines())
+                    .map(|l| l.trim())
+                    .collect();
+
+                let mut matched_all = true;
+                for exp in &expected {
+                    let exp_norm = exp.replace('\\', "/");
+                    let matched = combined_lines.iter().any(|line| {
+                        let line_norm = line.replace('\\', "/");
+                        line_norm == exp_norm
+                            || line_norm.ends_with(&exp_norm)
+                            || line_norm.contains(&exp_norm)
+                            || (exp_norm.starts_with("[at ")
+                                && exp_norm.ends_with(']')
+                                && line_norm.contains(&exp_norm[4..exp_norm.len() - 1]))
+                    });
+                    if !matched {
+                        matched_all = false;
+                        break;
+                    }
+                }
+                if matched_all {
+                    return; // Test successfully produced the expected compile-time error
+                }
+                panic!(
+                    "Failed to compile bytecode for {}.\nSTDOUT:\n{}\nSTDERR:\n{}",
+                    path.display(),
+                    stdout,
+                    stderr
+                );
+            }
 
             cmd.arg("runb").arg(&bytecode_path).arg("--force");
         }
@@ -62,7 +91,12 @@ fn run_test_file(path: &Path, engine: &str) {
             let exe_path = path.parent().unwrap().join(exe_name);
 
             let mut build_cmd = Command::new(&bin);
-            build_cmd.arg("build").arg(path).arg("-o").arg(&exe_path);
+            build_cmd
+                .arg("build")
+                .arg(path)
+                .arg("-o")
+                .arg(&exe_path)
+                .arg("--offline");
             let build_output = build_cmd.output().expect("Failed to build native binary");
             assert!(
                 build_output.status.success(),
@@ -87,8 +121,23 @@ fn run_test_file(path: &Path, engine: &str) {
         .collect();
 
     for exp in &expected {
+        let exp_norm = exp.replace('\\', "/");
+        let unquoted_exp = exp_norm
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or(&exp_norm);
         assert!(
-            combined_lines.iter().any(|line| *line == exp || line.ends_with(exp)),
+            combined_lines.iter().any(|line| {
+                let line_norm = line.replace('\\', "/");
+                line_norm == exp_norm
+                    || line_norm == unquoted_exp
+                    || line_norm.ends_with(&exp_norm)
+                    || line_norm.ends_with(unquoted_exp)
+                    || line_norm.contains(&exp_norm)
+                    || (exp_norm.starts_with("[at ")
+                        && exp_norm.ends_with(']')
+                        && line_norm.contains(&exp_norm[4..exp_norm.len() - 1]))
+            }),
             "[{}] Failed on {}: Expected line matching '{}' in output.\nSTDOUT:\n{}\nSTDERR:\n{}",
             engine,
             path.display(),

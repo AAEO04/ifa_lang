@@ -1,4 +1,4 @@
-//! # Àjọṣe - Reactive Relationship Engine (v2 - True Observables)
+//! # Ìdáhùn - Reactive Relationship Engine (v2 - True Observables)
 //!
 //! Signal-based reactivity with proper observer pattern.
 //! No raw callbacks - actual push-based updates.
@@ -317,19 +317,19 @@ impl RelContext {
     }
 }
 
-pub type AjoseRelationship<S, T> = (
+pub type IdahunRelationship<S, T> = (
     Weak<RwLock<S>>,
     Weak<RwLock<T>>,
     Box<dyn Fn(&S, &mut T) + Send + Sync>,
 );
 
-pub struct Ajose<S: 'static, T: 'static> {
-    relationships: Vec<AjoseRelationship<S, T>>,
+pub struct Idahun<S: 'static, T: 'static> {
+    relationships: Vec<IdahunRelationship<S, T>>,
 }
 
-impl<S: Send + Sync + 'static, T: Send + Sync + 'static> Ajose<S, T> {
+impl<S: Send + Sync + 'static, T: Send + Sync + 'static> Idahun<S, T> {
     pub fn new() -> Self {
-        Ajose {
+        Idahun {
             relationships: Vec::new(),
         }
     }
@@ -372,7 +372,7 @@ impl<S: Send + Sync + 'static, T: Send + Sync + 'static> Ajose<S, T> {
     }
 }
 
-impl<S: Send + Sync + 'static, T: Send + Sync + 'static> Default for Ajose<S, T> {
+impl<S: Send + Sync + 'static, T: Send + Sync + 'static> Default for Idahun<S, T> {
     fn default() -> Self {
         Self::new()
     }
@@ -486,11 +486,11 @@ mod tests {
     }
 
     #[test]
-    fn test_ajose_bind() {
+    fn test_idahun_bind() {
         let source: Arc<RwLock<i32>> = Arc::new(RwLock::new(10));
         let target: Arc<RwLock<String>> = Arc::new(RwLock::new(String::new()));
 
-        let mut engine: Ajose<i32, String> = Ajose::new();
+        let mut engine: Idahun<i32, String> = Idahun::new();
         engine.bind(&source, &target, |s, t| {
             *t = format!("Value: {}", s);
         });

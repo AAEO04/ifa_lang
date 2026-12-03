@@ -125,8 +125,8 @@ fn test_irete_sha256_known() {
     let result = run_and_get(r#"ayanmo h = Irete.sha256_hex("hello");"#, "h").unwrap();
     if let IfaValue::Str(hash) = result {
         assert_eq!(
-            hash,
-            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824".into()
+            hash.as_str(),
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
         );
     } else {
         panic!("Expected Str");
@@ -148,7 +148,7 @@ fn test_irete_sha256_raw() {
 fn test_irete_base64_encode() {
     let result = run_and_get(r#"ayanmo e = Irete.encode_base64("hello");"#, "e").unwrap();
     if let IfaValue::Str(encoded) = result {
-        assert_eq!(encoded, "aGVsbG8=".into());
+        assert_eq!(encoded.as_str(), "aGVsbG8=");
     } else {
         panic!("Expected Str");
     }
@@ -158,7 +158,7 @@ fn test_irete_base64_encode() {
 fn test_irete_base64_decode() {
     let result = run_and_get(r#"ayanmo d = Irete.decode_base64("aGVsbG8=");"#, "d").unwrap();
     if let IfaValue::Str(decoded) = result {
-        assert_eq!(decoded, "hello".into());
+        assert_eq!(decoded.as_str(), "hello");
     } else {
         panic!("Expected Str");
     }
@@ -244,5 +244,5 @@ fn test_comparison() {
 #[test]
 fn test_string_concat() {
     let result = run_and_get(r#"ayanmo s = "Hello" + " World";"#, "s").unwrap();
-    assert_eq!(result, IfaValue::Str("Hello World".into()));
+    assert_eq!(result, IfaValue::str("Hello World"));
 }

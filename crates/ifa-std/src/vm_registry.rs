@@ -2188,6 +2188,7 @@ impl StdRegistry {
                     .iter()
                     .map(|cap| {
                         let s = match cap {
+                            crate::sandbox_shim::Ofun::All => "all".to_string(),
                             crate::sandbox_shim::Ofun::ReadFiles { root } => {
                                 format!("read:{}", root.display())
                             }

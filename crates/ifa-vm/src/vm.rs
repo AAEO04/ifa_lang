@@ -209,7 +209,7 @@ pub struct IfaVM {
 
     /// Active epoch cleanups to manage reactivity subscription lifespans
     #[serde(skip)]
-    pub epoch_guards: Vec<crate::ajose::EpochCleanupGuard>,
+    pub epoch_guards: Vec<crate::idahun::EpochCleanupGuard>,
 
     /// Pending finally continuation (§12.4).
 
@@ -392,7 +392,7 @@ impl IfaVM {
         {
             module_paths.push(dir.join("lib"));
         }
-        IfaVM {
+        let mut vm = IfaVM {
             ctx: ExecutionContext {
                 stack: Vec::new(),
                 frames: Vec::new(),
@@ -430,7 +430,20 @@ impl IfaVM {
             epoch_guards: Vec::new(),
             pending_finally: None,
             ori_limit: None,
-        }
+        };
+
+        // Register standard enum `RoundingMode`
+        let mut rm_map = std::collections::HashMap::new();
+        rm_map.insert("HalfEven".to_string(), IfaValue::str("HalfEven"));
+        rm_map.insert("HalfUp".to_string(), IfaValue::str("HalfUp"));
+        rm_map.insert("HalfDown".to_string(), IfaValue::str("HalfDown"));
+        rm_map.insert("Floor".to_string(), IfaValue::str("Floor"));
+        rm_map.insert("Ceil".to_string(), IfaValue::str("Ceil"));
+        rm_map.insert("Up".to_string(), IfaValue::str("Up"));
+        rm_map.insert("Down".to_string(), IfaValue::str("Down"));
+        vm.set_global("RoundingMode", IfaValue::map(rm_map));
+
+        vm
     }
 
     /// Attach a function registry (Standard Library)
@@ -459,7 +472,7 @@ impl IfaVM {
         {
             module_paths.push(dir.join("lib"));
         }
-        IfaVM {
+        let mut vm = IfaVM {
             ctx: ExecutionContext {
                 stack: Vec::new(),
                 frames: Vec::new(),
@@ -497,7 +510,20 @@ impl IfaVM {
             epoch_guards: Vec::new(),
             pending_finally: None,
             ori_limit: None,
-        }
+        };
+
+        // Register standard enum `RoundingMode`
+        let mut rm_map = std::collections::HashMap::new();
+        rm_map.insert("HalfEven".to_string(), IfaValue::str("HalfEven"));
+        rm_map.insert("HalfUp".to_string(), IfaValue::str("HalfUp"));
+        rm_map.insert("HalfDown".to_string(), IfaValue::str("HalfDown"));
+        rm_map.insert("Floor".to_string(), IfaValue::str("Floor"));
+        rm_map.insert("Ceil".to_string(), IfaValue::str("Ceil"));
+        rm_map.insert("Up".to_string(), IfaValue::str("Up"));
+        rm_map.insert("Down".to_string(), IfaValue::str("Down"));
+        vm.set_global("RoundingMode", IfaValue::map(rm_map));
+
+        vm
     }
 
     /// Create VM with custom file path (for module resolution)
@@ -748,6 +774,23 @@ impl IfaVM {
         }
 
         self.resume_execution(bytecode)
+    }
+
+    /// Execute bytecode to completion, automatically resuming if execution yields (e.g. coroutines / jowo).
+    pub fn execute_to_completion(&mut self, bytecode: &Bytecode) -> IfaResult<IfaValue> {
+        match self.execute(bytecode) {
+            Ok(val) => Ok(val),
+            Err(IfaError::Yielded) => loop {
+                #[cfg(feature = "std")]
+                std::thread::yield_now();
+                match self.resume_execution(bytecode) {
+                    Ok(val) => break Ok(val),
+                    Err(IfaError::Yielded) => continue,
+                    Err(err) => break Err(err),
+                }
+            },
+            Err(err) => Err(err),
+        }
     }
 
     fn set_current_file_from_source(&mut self, source_name: &str) {
@@ -2039,7 +2082,7 @@ impl IfaVM {
                 let name = name_val.to_string();
                 self.opon.begin_epoch(&name);
                 if let Some(epoch) = self.opon.current_epoch() {
-                    let guard = crate::ajose::EpochCleanupGuard::new(epoch.cleanups.clone());
+                    let guard = crate::idahun::EpochCleanupGuard::new(epoch.cleanups.clone());
                     self.epoch_guards.push(guard);
                 }
             }

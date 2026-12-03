@@ -14,10 +14,8 @@ path = "src/lib.rs"
 # Shared types (IfaValue, IfaError, OduDomain)
 ifa-types = { path = "../ifa-types", features = ["dashmap"] }
 
-ifa-sandbox = { path = "../ifa-sandbox", optional = true }
 ifa-vm = { path = "../ifa-vm", default-features = false }
 ifa-infra = { path = "../ifa-infra" }
-futures-channel = { version = "0.3", optional = true }
 ifa-macros = { path = "../ifa-macros" }
 
 # Error handling
@@ -52,12 +50,8 @@ rand_chacha = { workspace = true }
 
 # Crypto (Ìrẹtẹ̀)
 ring = { workspace = true, optional = true }
-argon2 = { workspace = true, optional = true }  # Password hashing
 zstd = { workspace = true, optional = true }
 base64.workspace = true
-
-# Math/ML (Ògúndá)
-ndarray = { version = "0.15", optional = true }
 
 # Database (Òdí)
 rusqlite = { workspace = true, optional = true }
@@ -69,7 +63,6 @@ tokio = { workspace = true, optional = true }
 # Networking (Òtúrá)
 reqwest = { workspace = true, optional = true }
 
-tokio-rustls = { workspace = true, optional = true }
 tl = { version = "0.7.7", optional = true } # HTML Parser (Ìkọ́)
 
 # Terminal UI (Ọ̀ṣẹ́)
@@ -78,7 +71,6 @@ ratatui = { workspace = true, optional = true }
 # Polyglot FFI (Ìrẹtẹ̀/Òfún)
 libloading = { version = "0.8", optional = true }
 libffi = { version = "3.2", optional = true }  # Native dynamic calls
-boa_engine = { version = "0.19", optional = true }
 pyo3 = { version = "0.27", features = ["auto-initialize"], optional = true }
 libc = { version = "0.2", optional = true }
 
@@ -86,7 +78,7 @@ libc = { version = "0.2", optional = true }
 rodio = { version = "0.17", optional = true }
 wgpu = { workspace = true, optional = true }
 bytemuck = { workspace = true, optional = true }
-pollster = "0.3"
+pollster = { version = "0.3", optional = true }
 
 
 [dev-dependencies]
@@ -102,10 +94,9 @@ version = "1.3"
 
 [features]
 default = ["network", "database", "parallel", "dashmap"]
-full = ["default", "network", "database", "tui", "async_runtime", "crypto", "parallel", "gpu_native", "persistence", "kernel", "sysinfo", "audio", "html", "js"]
+full = ["default", "network", "database", "tui", "async_runtime", "crypto", "parallel", "gpu_native", "persistence", "kernel", "sysinfo", "audio", "html"]
 
 # Language Features
-js = ["boa_engine"]
 python = ["pyo3"]
 native_ffi = ["libffi", "libloading", "libc", "ring"]  # Dynamic C calls via libffi (not WASM-compatible)
 
@@ -113,16 +104,16 @@ native_ffi = ["libffi", "libloading", "libc", "ring"]  # Dynamic C calls via lib
 dashmap = ["ifa-types/dashmap", "dep:dashmap"]
 
 # Domain/Capability Features
-network = ["tokio", "reqwest", "tokio-rustls", "ifa-sandbox"]
-database = ["dep:rusqlite", "ifa-sandbox"]
+network = ["tokio", "reqwest"]
+database = ["dep:rusqlite"]
 tui = ["dep:crossterm", "dep:ratatui"]
 async_runtime = ["tokio"]
-crypto = ["ring", "argon2"]
+crypto = ["ring"]
 
 
 # Infrastructure Features
 parallel = ["ifa-vm/parallel", "ifa-infra/parallel"]
-gpu = ["ifa-infra/gpu", "dep:wgpu", "dep:bytemuck"]
+gpu = ["ifa-infra/gpu", "dep:wgpu", "dep:bytemuck", "dep:pollster"]
 gpu_native = ["gpu", "ifa-infra/gpu_native"]
 persistence = ["tokio/fs", "tokio/io-util", "ifa-infra/persistence"]
 # Kernel / System info
@@ -133,13 +124,9 @@ audio = ["dep:rodio"]
 html = ["dep:tl"]
 
 # WASM Feature (Optimized for Playground)
-wasm = [
-    "rsa_math",
-    "dep:futures-channel",
-]
+wasm = []
 
 # Aliases
-rsa_math = ["ndarray"]
 wgpu = ["dep:wgpu"]
 bytemuck = ["dep:bytemuck"]
 

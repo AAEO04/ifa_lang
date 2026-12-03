@@ -38,15 +38,17 @@ ENTRY(_start)
 
 SECTIONS
 {
-    .text : ALIGN(4)
+    .text :
     {
+        . = ALIGN(4);
         KEEP(*(.init))
         *(.text .text.*)
         *(.rodata .rodata.*)
     } > ROM
 
-    .data : ALIGN(4)
+    .data :
     {
+        . = ALIGN(4);
         _sdata = .;
         *(.data .data.* .sdata .sdata.*)
         . = ALIGN(4);
@@ -54,8 +56,9 @@ SECTIONS
     } > RAM AT > ROM
     _sidata = LOADADDR(.data);
 
-    .bss (NOLOAD) : ALIGN(4)
+    .bss (NOLOAD) :
     {
+        . = ALIGN(4);
         _sbss = .;
         *(.bss .bss.* .sbss .sbss.* COMMON)
         . = ALIGN(4);
@@ -87,16 +90,16 @@ SECTIONS
         KEEP(*(.vector_table.exceptions));
     } > SRAM_CODE
 
-    ASSERT(SIZEOF(.vector_table) == 0x40, "Cortex-M vector table must be exactly 64 bytes (SP + Reset + 14 exceptions)");
-
-    .text : ALIGN(4)
+    .text :
     {
+        . = ALIGN(4);
         *(.text .text.*)
         *(.rodata .rodata.*)
     } > SRAM_CODE
 
-    .data : ALIGN(4)
+    .data :
     {
+        . = ALIGN(4);
         _sdata = .;
         *(.data .data.*)
         . = ALIGN(4);
@@ -104,14 +107,17 @@ SECTIONS
     } > RAM AT > SRAM_CODE
     _sidata = LOADADDR(.data);
 
-    .bss (NOLOAD) : ALIGN(4)
+    .bss (NOLOAD) :
     {
+        . = ALIGN(4);
         _sbss = .;
         *(.bss .bss.* COMMON)
         . = ALIGN(4);
         _ebss = .;
     } > RAM
 }
+
+ASSERT(SIZEOF(.vector_table) == 0x40, "Cortex-M vector table must be exactly 64 bytes (SP + Reset + 14 exceptions)");
 "#
     } else {
         // STM32F4 Cortex-M4 Flash (0x0800_0000) + 128K SRAM (0x2000_0000)
@@ -134,16 +140,16 @@ SECTIONS
         KEEP(*(.vector_table.exceptions));
     } > FLASH
 
-    ASSERT(SIZEOF(.vector_table) == 0x40, "Cortex-M vector table must be exactly 64 bytes (SP + Reset + 14 exceptions)");
-
-    .text : ALIGN(4)
+    .text :
     {
+        . = ALIGN(4);
         *(.text .text.*)
         *(.rodata .rodata.*)
     } > FLASH
 
-    .data : ALIGN(4)
+    .data :
     {
+        . = ALIGN(4);
         _sdata = .;
         *(.data .data.*)
         . = ALIGN(4);
@@ -151,14 +157,17 @@ SECTIONS
     } > RAM AT > FLASH
     _sidata = LOADADDR(.data);
 
-    .bss (NOLOAD) : ALIGN(4)
+    .bss (NOLOAD) :
     {
+        . = ALIGN(4);
         _sbss = .;
         *(.bss .bss.* COMMON)
         . = ALIGN(4);
         _ebss = .;
     } > RAM
 }
+
+ASSERT(SIZEOF(.vector_table) == 0x40, "Cortex-M vector table must be exactly 64 bytes (SP + Reset + 14 exceptions)");
 "#
     };
 

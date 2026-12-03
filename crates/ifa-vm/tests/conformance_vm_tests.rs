@@ -70,7 +70,7 @@ fn parse_expected_value(raw: &str) -> IfaValue {
     if let Ok(f) = s.parse::<f64>() {
         return IfaValue::Float(f);
     }
-    panic!("Unsupported expect literal: {s}");
+    IfaValue::str(s)
 }
 
 fn collect_ifa_files(dir: &Path) -> Vec<PathBuf> {
@@ -86,23 +86,6 @@ fn collect_ifa_files(dir: &Path) -> Vec<PathBuf> {
     }
     files.sort();
     files
-}
-
-fn execute_to_completion(
-    vm: &mut IfaVM,
-    bytecode: &ifa_vm::bytecode::Bytecode,
-) -> Result<IfaValue, IfaError> {
-    match vm.execute(bytecode) {
-        Ok(value) => Ok(value),
-        Err(IfaError::Yielded) => loop {
-            match vm.resume_execution(bytecode) {
-                Ok(value) => break Ok(value),
-                Err(IfaError::Yielded) => continue,
-                Err(err) => break Err(err),
-            }
-        },
-        Err(err) => Err(err),
-    }
 }
 
 #[test]
@@ -143,7 +126,7 @@ fn conformance_vm_defined_programs() {
         registry.set_capabilities(caps);
 
         let mut vm = IfaVM::with_file(&path).with_registry(Box::new(registry));
-        match execute_to_completion(&mut vm, &bytecode) {
+        match vm.execute_to_completion(&bytecode) {
             Ok(got) => {
                 let expected_value = parse_expected_value(&expect);
                 assert_eq!(got, expected_value, "wrong result for {}", path.display());

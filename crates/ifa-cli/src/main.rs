@@ -153,6 +153,10 @@ enum Commands {
         /// Output as reusable Cargo project (instead of building executable)
         #[arg(long)]
         project: bool,
+
+        /// Run cargo build in offline mode
+        #[arg(long)]
+        offline: bool,
     },
 
     /// Flash to embedded device
@@ -540,30 +544,8 @@ fn run_cli() -> Result<()> {
             let mut caps = CapabilitySet::new();
 
             if allow_all {
-                // In a real implementation this would check a wildcard,
-                // but for now we'll just add common roots/domains
                 println!("Warning: Running with all permissions allowed!");
-                caps.grant(Ofun::ReadFiles {
-                    root: PathBuf::from("/"),
-                });
-                caps.grant(Ofun::ReadFiles {
-                    root: PathBuf::from("C:\\"),
-                });
-                caps.grant(Ofun::WriteFiles {
-                    root: PathBuf::from("/"),
-                });
-                caps.grant(Ofun::WriteFiles {
-                    root: PathBuf::from("C:\\"),
-                });
-                caps.grant(Ofun::Network {
-                    domains: vec!["*".to_string()],
-                });
-                caps.grant(Ofun::Environment {
-                    keys: vec!["*".to_string()],
-                });
-                caps.grant(Ofun::Time);
-                caps.grant(Ofun::Random);
-                caps.grant(Ofun::Stdio);
+                caps.grant_all();
             } else {
                 // Configurable permissions
                 caps.grant(Ofun::Stdio); // Default allow stdio for now
@@ -682,15 +664,21 @@ fn run_cli() -> Result<()> {
                 }
             }
 
-            let exec_outcome: Result<(), (Option<i32>, String)> = if enforce_wasm_timeout {
+            let exec_outcome: Result<Option<String>, (Option<i32>, String)> = if enforce_wasm_timeout {
                 let (tx, rx) = std::sync::mpsc::channel();
                 std::thread::spawn(move || {
                     let mut registry = ifa_std::vm_registry::StdRegistry::new();
                     registry.set_capabilities(caps);
                     let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
                     vm.set_global("sys.args", cli_args_value(args));
-                    let outcome = match vm.execute(&bytecode) {
-                        Ok(_) => Ok(()),
+                    let outcome = match vm.execute_to_completion(&bytecode) {
+                        Ok(v) => {
+                            if !matches!(v, ifa_types::IfaValue::Null) {
+                                Ok(Some(v.to_string()))
+                            } else {
+                                Ok(None)
+                            }
+                        }
                         Err(ifa_types::IfaError::Exit(code)) => Err((Some(code), String::new())),
                         Err(e) => Err((None, e.to_string())),
                     };
@@ -710,15 +698,24 @@ fn run_cli() -> Result<()> {
                 registry.set_capabilities(caps);
                 let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
                 vm.set_global("sys.args", cli_args_value(args));
-                match vm.execute(&bytecode) {
-                    Ok(_) => Ok(()),
+                match vm.execute_to_completion(&bytecode) {
+                    Ok(v) => {
+                        if !matches!(v, ifa_types::IfaValue::Null) {
+                            Ok(Some(v.to_string()))
+                        } else {
+                            Ok(None)
+                        }
+                    }
                     Err(ifa_types::IfaError::Exit(code)) => Err((Some(code), String::new())),
                     Err(e) => Err((None, e.to_string())),
                 }
             };
 
             match exec_outcome {
-                Ok(_) => {
+                Ok(val) => {
+                    if let Some(s) = val {
+                        println!("{}", s);
+                    }
                     println!();
                     println!("---");
                     println!("Program completed successfully");
@@ -859,27 +856,7 @@ fn run_cli() -> Result<()> {
 
             if allow_all {
                 println!("Warning: Running bytecode with all permissions allowed!");
-                caps.grant(Ofun::ReadFiles {
-                    root: PathBuf::from("/"),
-                });
-                caps.grant(Ofun::ReadFiles {
-                    root: PathBuf::from("C:\\"),
-                });
-                caps.grant(Ofun::WriteFiles {
-                    root: PathBuf::from("/"),
-                });
-                caps.grant(Ofun::WriteFiles {
-                    root: PathBuf::from("C:\\"),
-                });
-                caps.grant(Ofun::Network {
-                    domains: vec!["*".to_string()],
-                });
-                caps.grant(Ofun::Environment {
-                    keys: vec!["*".to_string()],
-                });
-                caps.grant(Ofun::Time);
-                caps.grant(Ofun::Random);
-                caps.grant(Ofun::Stdio);
+                caps.grant_all();
             } else {
                 caps.grant(Ofun::Stdio); // Default allow stdio
                 // Imports resolve relative to the module, so grant read access
@@ -934,9 +911,11 @@ fn run_cli() -> Result<()> {
             registry.set_capabilities(caps);
             let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
             vm.set_global("sys.args", cli_args_value(args));
-            match vm.execute(&bytecode) {
+            match vm.execute_to_completion(&bytecode) {
                 Ok(result) => {
-                    println!("Result: {:?}", result);
+                    if !matches!(result, ifa_types::IfaValue::Null) {
+                        println!("{}", result);
+                    }
                 }
                 Err(ifa_types::IfaError::Exit(code)) => {
                     std::process::exit(code);
@@ -954,8 +933,8 @@ fn run_cli() -> Result<()> {
             file,
             output,
             target,
-
             project,
+            offline,
         } => {
             use std::process::Command;
 
@@ -1153,6 +1132,14 @@ lto = true
             let mut cmd = Command::new("cargo");
             cmd.arg("build").arg("--release").current_dir(&temp_dir);
             cmd.env("CARGO_TARGET_DIR", &global_target_dir);
+
+            let is_offline = offline
+                || std::env::var("CARGO_NET_OFFLINE")
+                    .map(|v| v == "true" || v == "1")
+                    .unwrap_or(false);
+            if is_offline {
+                cmd.arg("--offline");
+            }
 
             if let Some(ref t) = target {
                 cmd.arg("--target").arg(t);

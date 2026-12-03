@@ -111,6 +111,7 @@ impl Stm32MmioBus {
 
     /// Create an STM32 MMIO bus constrained to the specified peripheral grant mask.
     pub fn with_grants(grants: EmbeddedGrant) -> Self {
+        #[allow(unused_mut)]
         let mut raw = RawMmio::new();
         // On host simulation, initialize USART1/USART2 status registers with TXE | TC ready
         #[cfg(not(any(target_arch = "arm", target_arch = "riscv32", target_arch = "xtensa")))]

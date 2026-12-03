@@ -1,5 +1,5 @@
 use ifa_parser::parse;
-use ifa_types::ast::{Expression, Statement};
+use ifa_types::ast::{ExprKind, Statement};
 
 #[test]
 fn test_parse_var_decl() {
@@ -10,7 +10,7 @@ fn test_parse_var_decl() {
 
     if let Statement::VarDecl { name, value, .. } = &program.statements[0] {
         assert_eq!(name, "x");
-        if let ExprKind::Int(i) = value {
+        if let ExprKind::Int(i) = &value.kind {
             assert_eq!(*i, 42);
         } else {
             panic!("Expected Int literal, got {:?}", value);

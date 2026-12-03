@@ -110,6 +110,7 @@ impl Rp2040MmioBus {
     }
 
     pub fn with_grants(grants: EmbeddedGrant) -> Self {
+        #[allow(unused_mut)]
         let mut raw = RawMmio::new();
         #[cfg(not(any(target_arch = "arm", target_arch = "riscv32", target_arch = "xtensa")))]
         {

@@ -43,7 +43,10 @@ pub mod owonrin {
 /// Ọ̀bàrà (Math) methods
 pub mod obara {
     pub const ADD: &[&str] = &["fikun", "add", "plus"];
+    pub const ADD_DECIMAL: &[&str] = &["fikun_odidi", "add_decimal"];
+    pub const ADD_DECIMAL_ROUNDED: &[&str] = &["fikun_rounded", "add_decimal_rounded"];
     pub const MUL: &[&str] = &["isodipupo", "mul", "times"];
+    pub const MUL_DECIMAL: &[&str] = &["isodipupo_odidi", "mul_decimal"];
     pub const POW: &[&str] = &["agbara", "pow", "power"];
     pub const SQRT: &[&str] = &["gbongbo", "sqrt"];
 }
@@ -85,7 +88,9 @@ pub mod ika {
 /// Òtúúrúpọ̀n (Modulo) methods
 pub mod oturupon {
     pub const SUB: &[&str] = &["yokuro", "sub", "minus"];
+    pub const SUB_DECIMAL: &[&str] = &["din_odidi", "sub_decimal"];
     pub const DIV: &[&str] = &["pipin", "div", "divide"];
+    pub const DIV_DECIMAL_SCALED: &[&str] = &["pin_odidi_scaled", "div_decimal"];
 }
 
 /// Òtúrá (Network/HTTP) methods

@@ -18,15 +18,15 @@
 //! - `opon` - Memory management (Calabash)
 //! - `error` - Error types
 //! - `ebo` - Ẹbọ resource lifecycle (RAII)
-//! - `ajose` - Àjọṣe reactive relationships
+//! - `idahun` - Ìdáhùn reactive relationships
 //! - `iwa_pele` - Ìwà Pẹ̀lẹ́ graceful error handling
 
 pub mod actor;
-pub mod ajose;
 pub mod ast;
 pub mod bytecode;
 pub mod ebo;
 pub mod error;
+pub mod idahun;
 pub mod iwa_pele;
 pub mod module_resolver;
 pub mod native;
@@ -41,11 +41,11 @@ pub mod vm_iroke;
 pub mod oracle;
 
 // Re-exports for convenience
-pub use ajose::{Ajose, Computed, RelContext, Relationship, Signal, effect};
 pub use ast::{Expression, Program, Statement};
 pub use bytecode::{Bytecode, OpCode};
 pub use ebo::{Ebo, EboScope};
 pub use error::{IfaError, IfaResult};
+pub use idahun::{Computed, Idahun, RelContext, Relationship, Signal, effect};
 #[cfg(feature = "compiler")]
 pub use ifa_compiler::{Compiler, compile};
 #[cfg(feature = "compiler")]

@@ -4,6 +4,8 @@ use std::path::PathBuf;
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
 pub enum Ofun {
+    /// Full, unrestricted superuser capability across all operations
+    All,
     /// Read access to filesystem path
     ReadFiles { root: PathBuf },
     /// Write access to filesystem path
@@ -33,6 +35,7 @@ impl Ofun {
     /// and in capability diagnostics, so it must stay stable.
     pub fn family(&self) -> &'static str {
         match self {
+            Ofun::All => "all",
             Ofun::ReadFiles { .. } => "read",
             Ofun::WriteFiles { .. } => "write",
             Ofun::Network { .. } => "network",
@@ -50,6 +53,7 @@ impl Ofun {
 impl std::fmt::Display for Ofun {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Ofun::All => write!(f, "all"),
             Ofun::ReadFiles { root } => write!(f, "read({})", root.display()),
             Ofun::WriteFiles { root } => write!(f, "write({})", root.display()),
             Ofun::Network { domains } => write!(f, "network([{}])", domains.join(", ")),
@@ -65,25 +69,34 @@ impl std::fmt::Display for Ofun {
 }
 
 fn covers(granted: &Ofun, required: &Ofun) -> bool {
+    if matches!(granted, Ofun::All) {
+        return true;
+    }
     match (granted, required) {
         (Ofun::ReadFiles { root: g }, Ofun::ReadFiles { root: r }) => {
+            if g == std::path::Path::new("*") || g.to_string_lossy() == "*" {
+                return true;
+            }
             let r_canon = canonicalize_safe(r);
             let g_canon = canonicalize_safe(g);
             r_canon.starts_with(&g_canon)
         }
         (Ofun::WriteFiles { root: g }, Ofun::WriteFiles { root: r }) => {
+            if g == std::path::Path::new("*") || g.to_string_lossy() == "*" {
+                return true;
+            }
             let r_canon = canonicalize_safe(r);
             let g_canon = canonicalize_safe(g);
             r_canon.starts_with(&g_canon)
         }
         (Ofun::Network { domains: g }, Ofun::Network { domains: r }) => {
-            r.iter().all(|d| g.contains(d))
+            g.iter().any(|d| d == "*") || r.iter().all(|d| g.contains(d))
         }
         (Ofun::Environment { keys: g }, Ofun::Environment { keys: r }) => {
-            r.iter().all(|k| g.contains(k))
+            g.iter().any(|k| k == "*") || r.iter().all(|k| g.contains(k))
         }
         (Ofun::Execute { programs: g }, Ofun::Execute { programs: r }) => {
-            r.iter().all(|p| g.contains(p))
+            g.iter().any(|p| p == "*") || r.iter().all(|p| g.contains(p))
         }
         (Ofun::Time, Ofun::Time) => true,
         (Ofun::Random, Ofun::Random) => true,
@@ -122,6 +135,11 @@ impl CapabilitySet {
         if !self.capabilities.contains(&cap) {
             self.capabilities.push(cap);
         }
+    }
+
+    /// Grant full, unrestricted capability across all operations
+    pub fn grant_all(&mut self) {
+        self.grant(Ofun::All);
     }
 
     /// Check if an operation is allowed
@@ -270,4 +288,58 @@ pub fn canonicalize_safe(path: &std::path::Path) -> PathBuf {
     }
 
     normalize_path(&resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_capability_wildcards_across_all_variants() {
+        // ReadFiles wildcard
+        assert!(covers(
+            &Ofun::ReadFiles { root: PathBuf::from("*") },
+            &Ofun::ReadFiles { root: PathBuf::from("/etc/passwd") }
+        ));
+
+        // WriteFiles wildcard
+        assert!(covers(
+            &Ofun::WriteFiles { root: PathBuf::from("*") },
+            &Ofun::WriteFiles { root: PathBuf::from("/var/log/syslog") }
+        ));
+
+        // Network wildcard
+        assert!(covers(
+            &Ofun::Network { domains: vec!["*".to_string()] },
+            &Ofun::Network { domains: vec!["api.github.com".to_string(), "crates.io".to_string()] }
+        ));
+
+        // Environment wildcard
+        assert!(covers(
+            &Ofun::Environment { keys: vec!["*".to_string()] },
+            &Ofun::Environment { keys: vec!["PATH".to_string(), "HOME".to_string()] }
+        ));
+
+        // Execute wildcard
+        assert!(covers(
+            &Ofun::Execute { programs: vec!["*".to_string()] },
+            &Ofun::Execute { programs: vec!["git".to_string(), "cargo".to_string()] }
+        ));
+
+        // Bridge wildcard
+        assert!(covers(
+            &Ofun::Bridge { language: "*".to_string() },
+            &Ofun::Bridge { language: "python".to_string() }
+        ));
+
+        // Typed superuser capability
+        assert!(covers(
+            &Ofun::All,
+            &Ofun::ReadFiles { root: PathBuf::from("/etc/shadow") }
+        ));
+        assert!(covers(
+            &Ofun::All,
+            &Ofun::Execute { programs: vec!["reboot".to_string()] }
+        ));
+    }
 }

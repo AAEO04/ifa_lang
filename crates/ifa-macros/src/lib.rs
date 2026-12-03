@@ -6,7 +6,7 @@
 //!
 //! - `#[ebo]` - Auto-implement Drop for RAII cleanup
 //! - `#[iwa_pele]` - Compile-time balance checking
-//! - `ajose!` - Reactive binding declarations
+//! - `idahun!` - Reactive binding declarations (formerly ajose!)
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
@@ -223,14 +223,14 @@ pub fn ebo_block(input: TokenStream) -> TokenStream {
     })
 }
 
-// Parse helper for ajose! macro
-struct AjoseBinding {
+// Parse helper for idahun! macro
+struct IdahunBinding {
     source: Expr,
     target: Expr,
     should_freeze: bool,
 }
 
-impl Parse for AjoseBinding {
+impl Parse for IdahunBinding {
     fn parse(input: ParseStream) -> syn::Result<Self> {
         let source: Expr = input.parse()?;
         input.parse::<Token![=>]>()?;
@@ -247,7 +247,7 @@ impl Parse for AjoseBinding {
         };
 
         let target: Expr = input.parse()?;
-        Ok(AjoseBinding {
+        Ok(IdahunBinding {
             source,
             target,
             should_freeze,
@@ -255,30 +255,36 @@ impl Parse for AjoseBinding {
     }
 }
 
-/// # Àjọṣe Reactive Binding Macro
+/// # Ìdáhùn Reactive Binding Macro
 ///
 /// Creates reactive bindings between values.
 ///
 /// ## Usage
 /// ```rust,ignore
-/// ajose!(counter.value => label.text);          // Standard binding
-/// ajose!(counter.value => #freeze shared.data); // Auto-freeze binding (Cross-thread)
+/// idahun!(counter.value => label.text);          // Standard binding
+/// idahun!(counter.value => #freeze shared.data); // Auto-freeze binding (Cross-thread)
 /// ```
 #[proc_macro]
-pub fn ajose(input: TokenStream) -> TokenStream {
-    let binding = parse_macro_input!(input as AjoseBinding);
+pub fn idahun(input: TokenStream) -> TokenStream {
+    let binding = parse_macro_input!(input as IdahunBinding);
     let source = &binding.source;
     let target = &binding.target;
 
     let freeze_logic = if binding.should_freeze {
-        quote! { val.freeze().expect("ajose!: #freeze failed — value contains a Set or GC reference that cannot cross thread boundaries. Use a List or Map instead.") }
+        quote! { val.freeze().expect("idahun!: #freeze failed — value contains a Set or GC reference that cannot cross thread boundaries. Use a List or Map instead.") }
     } else {
         quote! { val.clone() }
     };
 
     TokenStream::from(quote! {
-        ifa_vm::ajose::bind!(#source => #target, |val| #freeze_logic)
+        ifa_vm::idahun::bind!(#source => #target, |val| #freeze_logic)
     })
+}
+
+/// Backward compatibility alias for idahun!
+#[proc_macro]
+pub fn ajose(input: TokenStream) -> TokenStream {
+    idahun(input)
 }
 
 /// # Observable Attribute Macro
@@ -300,8 +306,8 @@ pub fn observable(_attr: TokenStream, item: TokenStream) -> TokenStream {
     if let syn::Fields::Named(fields) = &mut input.fields {
         for field in &mut fields.named {
             let orig_ty = &field.ty;
-            // Wrap the field type in `ifa_vm::ajose::Signal<T>`
-            let new_ty: syn::Type = syn::parse_quote!(ifa_vm::ajose::Signal<#orig_ty>);
+            // Wrap the field type in `ifa_vm::idahun::Signal<T>`
+            let new_ty: syn::Type = syn::parse_quote!(ifa_vm::idahun::Signal<#orig_ty>);
             field.ty = new_ty;
         }
     }

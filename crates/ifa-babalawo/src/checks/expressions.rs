@@ -279,17 +279,19 @@ pub(crate) fn check_expression(
             check_escape_hazards(call, ctx, baba, file, span);
 
             // Validate domain method
-            if let Some(_err_msg) = crate::metadata::validate_odu_call(&call.domain, &call.method) {
-                baba.error(
-                    "UNKNOWN_MODULE_METHOD",
-                    &format!(
-                        "Èèwọ̀: Method '{}' does not exist in domain '{:?}'",
-                        call.method, call.domain
-                    ),
-                    file,
-                    span.line,
-                    span.column,
-                );
+            if !call.domain.is_reserved() {
+                if let Some(_err_msg) = crate::metadata::validate_odu_call(&call.domain, &call.method) {
+                    baba.error(
+                        "UNKNOWN_MODULE_METHOD",
+                        &format!(
+                            "Èèwọ̀: Method '{}' does not exist in domain '{:?}'",
+                            call.method, call.domain
+                        ),
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
             }
 
             // Check for division by zero

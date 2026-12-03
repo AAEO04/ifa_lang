@@ -180,6 +180,7 @@ pub fn is_copy_eligible(expr: &Expression) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ifa_types::ast::Span;
 
     #[test]
     fn fresh_var_is_alive() {
@@ -242,11 +243,12 @@ mod tests {
 
     #[test]
     fn copy_eligible_not_moved() {
-        assert!(is_copy_eligible(&ExprKind::Int(42)));
-        assert!(is_copy_eligible(&ExprKind::Float(1.5)));
-        assert!(is_copy_eligible(&ExprKind::Bool(true)));
-        assert!(is_copy_eligible(&ExprKind::Nil));
-        assert!(!is_copy_eligible(&ExprKind::String("hello".into())));
-        assert!(!is_copy_eligible(&ExprKind::Identifier("x".into())));
+        let dummy = |kind| Expression::new(kind, Span::default());
+        assert!(is_copy_eligible(&dummy(ExprKind::Int(42))));
+        assert!(is_copy_eligible(&dummy(ExprKind::Float(1.5))));
+        assert!(is_copy_eligible(&dummy(ExprKind::Bool(true))));
+        assert!(is_copy_eligible(&dummy(ExprKind::Nil)));
+        assert!(!is_copy_eligible(&dummy(ExprKind::String("hello".into()))));
+        assert!(!is_copy_eligible(&dummy(ExprKind::Identifier("x".into()))));
     }
 }

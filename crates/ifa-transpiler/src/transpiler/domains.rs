@@ -320,9 +320,30 @@ impl RustTranspiler {
                     "IfaValue::Nil".to_string()
                 }
             }
+            "obara" if matches_method(&method, obara::ADD_DECIMAL) => {
+                if args.len() >= 3 {
+                    format!("ifa_std::odu::obara::Obara.fikun_odidi(({}).as_int(), ({}).as_int(), ({}).as_int() as u32).map(IfaValue::Int).unwrap_or(IfaValue::Nil)", args[0], args[1], args[2])
+                } else {
+                    "IfaValue::Nil".to_string()
+                }
+            }
+            "obara" if matches_method(&method, obara::ADD_DECIMAL_ROUNDED) => {
+                if args.len() >= 4 {
+                    format!("ifa_std::odu::obara::Obara.fikun_rounded(({}).as_int(), ({}).as_int(), ({}).as_int() as u32, {}).map(IfaValue::Int).unwrap_or(IfaValue::Nil)", args[0], args[1], args[2], args[3])
+                } else {
+                    "IfaValue::Nil".to_string()
+                }
+            }
             "obara" if matches_method(&method, obara::MUL) => {
                 if args.len() >= 2 {
                     format!("({} * {})", args[0], args[1])
+                } else {
+                    "IfaValue::Nil".to_string()
+                }
+            }
+            "obara" if matches_method(&method, obara::MUL_DECIMAL) => {
+                if args.len() >= 3 {
+                    format!("ifa_std::odu::obara::Obara.isodipupo_odidi(({}).as_int(), ({}).as_int(), ({}).as_int() as u32).map(IfaValue::Int).unwrap_or(IfaValue::Nil)", args[0], args[1], args[2])
                 } else {
                     "IfaValue::Nil".to_string()
                 }
@@ -352,9 +373,23 @@ impl RustTranspiler {
                     "IfaValue::Nil".to_string()
                 }
             }
+            "oturupon" if matches_method(&method, oturupon::SUB_DECIMAL) => {
+                if args.len() >= 3 {
+                    format!("ifa_std::odu::oturupon::Oturupon.din_odidi(({}).as_int(), ({}).as_int(), ({}).as_int() as u32).map(IfaValue::Int).unwrap_or(IfaValue::Nil)", args[0], args[1], args[2])
+                } else {
+                    "IfaValue::Nil".to_string()
+                }
+            }
             "oturupon" if matches_method(&method, oturupon::DIV) => {
                 if args.len() >= 2 {
                     format!("({} / {})", args[0], args[1])
+                } else {
+                    "IfaValue::Nil".to_string()
+                }
+            }
+            "oturupon" if matches_method(&method, oturupon::DIV_DECIMAL_SCALED) => {
+                if args.len() >= 4 {
+                    format!("ifa_std::odu::oturupon::Oturupon.pin_odidi_scaled(({}).as_int(), ({}).as_int(), ({}).as_int() as u32, {}).map(IfaValue::Int).unwrap_or(IfaValue::Nil)", args[0], args[1], args[2], args[3])
                 } else {
                     "IfaValue::Nil".to_string()
                 }

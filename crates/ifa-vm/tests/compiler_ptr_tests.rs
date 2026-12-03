@@ -1,3 +1,5 @@
+#![cfg(feature = "compiler")]
+
 use ifa_vm::bytecode::OpCode;
 use ifa_vm::compiler::compile;
 

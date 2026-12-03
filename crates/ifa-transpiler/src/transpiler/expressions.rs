@@ -239,6 +239,11 @@ impl RustTranspiler {
                 name,
                 is_optional,
             } => {
+                if let ExprKind::Identifier(obj_name) = &object.kind {
+                    if obj_name == "RoundingMode" {
+                        return format!("ifa_std::odu::oturupon::RoundingMode::{}", name);
+                    }
+                }
                 let obj = self.transpile_expression(object);
                 if *is_optional {
                     format!("(({}).get_attr_optional(\"{}\"))", obj, name)
@@ -301,10 +306,10 @@ impl RustTranspiler {
                     }
                 }
                 if args.is_empty() {
-                    format!("IfaValue::str(\"{}\")", fmt_str)
+                    format!("IfaValue::Str(\"{}\".to_string())", fmt_str)
                 } else {
                     format!(
-                        "IfaValue::str(format!(\"{}\", {}))",
+                        "IfaValue::Str(format!(\"{}\", {}))",
                         fmt_str,
                         args.join(", ")
                     )

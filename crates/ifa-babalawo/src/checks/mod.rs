@@ -441,7 +441,7 @@ fn collect_definitions(stmt: &Statement, ctx: &mut LintContext) {
 fn is_builtin(name: &str) -> bool {
     matches!(
         name,
-        "true" | "false" | "nil" | "otito" | "iro" | "ohunkohun"
+        "true" | "false" | "nil" | "otito" | "iro" | "ohunkohun" | "RoundingMode"
     )
 }
 

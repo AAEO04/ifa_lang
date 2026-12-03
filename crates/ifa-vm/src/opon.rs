@@ -7,7 +7,7 @@
 //! - Configurable sizing for embedded vs full systems
 //! - **Memory limit enforcement** - prevents exceeding configured limits
 
-use crate::ajose::EpochCleanups;
+use crate::idahun::EpochCleanups;
 use ifa_types::IfaValue;
 use serde::{Deserialize, Serialize};
 use std::fmt;

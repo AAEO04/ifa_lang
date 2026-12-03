@@ -274,7 +274,7 @@ pub fn handle_read_buffer(
         let view = view.clone();
         spawn_native_task("ifa-gpu-readback", cell, move || {
             match pollster::block_on(gpu.read_buffer_async(&view.buffer)) {
-                Ok(bytes) => bytes_to_ifa_list(&bytes, view.size_in_floats),
+                Ok(ref bytes) => bytes_to_ifa_list(bytes, view.size_in_floats),
                 Err(e) => IfaValue::str(format!("GpuError: {e}")),
             }
         })

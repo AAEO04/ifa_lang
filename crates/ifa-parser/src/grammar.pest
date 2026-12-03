@@ -412,6 +412,6 @@ COMMENT = _{
 doc_comment = @{ "///" ~ (!NEWLINE ~ ANY)* }
 block_comment = @{ "/*" ~ (!"*/" ~ ANY)* ~ "*/" }
 line_comment_slash = @{ "//" ~ (!NEWLINE ~ ANY)* }
-line_comment_hash = @{ "#" ~ !("[" | "opon" | "Opon" | "mem") ~ (!NEWLINE ~ ANY)* }
+line_comment_hash = @{ "#" ~ !("[" | "opon" | "Opon" | "mem" | "ori" | "Ori") ~ (!NEWLINE ~ ANY)* }
 
 WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
