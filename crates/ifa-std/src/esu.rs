@@ -9,15 +9,44 @@ use crate::sandbox_shim::{CapabilitySet, Ofun};
 use ifa_vm::error::{IfaError, IfaResult};
 use std::sync::{Arc, Mutex};
 
+/// 16×16 runtime Èèwọ̀ taboo matrix keyed by `OduDomain::dispatch_id()`.
+///
+/// `forbidden_sources[target]` is a 16-bit bitmask of source domains that may not
+/// precede a call into `target` within the same execution context.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TabooMatrix(pub [u16; 16]);
+
+impl TabooMatrix {
+    /// Record a `(source_domain -> target_domain)` taboo pair (`0..16`).
+    #[inline]
+    pub fn add_pair(&mut self, source_domain: u8, target_domain: u8) {
+        if source_domain < 16 && target_domain < 16 {
+            self.0[target_domain as usize] |= 1u16 << source_domain;
+        }
+    }
+
+    /// Check whether `history_mask` contains any domain forbidden before `target_domain`.
+    #[inline]
+    pub const fn violates(&self, history_mask: u16, target_domain: u8) -> bool {
+        if target_domain < 16 {
+            (history_mask & self.0[target_domain as usize]) != 0
+        } else {
+            false
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Esu {
     world_state: Arc<Mutex<CapabilitySet>>,
+    taboo_state: Arc<Mutex<(TabooMatrix, u16)>>,
 }
 
 impl Esu {
     pub fn new(capabilities: CapabilitySet) -> Self {
         Self {
             world_state: Arc::new(Mutex::new(capabilities)),
+            taboo_state: Arc::new(Mutex::new((TabooMatrix::default(), 0))),
         }
     }
 
@@ -84,6 +113,62 @@ impl Esu {
         guard.check(requested_cap)
     }
 
+    /// O(1) L1 Odù grid check for `(domain_id, method_id)`.
+    pub fn allows_odu(&self, domain_id: u8, method_id: u8) -> bool {
+        let guard = match self.world_state.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.allows_odu(domain_id, method_id)
+    }
+
+    /// O(1) L1 Odù grid check for any method in `domain_id`.
+    pub fn allows_odu_domain(&self, domain_id: u8) -> bool {
+        let guard = match self.world_state.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.allows_odu_domain(domain_id)
+    }
+
+    /// Attenuate the L1 Odù capability grid via bitwise AND.
+    pub fn attenuate_odu(&self, mask: ifa_types::capability::OduGrid) {
+        let mut guard = match self.world_state.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.attenuate_odu(mask);
+    }
+
+    /// Register a runtime Èèwọ̀ taboo pair (`source_domain -> target_domain` in `0..16`).
+    pub fn add_runtime_taboo(&self, source_domain: u8, target_domain: u8) {
+        let mut guard = match self.taboo_state.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.0.add_pair(source_domain, target_domain);
+    }
+
+    /// Enforce runtime Èèwọ̀ history mask at the crossroads and record `domain_id`.
+    pub fn check_and_record_odu(&self, domain_id: u8, call_site: &str) -> IfaResult<()> {
+        if domain_id >= 16 {
+            return Ok(());
+        }
+        let mut guard = match self.taboo_state.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let (matrix, history_mask) = &mut *guard;
+        if matrix.violates(*history_mask, domain_id) {
+            return Err(IfaError::PermissionDenied(format!(
+                "Èèwọ̀ runtime taboo blocked '{}' (domain {}) due to prior domain history {:#06x}",
+                call_site, domain_id, *history_mask
+            )));
+        }
+        *history_mask |= 1u16 << domain_id;
+        Ok(())
+    }
+
     /// True if any granted capability matches `predicate`.
     ///
     /// Used where the exact capability is not knowable at the check site
@@ -140,5 +225,35 @@ mod tests {
         assert!(!esu.allows(&Ofun::WriteFiles {
             root: std::path::PathBuf::from("/tmp"),
         }));
+    }
+
+    #[test]
+    fn test_esu_odu_grid_l1_attenuation() {
+        let mut caps = CapabilitySet::default();
+        caps.grant(Ofun::Stdio);
+        let esu = Esu::new(caps);
+
+        assert!(esu.allows_odu(4, 1));
+        assert!(esu.allows_odu_domain(4));
+
+        let mut mask = ifa_types::capability::OduGrid::ALL;
+        mask.revoke(4, 1);
+        esu.attenuate_odu(mask);
+
+        assert!(!esu.allows_odu(4, 1));
+        assert!(esu.allows_odu(4, 2));
+    }
+
+    #[test]
+    fn test_esu_runtime_taboo_matrix_blocks_forbidden_pair() {
+        let esu = Esu::new(CapabilitySet::default());
+        // Èèwọ̀: Ose (14) -> Odi (3)
+        esu.add_runtime_taboo(14, 3);
+
+        assert!(esu.check_and_record_odu(14, "Ose.ya").is_ok());
+        let err = esu
+            .check_and_record_odu(3, "Odi.si")
+            .expect_err("Odi after Ose must violate runtime taboo");
+        assert!(matches!(err, ifa_vm::error::IfaError::PermissionDenied(_)));
     }
 }

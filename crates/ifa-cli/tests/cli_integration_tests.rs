@@ -67,7 +67,7 @@ fn test_cli_check_and_run_valid_file() {
 }
 
 #[test]
-fn test_cli_fmt_requires_unstable_flag() {
+fn test_cli_fmt_succeeds_without_unstable_flag() {
     let dir = std::env::temp_dir().join("ifa_cli_integ_fmt");
     let _ = fs::create_dir_all(&dir);
     let file = dir.join("fmt.ifa");
@@ -75,12 +75,14 @@ fn test_cli_fmt_requires_unstable_flag() {
 
     let without_flag = Command::new(env!("CARGO_BIN_EXE_ifa"))
         .arg("fmt")
+        .arg("--check")
         .arg(&file)
         .output()
         .expect("Failed to execute ifa fmt");
     assert!(
-        !without_flag.status.success(),
-        "ifa fmt without --unstable must fail"
+        without_flag.status.success(),
+        "ifa fmt --check should succeed without --unstable: {}",
+        String::from_utf8_lossy(&without_flag.stderr)
     );
 
     let with_flag = Command::new(env!("CARGO_BIN_EXE_ifa"))
@@ -457,6 +459,181 @@ fn test_cli_debug_dap_breakpoint_and_variables() {
         stdout.contains(r#""event":"terminated""#),
         "Expected terminated event after continue: {}",
         stdout
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+
+#[test]
+fn test_cli_sandbox_wasm_fails_closed() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_wasm_fail_closed");
+    let _ = fs::create_dir_all(&dir);
+    let file = dir.join("hello.ifa");
+    fs::write(&file, "Irosu.fo(\"should not run\");\n").unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&file)
+        .arg("--sandbox")
+        .arg("wasm")
+        .output()
+        .expect("Failed to execute ifa run --sandbox wasm");
+    assert!(
+        !out.status.success(),
+        "ifa run --sandbox wasm must fail closed"
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stdout.contains("should not run"),
+        "untrusted code must not execute when wasm sandbox fails closed"
+    );
+    assert!(
+        stderr.contains("Refusing to run untrusted code on the host VM")
+            || stdout.contains("Refusing to run untrusted code on the host VM"),
+        "expected fail-closed message, got stdout={stdout} stderr={stderr}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_fuel_and_witness_replay() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_fuel_witness");
+    let _ = fs::create_dir_all(&dir);
+
+    // 1. --fuel halts infinite loop
+    let loop_file = dir.join("loop.ifa");
+    fs::write(&loop_file, "nigba (otito) {\n ayanmo x = 1;\n}\n").unwrap();
+    let fuel_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&loop_file)
+        .arg("--fuel")
+        .arg("50")
+        .output()
+        .expect("Failed to execute ifa run --fuel");
+    assert!(!fuel_out.status.success(), "--fuel 50 must halt infinite loop");
+    let fuel_stdout = String::from_utf8_lossy(&fuel_out.stdout);
+    assert!(
+        fuel_stdout.contains("fuel exhausted"),
+        "expected FuelExhausted message, got: {fuel_stdout}"
+    );
+
+    // 2. --witness + --replay
+    let rng_file = dir.join("rng.ifa");
+    let witness_file = dir.join("run.witness.json");
+    fs::write(
+        &rng_file,
+        "ayanmo r = Owonrin.yan_laarin(1, 100000);\npada r;\n",
+    )
+    .unwrap();
+
+    let rec_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&rng_file)
+        .arg("--witness")
+        .arg(&witness_file)
+        .output()
+        .expect("Failed to execute ifa run --witness");
+    assert!(
+        rec_out.status.success(),
+        "ifa run --witness failed: {}",
+        String::from_utf8_lossy(&rec_out.stderr)
+    );
+    assert!(witness_file.exists(), "witness JSON file should be created");
+
+    let rep_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&rng_file)
+        .arg("--replay")
+        .arg(&witness_file)
+        .output()
+        .expect("Failed to execute ifa run --replay");
+    assert!(
+        rep_out.status.success(),
+        "ifa run --replay failed:\nSTDOUT:\n{}\nSTDERR:\n{}",
+        String::from_utf8_lossy(&rep_out.stdout),
+        String::from_utf8_lossy(&rep_out.stderr)
+    );
+
+    let rec_stdout = String::from_utf8_lossy(&rec_out.stdout);
+    let rep_stdout = String::from_utf8_lossy(&rep_out.stdout);
+    assert_eq!(rec_stdout, rep_stdout, "replayed output must match recorded run");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+
+#[test]
+fn test_cli_signed_witness_and_runb_replay() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_signed_witness");
+    let _ = fs::create_dir_all(&dir);
+    let src = dir.join("signed.ifa");
+    let ifab = dir.join("signed.ifab");
+    let witness_file = dir.join("signed.witness.json");
+    fs::write(&src, "ayanmo r = Owonrin.yan_laarin(1, 50000);\npada r;\n").unwrap();
+
+    // 1. Compile to .ifab
+    let bc_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("bytecode")
+        .arg(&src)
+        .arg("-o")
+        .arg(&ifab)
+        .output()
+        .expect("ifa bytecode failed");
+    assert!(bc_out.status.success(), "ifa bytecode failed");
+
+    // 2. Record signed witness via `ifa runb --witness --sign-witness`
+    let rec_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("runb")
+        .arg(&ifab)
+        .arg("--witness")
+        .arg(&witness_file)
+        .arg("--sign-witness")
+        .output()
+        .expect("ifa runb --witness --sign-witness failed");
+    assert!(
+        rec_out.status.success(),
+        "runb --witness --sign-witness failed: {}",
+        String::from_utf8_lossy(&rec_out.stderr)
+    );
+
+    let json_raw = fs::read_to_string(&witness_file).unwrap();
+    assert!(json_raw.contains("\"signature\": ["), "expected Ed25519 signature");
+
+    // 3. Replay via `ifa runb --replay`
+    let rep_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("runb")
+        .arg(&ifab)
+        .arg("--replay")
+        .arg(&witness_file)
+        .output()
+        .expect("ifa runb --replay failed");
+    assert!(
+        rep_out.status.success(),
+        "runb --replay failed: {}",
+        String::from_utf8_lossy(&rep_out.stderr)
+    );
+
+    // 4. Tamper with chain_head and verify Ed25519 verification rejects it
+    let mut tampered: serde_json::Value = serde_json::from_str(&json_raw).unwrap();
+    tampered["chain_head"][0] = serde_json::json!(
+        tampered["chain_head"][0].as_u64().unwrap() ^ 0xFF
+    );
+    let tampered_file = dir.join("tampered.witness.json");
+    fs::write(&tampered_file, serde_json::to_string_pretty(&tampered).unwrap()).unwrap();
+
+    let bad_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("runb")
+        .arg(&ifab)
+        .arg("--replay")
+        .arg(&tampered_file)
+        .output()
+        .expect("ifa runb --replay tampered failed");
+    assert!(
+        !bad_out.status.success(),
+        "tampered witness signature must fail verification"
     );
 
     let _ = fs::remove_dir_all(&dir);

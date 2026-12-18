@@ -1,0 +1,18 @@
+[package]
+name = "ifa-wasm-guest"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Headless Ifá-VM guest module for OmniBox (wasm32-unknown-unknown)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ifa-vm = { path = "../ifa-vm", default-features = false }
+ifa-types = { path = "../ifa-types", features = ["vm"] }
+ifa-bytecode = { path = "../ifa-bytecode", features = ["serde"] }
+bincode.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json = "1.0"

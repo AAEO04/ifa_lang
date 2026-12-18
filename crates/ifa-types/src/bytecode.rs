@@ -100,8 +100,10 @@ pub struct UpvalueSymbol {
 pub struct Bytecode {
     /// Raw bytecode bytes
     pub code: Vec<u8>,
-    /// Constant pool (unified)
-    pub constants: Vec<IfaValue>,
+    /// Constant pool (unified).
+    /// Private to preserve the `Send + Sync` invariant: only primitive/string
+    /// values may be added via `add_constant` or deserialized via `from_bytes`.
+    constants: Vec<IfaValue>,
     /// Legacy string pool (kept for backward compat, populated from constants)
     pub strings: Vec<String>,
     /// Exported symbol names (module exports)
@@ -122,6 +124,12 @@ pub struct Bytecode {
     pub entry_point: usize,
     /// Opon (Memory) configuration directive
     pub opon_size: OponSize,
+    /// Runtime Èèwọ̀ taboo pairs `(source_domain_id, target_domain_id)`
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub taboos: Vec<(u8, u8)>,
+    /// Start IPs of pure `ìrántí` (memoized) functions
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub memo_fns: Vec<u32>,
 }
 
 // SAFETY: Bytecode constants only contain primitives and strings (no IfaGc cycles).
@@ -144,11 +152,32 @@ impl Bytecode {
             upvalue_symbols: Vec::new(),
             entry_point: 0,
             opon_size: OponSize::default(),
+            taboos: Vec::new(),
+            memo_fns: Vec::new(),
         }
     }
 
-    /// Add a constant to the pool and return its index
+    /// Read-only slice of the constant pool.
+    pub fn constants(&self) -> &[IfaValue] {
+        &self.constants
+    }
+
+    /// Add a constant to the pool and return its index.
+    ///
+    /// Enforces the `Send + Sync` safety invariant of `Bytecode`: only primitive
+    /// and string literals (never `IfaGc`-backed values) may enter the pool.
     pub fn add_constant(&mut self, val: IfaValue) -> u32 {
+        assert!(
+            matches!(
+                val,
+                IfaValue::Null
+                    | IfaValue::Bool(_)
+                    | IfaValue::Int(_)
+                    | IfaValue::Float(_)
+                    | IfaValue::Str(_)
+            ),
+            "Bytecode constant pool cannot hold non-Send/GC values"
+        );
         let idx = self.constants.len() as u32;
         self.constants.push(val);
         idx
@@ -530,6 +559,8 @@ impl Bytecode {
             upvalue_symbols,
             entry_point: 0,
             opon_size: OponSize::from_u8(header.opon_size),
+            taboos: Vec::new(),
+            memo_fns: Vec::new(),
         })
     }
 

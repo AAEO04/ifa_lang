@@ -359,12 +359,12 @@ pub fn dispatch(
     ctx: &mut ifa_vm::native::VmContext,
 ) -> IfaResult<IfaValue> {
     match method {
-        "init" => handle_init(args, ctx),
+        "init" | "bere" => handle_init(args, ctx),
         "dispatch" => handle_dispatch_pipeline(args, ctx),
-        "sync" => handle_sync(args, ctx),
-        "alloc_buffer" => handle_alloc_buffer(args, ctx),
-        "read_buffer" => handle_read_buffer(args, ctx),
-        "write_buffer" => handle_write_buffer(args, ctx),
+        "sync" | "baramu" => handle_sync(args, ctx),
+        "alloc_buffer" | "pinapo" => handle_alloc_buffer(args, ctx),
+        "read_buffer" | "kaapo" => handle_read_buffer(args, ctx),
+        "write_buffer" | "koapo" => handle_write_buffer(args, ctx),
         _ => Err(IfaError::Custom(format!("Gpu: unknown method '{}'", method))),
     }
 }

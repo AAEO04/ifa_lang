@@ -97,22 +97,6 @@ pub async fn sun_async(ms: u64) {
     tokio::time::sleep(Duration::from_millis(ms)).await;
 }
 
-/// Precise sleep with spin loop for sub-millisecond accuracy
-pub fn sun_precise(nanos: u64) {
-    let start = std::time::Instant::now();
-    let duration = Duration::from_nanos(nanos);
-
-    // Sleep for most of the time
-    if nanos > 1_000_000 {
-        thread::sleep(Duration::from_nanos(nanos - 1_000_000));
-    }
-
-    // Spin for remaining time (precise)
-    while start.elapsed() < duration {
-        std::hint::spin_loop();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

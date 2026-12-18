@@ -32,18 +32,16 @@ pub mod module_resolver;
 pub mod native;
 pub mod opon;
 pub mod vm;
+pub mod witness;
 
 // Enhanced VM modules with Ikin & Iroke optimizations
 pub mod vm_ikin;
 pub mod vm_iroke;
 
-#[cfg(all(test, feature = "compiler"))]
-pub mod oracle;
-
 // Re-exports for convenience
 pub use ast::{Expression, Program, Statement};
 pub use bytecode::{Bytecode, OpCode};
-pub use ebo::{Ebo, EboScope};
+pub use ebo::Ebo;
 pub use error::{IfaError, IfaResult};
 pub use idahun::{Computed, Idahun, RelContext, Relationship, Signal, effect};
 #[cfg(feature = "compiler")]

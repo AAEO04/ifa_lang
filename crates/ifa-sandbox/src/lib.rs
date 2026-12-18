@@ -11,22 +11,16 @@
 //!
 //! - `capability` - Definition of the Ọ̀fún capability types
 //! - `config` - Sandbox configuration and security profiles
-//! - `runtime` - Native runtime capability enforcement
+//! - `igbale` - OS-level process isolation wrapper
 //! - `omnibox` - WASM-based isolated runtime
-//! - `sandbox` - Process isolation wrapper
-//! - `monitor` - Resource monitoring (memory, CPU, files, network)
 
 pub mod capability;
 pub mod config;
 pub mod igbale;
-pub mod monitor;
 pub mod omnibox;
-pub mod runtime;
-pub mod sandbox;
 
 pub use capability::{CapabilitySet, Ofun};
 pub use config::{SandboxConfig, SecurityProfile};
 pub use igbale::{Igbale, SandboxResult, demo as igbale_demo};
-pub use monitor::ResourceMonitor;
-pub use omnibox::OmniBox;
-pub use sandbox::Sandbox;
+pub use omnibox::{CrossroadsHandler, OmniBox, OmniBoxVal};
+pub use wasmtime::Module as CompiledModule;

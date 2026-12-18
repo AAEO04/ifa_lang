@@ -107,12 +107,166 @@ fn covers(granted: &Ofun, required: &Ofun) -> bool {
     }
 }
 
+/// 256-bit Odù capability grid (16 Odù domains × 16 methods = 256 bits = 32 bytes).
+///
+/// Used as an O(1) L1 permission pre-filter alongside L2 parameterized `Ofun` scopes.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct OduGrid(pub [u64; 4]);
+
+impl OduGrid {
+    /// Empty grid: all 256 domain/method bits cleared.
+    pub const EMPTY: Self = Self([0; 4]);
+    /// Full grid: all 256 domain/method bits set.
+    pub const ALL: Self = Self([u64::MAX; 4]);
+
+    /// Map `(domain_id, method_id)` in `0..16 × 0..16` to `(word_idx, bit_mask)`.
+    #[inline]
+    pub const fn bit_index(domain_id: u8, method_id: u8) -> Option<(usize, u64)> {
+        if domain_id < 16 && method_id < 16 {
+            let bit = (domain_id as usize) * 16 + (method_id as usize);
+            Some((bit / 64, 1u64 << (bit % 64)))
+        } else {
+            None
+        }
+    }
+
+    /// Grant a single `(domain_id, method_id)` bit.
+    #[inline]
+    pub const fn allow(&mut self, domain_id: u8, method_id: u8) {
+        if let Some((word, mask)) = Self::bit_index(domain_id, method_id) {
+            self.0[word] |= mask;
+        }
+    }
+
+    /// Grant all 16 method bits for `domain_id < 16`.
+    #[inline]
+    pub const fn allow_domain(&mut self, domain_id: u8) {
+        if domain_id < 16 {
+            let word = (domain_id as usize) / 4;
+            let shift = ((domain_id as usize) % 4) * 16;
+            self.0[word] |= 0xFFFFu64 << shift;
+        }
+    }
+
+    /// Revoke a single `(domain_id, method_id)` bit.
+    #[inline]
+    pub const fn revoke(&mut self, domain_id: u8, method_id: u8) {
+        if let Some((word, mask)) = Self::bit_index(domain_id, method_id) {
+            self.0[word] &= !mask;
+        }
+    }
+
+    /// Revoke all 16 method bits for `domain_id < 16`.
+    #[inline]
+    pub const fn revoke_domain(&mut self, domain_id: u8) {
+        if domain_id < 16 {
+            let word = (domain_id as usize) / 4;
+            let shift = ((domain_id as usize) % 4) * 16;
+            self.0[word] &= !(0xFFFFu64 << shift);
+        }
+    }
+
+    /// O(1) check whether `(domain_id, method_id)` is permitted.
+    /// Infrastructure/non-principal domains (`>= 16`) are not gated by the 16×16 grid.
+    #[inline]
+    pub const fn allows(&self, domain_id: u8, method_id: u8) -> bool {
+        match Self::bit_index(domain_id, method_id) {
+            Some((word, mask)) => (self.0[word] & mask) != 0,
+            None => true,
+        }
+    }
+
+    /// O(1) check whether any method in `domain_id` is permitted.
+    #[inline]
+    pub const fn allows_domain(&self, domain_id: u8) -> bool {
+        if domain_id < 16 {
+            let word = (domain_id as usize) / 4;
+            let shift = ((domain_id as usize) % 4) * 16;
+            (self.0[word] & (0xFFFFu64 << shift)) != 0
+        } else {
+            true
+        }
+    }
+
+    /// Bitwise attenuation (intersection) with `mask`.
+    #[inline]
+    pub const fn attenuate(self, mask: Self) -> Self {
+        Self([
+            self.0[0] & mask.0[0],
+            self.0[1] & mask.0[1],
+            self.0[2] & mask.0[2],
+            self.0[3] & mask.0[3],
+        ])
+    }
+
+    /// Bitwise union with `other`.
+    #[inline]
+    pub const fn union(self, other: Self) -> Self {
+        Self([
+            self.0[0] | other.0[0],
+            self.0[1] | other.0[1],
+            self.0[2] | other.0[2],
+            self.0[3] | other.0[3],
+        ])
+    }
+
+    /// Returns `true` iff every bit set in `self` is also set in `parent`.
+    #[inline]
+    pub const fn is_subset_of(self, parent: Self) -> bool {
+        (self.0[0] & !parent.0[0]) == 0
+            && (self.0[1] & !parent.0[1]) == 0
+            && (self.0[2] & !parent.0[2]) == 0
+            && (self.0[3] & !parent.0[3]) == 0
+    }
+
+    /// Serialize to 32 little-endian bytes.
+    #[inline]
+    pub const fn as_bytes(&self) -> [u8; 32] {
+        let w0 = self.0[0].to_le_bytes();
+        let w1 = self.0[1].to_le_bytes();
+        let w2 = self.0[2].to_le_bytes();
+        let w3 = self.0[3].to_le_bytes();
+        [
+            w0[0], w0[1], w0[2], w0[3], w0[4], w0[5], w0[6], w0[7],
+            w1[0], w1[1], w1[2], w1[3], w1[4], w1[5], w1[6], w1[7],
+            w2[0], w2[1], w2[2], w2[3], w2[4], w2[5], w2[6], w2[7],
+            w3[0], w3[1], w3[2], w3[3], w3[4], w3[5], w3[6], w3[7],
+        ]
+    }
+
+    /// Deserialize from 32 little-endian bytes.
+    #[inline]
+    pub const fn from_bytes(b: [u8; 32]) -> Self {
+        Self([
+            u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]),
+            u64::from_le_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]),
+            u64::from_le_bytes([b[16], b[17], b[18], b[19], b[20], b[21], b[22], b[23]]),
+            u64::from_le_bytes([b[24], b[25], b[26], b[27], b[28], b[29], b[30], b[31]]),
+        ])
+    }
+}
+
 /// A set of granted capabilities
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct CapabilitySet {
     capabilities: Vec<Ofun>,
     violations: Vec<CapabilityViolation>,
     sacrificed: Vec<Ofun>,
+    odu_grid: OduGrid,
+    deny: OduGrid,
+}
+
+impl Default for CapabilitySet {
+    fn default() -> Self {
+        Self {
+            capabilities: Vec::new(),
+            violations: Vec::new(),
+            sacrificed: Vec::new(),
+            odu_grid: OduGrid::ALL,
+            deny: OduGrid::EMPTY,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -224,6 +378,75 @@ impl CapabilitySet {
             {
                 self.capabilities.push(cap.clone());
             }
+        }
+        self.odu_grid = self.odu_grid.attenuate(parent.odu_grid);
+        self.deny = self.deny.union(parent.deny);
+    }
+
+    /// Return the 256-bit L1 Odù capability grid.
+    #[inline]
+    pub fn odu_grid(&self) -> OduGrid {
+        self.odu_grid
+    }
+
+    /// Return the monotonic 256-bit Odù deny mask.
+    #[inline]
+    pub fn denied_grid(&self) -> OduGrid {
+        self.deny
+    }
+
+    /// Attenuate the 256-bit L1 Odù capability grid via bitwise AND.
+    #[inline]
+    pub fn attenuate_odu(&mut self, mask: OduGrid) {
+        self.odu_grid = self.odu_grid.attenuate(mask);
+    }
+
+    /// Revoke a single `(domain_id, method_id)` bit in the L1 Odù grid.
+    #[inline]
+    pub fn revoke_odu(&mut self, domain_id: u8, method_id: u8) {
+        self.odu_grid.revoke(domain_id, method_id);
+        self.deny.allow(domain_id, method_id);
+    }
+
+    /// Revoke all methods for `domain_id` in the L1 Odù grid.
+    #[inline]
+    pub fn revoke_odu_domain(&mut self, domain_id: u8) {
+        self.odu_grid.revoke_domain(domain_id);
+        self.deny.allow_domain(domain_id);
+    }
+
+    /// Explicitly prohibit `(domain_id, method_id)` in the monotonic deny mask.
+    #[inline]
+    pub fn deny_odu(&mut self, domain_id: u8, method_id: u8) {
+        self.deny.allow(domain_id, method_id);
+    }
+
+    /// Explicitly prohibit all methods for `domain_id` in the monotonic deny mask.
+    #[inline]
+    pub fn deny_odu_domain(&mut self, domain_id: u8) {
+        self.deny.allow_domain(domain_id);
+    }
+
+    /// O(1) L1 check whether `(domain_id, method_id)` is allowed (`allowed & !denied`).
+    #[inline]
+    pub fn allows_odu(&self, domain_id: u8, method_id: u8) -> bool {
+        if domain_id < 16 && method_id < 16 {
+            self.odu_grid.allows(domain_id, method_id) && !self.deny.allows(domain_id, method_id)
+        } else {
+            true
+        }
+    }
+
+    /// O(1) L1 check whether any method in `domain_id` is allowed (`allowed & !denied`).
+    #[inline]
+    pub fn allows_odu_domain(&self, domain_id: u8) -> bool {
+        if domain_id < 16 {
+            let word = (domain_id as usize) / 4;
+            let shift = ((domain_id as usize) % 4) * 16;
+            let effective = self.odu_grid.0[word] & !self.deny.0[word];
+            (effective & (0xFFFFu64 << shift)) != 0
+        } else {
+            true
         }
     }
 
@@ -341,5 +564,39 @@ mod tests {
             &Ofun::All,
             &Ofun::Execute { programs: vec!["reboot".to_string()] }
         ));
+    }
+
+    #[test]
+    fn test_odu_grid_attenuation_and_subset() {
+        let mut parent_grid = OduGrid::EMPTY;
+        parent_grid.allow_domain(3); // Odi
+        parent_grid.allow(4, 1); // Irosu.fo
+        assert!(parent_grid.allows(3, 0));
+        assert!(parent_grid.allows(3, 15));
+        assert!(parent_grid.allows(4, 1));
+        assert!(!parent_grid.allows(4, 2));
+
+        let mut mask = OduGrid::EMPTY;
+        mask.allow(4, 1);
+        mask.allow(12, 0); // Otura — not in parent!
+
+        let child_grid = parent_grid.attenuate(mask);
+        assert!(child_grid.allows(4, 1));
+        assert!(!child_grid.allows(12, 0));
+        assert!(child_grid.is_subset_of(parent_grid));
+        assert!(!mask.is_subset_of(parent_grid));
+
+        // 32-byte serialization roundtrip
+        let roundtrip = OduGrid::from_bytes(parent_grid.as_bytes());
+        assert_eq!(roundtrip, parent_grid);
+
+        // CapabilitySet::inherit_from intersects OduGrid
+        let mut parent_caps = CapabilitySet::new();
+        parent_caps.revoke_odu(4, 2);
+        let mut child_caps = CapabilitySet::new();
+        child_caps.inherit_from(&parent_caps);
+        assert!(child_caps.odu_grid().is_subset_of(parent_caps.odu_grid()));
+        assert!(!child_caps.allows_odu(4, 2));
+        assert!(child_caps.allows_odu(4, 1));
     }
 }

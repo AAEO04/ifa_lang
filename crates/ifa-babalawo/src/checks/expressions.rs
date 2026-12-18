@@ -114,7 +114,7 @@ pub(crate) fn check_expression(
             check_expression(&left, ctx, baba, file, span);
             check_expression(&right, ctx, baba, file, span);
 
-            // Check for division by zero in binary op
+            // Check for division by zero and constant-fold i64 overflow in binary op
             if matches!(
                 op,
                 ifa_types::ast::BinaryOperator::Div | ifa_types::ast::BinaryOperator::Mod
@@ -127,6 +127,27 @@ pub(crate) fn check_expression(
                     span.line,
                     span.column,
                 );
+            }
+            if let (ExprKind::Int(a), ExprKind::Int(b)) = (&left.kind, &right.kind) {
+                let overflowed = match op {
+                    ifa_types::ast::BinaryOperator::Add => a.checked_add(*b).is_none(),
+                    ifa_types::ast::BinaryOperator::Sub => a.checked_sub(*b).is_none(),
+                    ifa_types::ast::BinaryOperator::Mul => a.checked_mul(*b).is_none(),
+                    ifa_types::ast::BinaryOperator::Div => *b != 0 && a.checked_div(*b).is_none(),
+                    ifa_types::ast::BinaryOperator::Mod => *b != 0 && a.checked_rem(*b).is_none(),
+                    _ => false,
+                };
+                if overflowed {
+                    baba.error(
+                        "INTEGER_OVERFLOW",
+                        &format!(
+                            "Constant integer expression overflows 64-bit Int range ({a} {op:?} {b}); use Obara BigInt arithmetic (big_add/big_mul) for arbitrary precision"
+                        ),
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
             }
         }
 
@@ -337,14 +358,20 @@ pub(crate) fn check_expression(
                     .remove(&format!("{}:{}", domain, span.line));
             }
 
-            // Check taboo violations - get current context (caller) from function or "global"
+            // Check taboo violations - prefer enclosing Odu/domain, then function, then "global"
             let caller = ctx
-                .current_function
+                .current_domain
                 .clone()
+                .or_else(|| ctx.current_function.clone())
                 .unwrap_or_else(|| "global".to_string());
             let callee = format!("{:?}", call.domain).to_lowercase();
             ctx.taboo_enforcer
                 .check_call(&caller, &callee, span.line, span.column);
+            for prev_domain in &ctx.seen_domains {
+                ctx.taboo_enforcer
+                    .check_call(prev_domain, &callee, span.line, span.column);
+            }
+            ctx.seen_domains.insert(callee.clone());
 
             // Effect system check
             let callee_effects = crate::effects::domain_effects(call.domain);
@@ -436,8 +463,60 @@ pub(crate) fn check_expression(
             check_expression(inner, ctx, baba, file, span);
         }
 
-        ExprKind::Get { object, .. } => {
+        ExprKind::Get { object, name, .. } => {
             check_expression(object, ctx, baba, file, span);
+            if let Some(obj_type) = infer_expression_type(object, ctx) {
+                match obj_type {
+                    TypeHint::Iwa(iwa_name) => {
+                        if let Some(iwa_def) = ctx.iwa_defs.get(&iwa_name)
+                            && !iwa_def.methods.iter().any(|m| m.name == *name)
+                        {
+                            baba.error(
+                                "UNKNOWN_MEMBER",
+                                &format!("Protocol/Iwa '{}' has no member '{}'", iwa_name, name),
+                                file,
+                                span.line,
+                                span.column,
+                            );
+                        }
+                    }
+                    TypeHint::Custom(type_name) => {
+                        if let Some(variants) = ctx.enum_defs.get(&type_name) {
+                            if !variants.iter().any(|v| v == name) {
+                                baba.error(
+                                    "UNKNOWN_MEMBER",
+                                    &format!("Enum '{}' has no variant '{}'", type_name, name),
+                                    file,
+                                    span.line,
+                                    span.column,
+                                );
+                            }
+                        } else if let Some(iwa_def) = ctx.iwa_defs.get(&type_name)
+                            && !iwa_def.methods.iter().any(|m| m.name == *name)
+                        {
+                            baba.error(
+                                "UNKNOWN_MEMBER",
+                                &format!("Type '{}' has no member '{}'", type_name, name),
+                                file,
+                                span.line,
+                                span.column,
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+            } else if let ExprKind::Identifier(ident) = &object.kind
+                && let Some(variants) = ctx.enum_defs.get(ident)
+                && !variants.iter().any(|v| v == name)
+            {
+                baba.error(
+                    "UNKNOWN_MEMBER",
+                    &format!("Enum '{}' has no variant '{}'", ident, name),
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
         }
 
         ExprKind::Call { name, args } => {

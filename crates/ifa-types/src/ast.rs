@@ -121,11 +121,11 @@ pub enum Statement {
     /// Odù call: Obara.fikun(10);
     Instruction { call: OduCall, span: Span },
 
-    /// Class definition: odu Server { }
-    OduDef {
+    /// Enum definition: iru Color { Red, Rgb(Int, Int, Int) }
+    EnumDef {
         name: String,
         visibility: Visibility,
-        body: Vec<Statement>,
+        variants: Vec<EnumVariant>,
         span: Span,
     },
 
@@ -272,10 +272,18 @@ pub enum Statement {
     Throw { value: Expression, span: Span },
 }
 
-/// Match arm: pattern => body
+/// Enum variant definition
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnumVariant {
+    pub name: String,
+    pub fields: Vec<TypeHint>,
+}
+
+/// Match arm: pattern (if guard)? => body
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatchArm {
     pub pattern: MatchPattern,
+    pub guard: Option<Expression>,
     pub body: Vec<Statement>,
 }
 
@@ -289,6 +297,18 @@ pub enum MatchPattern {
         start: Box<Expression>,
         end: Box<Expression>,
     },
+    /// Success result pattern: Ire(v) or Ire(_)
+    Ire(Option<String>),
+    /// Error result pattern: Ibi(e) or Ibi(_)
+    Ibi(Option<String>),
+    /// List destructuring pattern: [a, b, _]
+    List(Vec<Option<String>>),
+    /// Enum variant pattern: Color.Red or Color.Rgb(r, g, b)
+    Variant {
+        enum_name: String,
+        variant_name: String,
+        bindings: Vec<Option<String>>,
+    },
     /// Wildcard pattern: _
     Wildcard,
 }
@@ -300,6 +320,10 @@ pub enum AssignTarget {
     Index {
         name: String,
         index: Box<Expression>,
+    },
+    Field {
+        object: String,
+        fields: Vec<String>,
     },
     Dereference(Box<Expression>),
 }
@@ -352,6 +376,11 @@ pub enum TypeHint {
     },
     /// Custom/user-defined type
     Custom(String),
+    /// Generic/parameterized type: Result<T, E>, List<T>, Map<K, V>
+    Generic {
+        name: String,
+        params: Vec<TypeHint>,
+    },
     /// Iwa structural type (protocol/trait)
     Iwa(String),
 
@@ -639,7 +668,7 @@ impl Statement {
             | Statement::Const { span, .. }
             | Statement::Alias { span, .. }
             | Statement::Instruction { span, .. }
-            | Statement::OduDef { span, .. }
+            | Statement::EnumDef { span, .. }
             | Statement::EseDef { span, .. }
             | Statement::If { span, .. }
             | Statement::While { span, .. }

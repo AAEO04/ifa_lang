@@ -62,6 +62,8 @@ pub enum IfaValue {{
     List(Vec<IfaValue>),
     Map(BTreeMap<String, IfaValue>),
     Ptr(std::sync::Arc<std::sync::Mutex<IfaValue>>),
+    Ire(Box<IfaValue>),
+    Ibi(Box<IfaValue>),
     Nil,
 }}
 
@@ -75,6 +77,8 @@ impl PartialEq for IfaValue {{
             (IfaValue::List(a), IfaValue::List(b)) => a == b,
             (IfaValue::Map(a), IfaValue::Map(b)) => a == b,
             (IfaValue::Ptr(a), IfaValue::Ptr(b)) => std::sync::Arc::ptr_eq(a, b),
+            (IfaValue::Ire(a), IfaValue::Ire(b)) => a == b,
+            (IfaValue::Ibi(a), IfaValue::Ibi(b)) => a == b,
             (IfaValue::Nil, IfaValue::Nil) => true,
             _ => false,
         }}
@@ -103,6 +107,8 @@ impl std::fmt::Display for IfaValue {{
             IfaValue::List(l) => write!(f, "{{:?}}", l),
             IfaValue::Map(m) => write!(f, "{{:?}}", m),
             IfaValue::Ptr(_) => write!(f, "<ptr>"),
+            IfaValue::Ire(v) => write!(f, "Ire({{}})", v),
+            IfaValue::Ibi(v) => write!(f, "Ibi({{}})", v),
         }}
     }}
 }}
@@ -118,6 +124,8 @@ impl IfaValue {{
             IfaValue::List(l) => !l.is_empty(),
             IfaValue::Map(m) => !m.is_empty(),
             IfaValue::Ptr(_) => true,
+            IfaValue::Ire(_) => true,
+            IfaValue::Ibi(_) => false,
             IfaValue::Nil => false,
         }}
     }}
@@ -258,7 +266,21 @@ impl std::ops::Not for IfaValue {{
     /// Transpile a single statement
     pub fn transpile_statement(&mut self, stmt: &Statement) -> String {
         let indent = self.indent_str();
+        let span = stmt.span();
+        let line_marker = if span.line > 0 {
+            format!("{}// @ifa line:{} col:{}\n", indent, span.line, span.column)
+        } else {
+            String::new()
+        };
+        let body = self.transpile_statement_inner(stmt, &indent);
+        if line_marker.is_empty() {
+            body
+        } else {
+            format!("{}{}", line_marker, body)
+        }
+    }
 
+    fn transpile_statement_inner(&mut self, stmt: &Statement, indent: &str) -> String {
         match stmt {
             Statement::VarDecl {
                 name,
@@ -345,6 +367,17 @@ impl std::ops::Not for IfaValue {{
                         format!(
                             "{indent}if let IfaValue::Ptr(p) = {ptr_expr} {{\n{indent}    let mut inner = p.lock().unwrap();\n{indent}    *inner = {val};\n{indent}}}"
                         )
+                    }
+                    AssignTarget::Field { object, fields } => {
+                        let m_obj = self.mangle_identifier(object);
+                        if fields.len() == 1 {
+                            format!(
+                                "{indent}if let IfaValue::Map(ref mut m) = {m_obj} {{ m.insert(\"{}\".into(), {val}); }}",
+                                fields[0]
+                            )
+                        } else {
+                            format!("{indent}/* nested field assignment */")
+                        }
                     }
                     _ => {
                         let target_str = self.transpile_assign_target(target);
@@ -460,11 +493,73 @@ impl std::ops::Not for IfaValue {{
                             let e = self.transpile_expression(end);
                             format!("cond_val >= {} && cond_val <= {}", s, e)
                         }
+                        MatchPattern::Ire(_) => "matches!(&cond_val, IfaValue::Ire(_))".to_string(),
+                        MatchPattern::Ibi(_) => "matches!(&cond_val, IfaValue::Ibi(_))".to_string(),
+                        MatchPattern::List(bindings) => format!(
+                            "matches!(&cond_val, IfaValue::List(l) if l.len() == {})",
+                            bindings.len()
+                        ),
+                        MatchPattern::Variant {
+                            enum_name,
+                            variant_name,
+                            bindings,
+                        } => format!(
+                            "matches!(&cond_val, IfaValue::Map(m) if m.get(\"__enum\") == Some(&IfaValue::str(\"{}\")) && m.get(\"__variant\") == Some(&IfaValue::str(\"{}\")) && matches!(m.get(\"__fields\"), Some(IfaValue::List(f)) if f.len() == {}))",
+                            enum_name,
+                            variant_name,
+                            bindings.len()
+                        ),
                         MatchPattern::Wildcard => "true".to_string(),
                     };
 
-                    result.push_str(&format!("{}{} {} {{\n", indent, prefix, condition));
+                    let full_cond = if let Some(guard_expr) = &arm.guard {
+                        format!("({}) && ({})", condition, self.transpile_expression(guard_expr))
+                    } else {
+                        condition
+                    };
+
+                    result.push_str(&format!("{}{} {} {{\n", indent, prefix, full_cond));
                     self.indent += 1;
+                    let arm_indent = self.indent_str();
+                    match &arm.pattern {
+                        MatchPattern::Ire(Some(var)) => {
+                            let m_var = self.mangle_identifier(var);
+                            result.push_str(&format!(
+                                "{}let {} = if let IfaValue::Ire(__v) = &cond_val {{ __v.as_ref().clone() }} else {{ unreachable!() }};\n",
+                                arm_indent, m_var
+                            ));
+                        }
+                        MatchPattern::Ibi(Some(var)) => {
+                            let m_var = self.mangle_identifier(var);
+                            result.push_str(&format!(
+                                "{}let {} = if let IfaValue::Ibi(__v) = &cond_val {{ __v.as_ref().clone() }} else {{ unreachable!() }};\n",
+                                arm_indent, m_var
+                            ));
+                        }
+                        MatchPattern::List(bindings) => {
+                            for (idx, binding) in bindings.iter().enumerate() {
+                                if let Some(var) = binding {
+                                    let m_var = self.mangle_identifier(var);
+                                    result.push_str(&format!(
+                                        "{}let {} = if let IfaValue::List(__l) = &cond_val {{ __l[{}].clone() }} else {{ unreachable!() }};\n",
+                                        arm_indent, m_var, idx
+                                    ));
+                                }
+                            }
+                        }
+                        MatchPattern::Variant { bindings, .. } => {
+                            for (idx, binding) in bindings.iter().enumerate() {
+                                if let Some(var) = binding {
+                                    let m_var = self.mangle_identifier(var);
+                                    result.push_str(&format!(
+                                        "{}let {} = if let IfaValue::Map(__m) = &cond_val {{ if let Some(IfaValue::List(__f)) = __m.get(\"__fields\") {{ __f[{}].clone() }} else {{ unreachable!() }} }} else {{ unreachable!() }};\n",
+                                        arm_indent, m_var, idx
+                                    ));
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
                     for s in &arm.body {
                         result.push_str(&self.transpile_statement(s));
                         result.push('\n');
@@ -477,13 +572,9 @@ impl std::ops::Not for IfaValue {{
 
             Statement::Return { value, .. } => {
                 if let Some(v) = value {
-                    format!(
-                        "{}early_return = Some({}); return;",
-                        indent,
-                        self.transpile_expression(v)
-                    )
+                    format!("{}return {};", indent, self.transpile_expression(v))
                 } else {
-                    format!("{}return;", indent)
+                    format!("{}return IfaValue::Nil;", indent)
                 }
             }
 
@@ -494,7 +585,7 @@ impl std::ops::Not for IfaValue {{
                 body,
                 visibility,
                 effects,
-                is_iranti: _,
+                is_iranti,
                 ..
             } => {
                 let vis = self.visibility_prefix(*visibility);
@@ -519,31 +610,69 @@ impl std::ops::Not for IfaValue {{
                 );
 
                 self.indent += 1;
-                result.push_str(&format!(
-                    "{}let mut early_return: Option<IfaValue> = None;\n",
-                    self.indent_str()
-                ));
-                for s in body {
-                    result.push_str(&self.transpile_statement(s));
-                    result.push('\n');
+                if *is_iranti && !is_async {
+                    let inner_indent = self.indent_str();
+                    let key_expr = if params.is_empty() {
+                        "String::new()".to_string()
+                    } else {
+                        let args_tuple = params
+                            .iter()
+                            .map(|p| format!("&{}", p.name))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        format!("format!(\"{{:?}}\", ({},))", args_tuple)
+                    };
+                    result.push_str(&format!(
+                        "{}thread_local! {{ static __MEMO: std::cell::RefCell<std::collections::HashMap<String, IfaValue>> = std::cell::RefCell::new(std::collections::HashMap::new()); }}\n",
+                        inner_indent
+                    ));
+                    result.push_str(&format!("{}let __memo_key = {};\n", inner_indent, key_expr));
+                    result.push_str(&format!(
+                        "{}if let Some(__cached) = __MEMO.with(|m| m.borrow().get(&__memo_key).cloned()) {{ return __cached; }}\n",
+                        inner_indent
+                    ));
+                    result.push_str(&format!("{}let __memo_res: IfaValue = (|| -> IfaValue {{\n", inner_indent));
+                    self.indent += 1;
+                    for s in body {
+                        result.push_str(&self.transpile_statement(s));
+                        result.push('\n');
+                    }
+                    result.push_str(&format!("{}IfaValue::Nil\n", self.indent_str()));
+                    self.indent -= 1;
+                    result.push_str(&format!("{}}})();\n", inner_indent));
+                    result.push_str(&format!(
+                        "{}__MEMO.with(|m| m.borrow_mut().insert(__memo_key, __memo_res.clone()));\n",
+                        inner_indent
+                    ));
+                    result.push_str(&format!("{}__memo_res\n", inner_indent));
+                } else {
+                    for s in body {
+                        result.push_str(&self.transpile_statement(s));
+                        result.push('\n');
+                    }
+                    result.push_str(&format!("{}IfaValue::Nil\n", self.indent_str()));
                 }
-                result.push_str(&format!(
-                    "{}early_return.unwrap_or(IfaValue::Nil)\n",
-                    self.indent_str()
-                ));
                 self.indent -= 1;
 
                 result.push_str(&format!("{}}}", indent));
                 result
             }
 
-            Statement::OduDef { name, .. } => {
-                // DESIGN DECISION (2026-04-07): Class-based OOP is formally removed from Ifá-Lang.
-                // Both the AST interpreter and Bytecode VM already reject this syntax.
-                // For native builds, we emit a hard compile_error! to prevent stale code execution.
+            Statement::EnumDef { name, variants, .. } => {
+                let m_name = self.mangle_identifier(name);
+                let mut entries = Vec::new();
+                for v in variants {
+                    if v.fields.is_empty() {
+                        entries.push(format!(
+                            "__enum_map.insert(\"{}\".into(), IfaValue::map({{ let mut __vm = std::collections::HashMap::new(); __vm.insert(\"__enum\".into(), IfaValue::str(\"{}\")); __vm.insert(\"__variant\".into(), IfaValue::str(\"{}\")); __vm.insert(\"__fields\".into(), IfaValue::list(vec![])); __vm }}));",
+                            v.name, name, v.name
+                        ));
+                    }
+                }
                 format!(
-                    "{}compile_error!(\"Class/OOP syntax ('{}') is not supported. See ROADMAP.md §Phase 2 for migration to Map+Protocol design.\");",
-                    indent, name
+                    "{}let mut {m_name} = {{ let mut __enum_map = std::collections::HashMap::new(); {} IfaValue::map(__enum_map) }};",
+                    indent,
+                    entries.join(" ")
                 )
             }
 
@@ -739,6 +868,17 @@ impl std::ops::Not for IfaValue {{
                             val = val_expr
                         )
                     }
+                    AssignTarget::Field { object, fields } => {
+                        let m_obj = self.mangle_identifier(object);
+                        if fields.len() == 1 {
+                            format!(
+                                "{indent}if let IfaValue::Map(ref mut m) = {m_obj} {{ let cur = m.get(\"{}\").cloned().unwrap_or(IfaValue::Nil); m.insert(\"{}\".into(), {op_fn}(cur, {val_expr})); }}",
+                                fields[0], fields[0]
+                            )
+                        } else {
+                            format!("{indent}/* nested field update */")
+                        }
+                    }
                     AssignTarget::Dereference(expr) => {
                         let ptr_expr = self.transpile_expression(expr);
                         format!(
@@ -836,7 +976,7 @@ impl std::ops::Not for IfaValue {{
                     self.transpile_expression(index)
                 )
             }
-            AssignTarget::Dereference(_) => {
+            AssignTarget::Field { .. } | AssignTarget::Dereference(_) => {
                 "/* Handled directly in assignment logic */".to_string()
             }
         }
@@ -974,11 +1114,7 @@ impl std::ops::Not for IfaValue {{
                     self.collect_signatures_stmt(s);
                 }
             }
-            Statement::OduDef { body, .. } => {
-                for s in body {
-                    self.collect_signatures_stmt(s);
-                }
-            }
+            Statement::EnumDef { .. } => {}
             Statement::If {
                 then_body,
                 else_body,

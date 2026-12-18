@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use ifa_types::IfaValue;
 use ifa_vm::compiler::Compiler;
-use ifa_vm::error::IfaError;
 use ifa_vm::native::OduRegistry;
 use ifa_vm::parser::parse;
 use ifa_vm::vm::IfaVM;
@@ -112,6 +111,21 @@ fn conformance_vm_defined_programs() {
         });
         let relative_path = path.strip_prefix(&root).unwrap_or(&path);
         let normalized_path = relative_path.to_string_lossy().replace('\\', "/");
+
+        let baba = ifa_babalawo::check_program(&program, &normalized_path);
+        if baba.has_errors() {
+            let locs: Vec<String> = baba
+                .diagnostics
+                .iter()
+                .filter(|d| d.severity == ifa_babalawo::Severity::Error)
+                .map(|d| format!("[at {}:{}]", d.error.file.replace('\\', "/"), d.error.line))
+                .collect();
+            if expect.starts_with("[at") && locs.iter().any(|l| l.contains(&expect)) {
+                continue;
+            }
+            panic!("babalawo failed for {}: {}", path.display(), baba.format());
+        }
+
         let compiler = Compiler::new(&normalized_path);
         let bytecode = compiler.compile(&program).unwrap_or_else(|e| {
             panic!("compile failed for {}: {e}", path.display());
@@ -320,6 +334,29 @@ fn conformance_vm_return_from_catch_still_runs_finally() {
 }
 
 #[test]
+fn conformance_vm_top_level_return_in_try_finally_halts_cleanly() {
+    let source = r#"
+    ayanmo x = 0;
+    gbiyanju {
+        pada 42;
+    } gba (e) {
+        x = 99;
+    } nipari {
+        x = 7;
+    }
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("top_level_return_in_try_finally")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let got = vm.execute(&bytecode).expect("vm failed");
+    assert_eq!(got, IfaValue::Int(42));
+    assert_eq!(vm.get_global("x"), Some(&IfaValue::Int(7)));
+}
+
+#[test]
 fn conformance_vm_nested_finally_runs_outermost_before_return_completes() {
     let source = r#"
     ayanmo y = 0;
@@ -349,6 +386,283 @@ fn conformance_vm_nested_finally_runs_outermost_before_return_completes() {
     let mut vm = IfaVM::new();
     let got = vm.execute(&bytecode).expect("vm failed");
     assert_eq!(got, IfaValue::Int(2));
+}
+
+#[test]
+fn conformance_vm_return_from_try_without_finally_does_not_leak_recovery_frame() {
+    let source = r#"
+    ayanmo caught = 0;
+    ese f() {
+        gbiyanju {
+            pada 1;
+        } gba (e) {
+            caught = 1;
+        }
+        pada 0;
+    }
+    ayanmo _r = f();
+    ta "boom";
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("return_from_try_no_finally")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let err = vm
+        .execute(&bytecode)
+        .expect_err("ta 'boom' must fail uncaught");
+    assert!(
+        err.to_string().contains("boom"),
+        "unexpected error: {err}"
+    );
+    assert_eq!(vm.get_global("caught"), Some(&IfaValue::Int(0)));
+}
+
+#[test]
+fn conformance_vm_break_and_continue_from_try_in_loop_clean_locals_and_frames() {
+    let source = r#"
+    ayanmo fin_count = 0;
+    ayanmo caught = 0;
+    ayanmo sum = 0;
+    ayanmo i = 0;
+    nigbati (i < 4) {
+        i = i + 1;
+        ayanmo outer_local = 10;
+        gbiyanju {
+            ayanmo inner_local = 5;
+            ti (i == 2) {
+                continue;
+            }
+            ti (i == 4) {
+                break;
+            }
+            sum = sum + outer_local + inner_local;
+        } gba (e) {
+            caught = caught + 1;
+        } nipari {
+            fin_count = fin_count + 1;
+        }
+    }
+    ta "after_loop_boom";
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("loop_break_continue_try")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let err = vm
+        .execute(&bytecode)
+        .expect_err("ta after loop must not be swallowed");
+    assert!(err.to_string().contains("after_loop_boom"));
+    assert_eq!(vm.get_global("caught"), Some(&IfaValue::Int(0)));
+    // Iterations 1 (normal), 2 (continue), 3 (normal), 4 (break) -> 4 finally executions
+    assert_eq!(vm.get_global("fin_count"), Some(&IfaValue::Int(4)));
+    // Iterations 1 and 3 each add 10 + 5 = 15 -> 30
+    assert_eq!(vm.get_global("sum"), Some(&IfaValue::Int(30)));
+}
+
+#[test]
+fn conformance_vm_throw_in_try_with_finally_runs_catch_then_finally_once() {
+    // Covers Bug A (ta skipping catch when nipari exists) and Bug #6 (sentinel leak after catch).
+    let source = r#"
+    ayanmo trace = 0;
+    gbiyanju {
+        ta "boom";
+    } gba (e) {
+        trace = trace * 10 + 1;
+    } nipari {
+        trace = trace * 10 + 2;
+    }
+    ta "second_boom";
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("throw_in_try_with_finally")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let err = vm
+        .execute(&bytecode)
+        .expect_err("second_boom must fail uncaught");
+    assert!(err.to_string().contains("second_boom"));
+    // Catch (1) then Finally (2) once -> 12 (not 122 from leaked sentinel!)
+    assert_eq!(vm.get_global("trace"), Some(&IfaValue::Int(12)));
+}
+
+#[test]
+fn conformance_vm_inner_return_does_not_hijack_outer_finally() {
+    // Covers Bug B: inner() returning inside outer()'s try/nipari.
+    let source = r#"
+    ayanmo trace = 0;
+    ese inner() {
+        trace = trace * 10 + 1;
+        pada 42;
+    }
+    ese outer() {
+        gbiyanju {
+            ayanmo v = inner();
+            trace = trace * 10 + 2;
+            pada v;
+        } gba (e) {
+            trace = trace * 10 + 9;
+        } nipari {
+            trace = trace * 10 + 3;
+        }
+    }
+    ayanmo res = outer();
+    pada res * 1000 + trace;
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("inner_return_outer_finally")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let got = vm.execute(&bytecode).expect("vm failed");
+    // res = 42, trace = 1 (inner) -> 2 (after inner) -> 3 (outer finally once) = 123
+    assert_eq!(got, IfaValue::Int(42123));
+}
+
+#[test]
+fn conformance_vm_finally_calling_fn_with_own_try_finally_preserves_pending_return() {
+    // Covers Bug C: f() returns 1 in try; its finally calls g() which has its own try/finally return.
+    let source = r#"
+    ayanmo log = 0;
+    ese g() {
+        gbiyanju {
+            pada 99;
+        } gba (e) {
+            pada 88;
+        } nipari {
+            log = log * 10 + 2;
+        }
+    }
+    ese f() {
+        gbiyanju {
+            pada 1;
+        } gba (e) {
+            pada 0;
+        } nipari {
+            log = log * 10 + 1;
+            ayanmo _x = g();
+            log = log * 10 + 3;
+        }
+        pada 3;
+    }
+    ayanmo r = f();
+    pada r * 1000 + log;
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("nested_call_in_finally")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let got = vm.execute(&bytecode).expect("vm failed");
+    // r must remain 1 (not fall through to 3), log = 123
+    assert_eq!(got, IfaValue::Int(1123));
+}
+
+#[test]
+fn conformance_vm_tail_call_in_try_does_not_leak_recovery_frame() {
+    // Covers Bug D: `pada g();` inside try must not TCO-bypass TryEnd.
+    let source = r#"
+    ayanmo caught = 0;
+    ese g() {
+        pada 7;
+    }
+    ese f() {
+        gbiyanju {
+            pada g();
+        } gba (e) {
+            caught = 1;
+            pada 0;
+        }
+    }
+    ayanmo r = f();
+    ta "uncaught_after_tco";
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("tco_in_try")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let err = vm
+        .execute(&bytecode)
+        .expect_err("ta after f() must not be swallowed");
+    assert!(err.to_string().contains("uncaught_after_tco"));
+    assert_eq!(vm.get_global("caught"), Some(&IfaValue::Int(0)));
+}
+
+#[test]
+fn conformance_vm_defer_runs_on_both_early_return_and_fallthrough() {
+    // Covers Bug E: compiling an early return must not clear deferred cleanups for fallthrough.
+    let source = r#"
+    ayanmo count = 0;
+    ese f(early) {
+        defer {
+            count = count + 1;
+        }
+        ti (early) {
+            pada 10;
+        }
+        pada 20;
+    }
+    ese h(early) {
+        defer {
+            count = count + 10;
+        }
+        ti (early) {
+            pada 1;
+        }
+        ayanmo _tail = 2;
+    }
+    ayanmo a = f(otito);
+    ayanmo b = f(iro);
+    h(otito);
+    h(iro);
+    pada count;
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("defer_early_and_fallthrough")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let got = vm.execute(&bytecode).expect("vm failed");
+    // f(true): +1, f(false): +1, h(true): +10, h(false) fallthrough: +10 => 22
+    assert_eq!(got, IfaValue::Int(22));
+}
+
+#[test]
+fn conformance_vm_throw_inside_finally_supersedes_pending_return() {
+    let source = r#"
+    ese f() {
+        gbiyanju {
+            gbiyanju {
+                pada 1;
+            } gba (inner_e) {
+                pada 2;
+            } nipari {
+                ta "from_finally";
+            }
+        } gba (outer_e) {
+            pada 77;
+        }
+    }
+    pada f();
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("throw_in_finally_supersedes_return")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let got = vm.execute(&bytecode).expect("vm failed");
+    assert_eq!(got, IfaValue::Int(77));
 }
 
 #[test]
@@ -524,4 +838,226 @@ fn conformance_vm_ori_limit_triggers_warning() {
     let mut vm = IfaVM::new();
     let got = vm.execute(&bytecode).expect("vm failed");
     assert_eq!(got, IfaValue::Int(100000));
+}
+
+#[test]
+fn conformance_vm_fuel_budget_halts_infinite_loop() {
+    let source = r#"
+    ayanmo x = 0;
+    nigba (otito) {
+        x = x + 1;
+    }
+    pada x;
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let compiler = Compiler::new("conformance_vm_fuel_budget_halts_infinite_loop");
+    let bytecode = compiler.compile(&program).expect("compile failed");
+
+    let mut vm = IfaVM::new().with_fuel(250);
+    let err = vm
+        .execute(&bytecode)
+        .expect_err("infinite loop should exhaust fuel");
+    let err_msg = err.to_string();
+    assert!(
+        err_msg.contains("Ẹbọ fuel exhausted (budget: 250, spent: 250)"),
+        "expected FuelExhausted(250, 250), got: {err_msg}"
+    );
+}
+
+#[test]
+fn conformance_vm_deterministic_tick_scheduling() {
+    let source = r#"
+    ayanmo log = [];
+    daro ese worker(tag) {
+        ayanmo i = 0;
+        nigba (i < 3) {
+            log.fikun(tag);
+            i = i + 1;
+        }
+        pada tag;
+    }
+    ayanmo a = worker("A");
+    ayanmo b = worker("B");
+    ayanmo ra = reti a;
+    ayanmo rb = reti b;
+    pada [ra, rb, log];
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let compiler = Compiler::new("conformance_vm_deterministic_tick_scheduling");
+    let bytecode = compiler.compile(&program).expect("compile failed");
+
+    let mut runs = Vec::new();
+    for _ in 0..3 {
+        let mut vm = IfaVM::new().with_task_quantum(5);
+        let got = vm.execute_to_completion(&bytecode).expect("vm failed");
+        runs.push(got);
+    }
+
+    assert_eq!(runs[0], runs[1]);
+    assert_eq!(runs[1], runs[2]);
+}
+
+#[test]
+fn conformance_vm_witness_record_and_replay_verifies_chain_head() {
+    let source = r#"
+    ayanmo r1 = Owonrin.yan_laarin(1, 100000);
+    ayanmo r2 = Owonrin.yan_laarin(1, 100000);
+    pada [r1, r2, r1 + r2];
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let compiler = Compiler::new("conformance_vm_witness_record_and_replay");
+    let bytecode = compiler.compile(&program).expect("compile failed");
+
+    let mut registry = ifa_std::vm_registry::StdRegistry::new();
+    let mut caps = ifa_types::capability::CapabilitySet::new();
+    caps.grant(ifa_types::capability::Ofun::Random);
+    registry.set_capabilities(caps);
+
+    // 1. Record run with real RNG host calls
+    let mut record_vm = IfaVM::new()
+        .with_registry(Box::new(registry))
+        .with_witness_record(&bytecode);
+    let recorded_val = record_vm
+        .execute_to_completion(&bytecode)
+        .expect("record run failed");
+    let recorded_log = record_vm
+        .witness_log()
+        .expect("witness log missing")
+        .clone();
+    assert_eq!(recorded_log.events.len(), 2);
+
+    // 2. Replay run with NO registry attached (host I/O completely disabled)
+    let replay_seed = ifa_vm::witness::WitnessLog::replay(
+        recorded_log.bytecode_hash,
+        recorded_log.events.clone(),
+    );
+    let mut replay_vm = IfaVM::new().with_witness_replay(replay_seed);
+    let replayed_val = replay_vm
+        .execute_to_completion(&bytecode)
+        .expect("replay run failed without host registry");
+    let replayed_log = replay_vm.witness_log().expect("replay log missing");
+
+    assert_eq!(replayed_val, recorded_val);
+    assert!(replayed_log.verify_head(&recorded_log.chain_head));
+}
+
+#[test]
+fn conformance_vm_runtime_taboo_blocks_forbidden_sequence() {
+    let source = r#"
+    taboo: Irosu -> Owonrin;
+    Irosu.fo("first");
+    ayanmo r = Owonrin.yan_laarin(1, 10);
+    pada r;
+    "#;
+
+    let program = parse(source).expect("parse failed");
+    let compiler = Compiler::new("conformance_vm_runtime_taboo");
+    let bytecode = compiler.compile(&program).expect("compile failed");
+    assert!(!bytecode.taboos.is_empty(), "expected compiled taboo pair");
+
+    let mut registry = ifa_std::vm_registry::StdRegistry::new();
+    let mut caps = ifa_types::capability::CapabilitySet::new();
+    caps.grant(ifa_types::capability::Ofun::Stdio);
+    caps.grant(ifa_types::capability::Ofun::Random);
+    registry.set_capabilities(caps);
+
+    let mut vm = IfaVM::new().with_registry(Box::new(registry));
+    let err = vm
+        .execute_to_completion(&bytecode)
+        .expect_err("Owonrin after Irosu must be blocked by runtime taboo");
+    assert!(
+        err.to_string().contains("runtime taboo"),
+        "expected runtime taboo error, got: {err}"
+    );
+}
+
+#[test]
+fn conformance_vm_iranti_memoizes_pure_calls() {
+    let source = r#"
+    iranti ese fib(n) {
+        ti n <= 1 { pada n; }
+        pada fib(n - 1) + fib(n - 2);
+    }
+    pada fib(30);
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("iranti_fib")
+        .compile(&program)
+        .expect("compile failed");
+    assert!(!bytecode.memo_fns.is_empty(), "expected memo_fns entry");
+
+    let mut vm = IfaVM::new();
+    let result = vm
+        .execute_to_completion(&bytecode)
+        .expect("fib(30) failed");
+    assert_eq!(result, IfaValue::int(832040));
+    assert!(!vm.memo_cache.is_empty(), "expected populated memo_cache");
+}
+
+#[test]
+fn conformance_vm_field_assignment_mutates_map() {
+    let source = r#"
+    ayanmo obj = { "x": 1, "nested": { "y": 10 } };
+    obj.x = 42;
+    obj.nested.y += 5;
+    pada obj.x + obj.nested.y;
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("field_assign")
+        .compile(&program)
+        .expect("compile failed");
+
+    let mut vm = IfaVM::new();
+    let result = vm
+        .execute_to_completion(&bytecode)
+        .expect("field assignment failed");
+    assert_eq!(result, IfaValue::int(57));
+}
+
+#[test]
+fn conformance_vm_enum_and_destructuring_match() {
+    let source = r#"
+    iru Color {
+        Red,
+        Rgb(Int, Int, Int)
+    }
+
+    ayanmo c1 = Color.Red;
+    ayanmo c2 = Color.Rgb(10, 20, 30);
+    ayanmo pair = [3, 4];
+
+    ayanmo score = 0;
+    yàn (c1) {
+        Color.Red => { score += 1; }
+        _ => {}
+    }
+    yàn (c2) {
+        Color.Rgb(r, g, b) ti r > 5 => { score += r + g + b; }
+        _ => { score = -1; }
+    }
+    yàn (pair) {
+        [a, b] => { score += a * b; }
+        _ => {}
+    }
+    pada score;
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("enum_match")
+        .compile(&program)
+        .expect("compile failed");
+
+    let mut vm = IfaVM::new();
+    let result = vm
+        .execute_to_completion(&bytecode)
+        .expect("enum + destructuring match failed");
+    assert_eq!(result, IfaValue::int(1 + 60 + 12));
+}
+
+#[test]
+fn conformance_vm_rejects_removed_class_syntax() {
+    assert!(parse("class Foo { }").is_err(), "class syntax must be removed");
+    assert!(parse("odu Foo { }").is_err(), "odu class syntax must be removed");
 }

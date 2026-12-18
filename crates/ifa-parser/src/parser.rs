@@ -600,19 +600,19 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
             }))
         }
 
-        Rule::odu_def => {
+        Rule::enum_def => {
             let mut inner = pair.into_inner();
             let mut visibility = Visibility::Private;
 
             let first = inner
                 .next()
-                .ok_or(IfaError::Parse("Odu missing name or modifier".into()))?;
+                .ok_or(IfaError::Parse("Enum missing name or modifier".into()))?;
             let (name, remaining) = if first.as_rule() == Rule::public_mod {
                 visibility = Visibility::Public;
                 (
                     inner
                         .next()
-                        .ok_or(IfaError::Parse("Odu missing name".into()))?
+                        .ok_or(IfaError::Parse("Enum missing name".into()))?
                         .as_str()
                         .to_string(),
                     inner,
@@ -621,21 +621,32 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
                 (first.as_str().to_string(), inner)
             };
 
-            let mut body = Vec::new();
+            let mut variants = Vec::new();
             for p in remaining {
-                if p.as_rule() == Rule::odu_body {
-                    for bp in p.into_inner() {
-                        if let Some(stmt) = parse_statement(bp)? {
-                            body.push(stmt);
+                if p.as_rule() == Rule::enum_variant {
+                    let mut v_inner = p.into_inner();
+                    let v_name = v_inner
+                        .next()
+                        .ok_or(IfaError::Parse("Enum variant missing name".into()))?
+                        .as_str()
+                        .to_string();
+                    let mut fields = Vec::new();
+                    for fp in v_inner {
+                        if fp.as_rule() == Rule::type_name {
+                            fields.push(parse_type_hint(fp)?);
                         }
                     }
+                    variants.push(ifa_types::ast::EnumVariant {
+                        name: v_name,
+                        fields,
+                    });
                 }
             }
 
-            Ok(Some(Statement::OduDef {
+            Ok(Some(Statement::EnumDef {
                 name,
                 visibility,
-                body,
+                variants,
                 span,
             }))
         }
@@ -741,27 +752,33 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
                     .ok_or(IfaError::Parse("Match arm missing pattern".into()))?;
                 let pattern = parse_match_pattern(pattern_pair)?;
 
+                let mut guard = None;
                 let mut body = Vec::new();
-                let body_pair = arm_inner
-                    .next()
-                    .ok_or(IfaError::Parse("Match arm missing body".into()))?;
-                match body_pair.as_rule() {
-                    Rule::statement => {
-                        if let Some(stmt) = parse_statement(body_pair)? {
-                            body.push(stmt);
+                for next_pair in arm_inner {
+                    match next_pair.as_rule() {
+                        Rule::expression if guard.is_none() && body.is_empty() => {
+                            guard = Some(parse_expression(next_pair)?);
                         }
-                    }
-                    _ => {
-                        // Block
-                        for stmt_pair in body_pair.into_inner() {
-                            if let Some(stmt) = parse_statement(stmt_pair)? {
+                        Rule::statement => {
+                            if let Some(stmt) = parse_statement(next_pair)? {
                                 body.push(stmt);
+                            }
+                        }
+                        _ => {
+                            for stmt_pair in next_pair.into_inner() {
+                                if let Some(stmt) = parse_statement(stmt_pair)? {
+                                    body.push(stmt);
+                                }
                             }
                         }
                     }
                 }
 
-                arms.push(MatchArm { pattern, body });
+                arms.push(MatchArm {
+                    pattern,
+                    guard,
+                    body,
+                });
             }
 
             Ok(Some(Statement::Match {
@@ -946,6 +963,22 @@ fn parse_lvalue(pair: pest::iterators::Pair<Rule>) -> IfaResult<AssignTarget> {
                 name,
                 index: Box::new(index_expr),
             })
+        }
+        Rule::property_access => {
+            let mut prop_inner = inner_lvalue.into_inner();
+            let object = prop_inner
+                .next()
+                .ok_or_else(|| IfaError::Parse("Field lvalue missing object".to_string()))?
+                .as_str()
+                .to_string();
+            let fields: Vec<String> = prop_inner
+                .filter(|p| p.as_rule() == Rule::ident)
+                .map(|p| p.as_str().to_string())
+                .collect();
+            if fields.is_empty() {
+                return Err(IfaError::Parse("Field lvalue missing field name".to_string()));
+            }
+            Ok(AssignTarget::Field { object, fields })
         }
         Rule::deref_lvalue => {
             let mut deref_inner = inner_lvalue.into_inner();
@@ -1580,6 +1613,22 @@ fn parse_type_hint(pair: pest::iterators::Pair<Rule>) -> IfaResult<TypeHint> {
             let parsed = parse_type_hint(next_type)?;
             Ok(TypeHint::Ref(Box::new(parsed)))
         }
+        Rule::generic_type => {
+            let mut inner = current.into_inner();
+            let name = inner
+                .next()
+                .ok_or_else(|| IfaError::Parse("Generic type missing name".into()))?
+                .as_str()
+                .to_string();
+            let params: Vec<TypeHint> = inner.map(parse_type_hint).collect::<IfaResult<Vec<_>>>()?;
+            if name == "Iwa"
+                && params.len() == 1
+                && let TypeHint::Custom(iwa_name) = &params[0]
+            {
+                return Ok(TypeHint::Iwa(iwa_name.clone()));
+            }
+            Ok(TypeHint::Generic { name, params })
+        }
         Rule::ptr_type => {
             let next_type = current
                 .into_inner()
@@ -1658,6 +1707,63 @@ fn parse_match_pattern(pair: pest::iterators::Pair<Rule>) -> IfaResult<MatchPatt
         .next()
         .ok_or(IfaError::Parse("Match pattern missing inner".into()))?;
     match inner.as_rule() {
+        Rule::result_pattern => {
+            let mut res_inner = inner.into_inner();
+            let tag = res_inner
+                .next()
+                .ok_or(IfaError::Parse("Result pattern missing tag".into()))?
+                .as_str();
+            let binding_str = res_inner
+                .next()
+                .ok_or(IfaError::Parse("Result pattern missing binding".into()))?
+                .as_str();
+            let binding = if binding_str == "_" {
+                None
+            } else {
+                Some(binding_str.to_string())
+            };
+            if tag.eq_ignore_ascii_case("ire") {
+                Ok(MatchPattern::Ire(binding))
+            } else {
+                Ok(MatchPattern::Ibi(binding))
+            }
+        }
+        Rule::list_pattern => {
+            let bindings = inner
+                .into_inner()
+                .filter(|p| p.as_rule() == Rule::pattern_binding)
+                .map(|p| {
+                    let s = p.as_str();
+                    if s == "_" { None } else { Some(s.to_string()) }
+                })
+                .collect();
+            Ok(MatchPattern::List(bindings))
+        }
+        Rule::variant_pattern => {
+            let mut v_inner = inner.into_inner();
+            let enum_name = v_inner
+                .next()
+                .ok_or(IfaError::Parse("Variant pattern missing enum name".into()))?
+                .as_str()
+                .to_string();
+            let variant_name = v_inner
+                .next()
+                .ok_or(IfaError::Parse("Variant pattern missing variant name".into()))?
+                .as_str()
+                .to_string();
+            let bindings = v_inner
+                .filter(|p| p.as_rule() == Rule::pattern_binding)
+                .map(|p| {
+                    let s = p.as_str();
+                    if s == "_" { None } else { Some(s.to_string()) }
+                })
+                .collect();
+            Ok(MatchPattern::Variant {
+                enum_name,
+                variant_name,
+                bindings,
+            })
+        }
         Rule::literal_pattern => {
             let expr = parse_expression(
                 inner

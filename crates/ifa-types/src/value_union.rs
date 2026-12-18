@@ -769,6 +769,32 @@ mod layout_tests {
     }
 
     #[test]
+    fn ifa_value_is_not_send_or_sync() {
+        trait NotSend {
+            const IS_SEND: bool = false;
+        }
+        impl<T: ?Sized> NotSend for T {}
+        struct CheckSend<T: ?Sized>(std::marker::PhantomData<T>);
+        #[allow(dead_code)]
+        impl<T: Send + ?Sized> CheckSend<T> {
+            const IS_SEND: bool = true;
+        }
+
+        trait NotSync {
+            const IS_SYNC: bool = false;
+        }
+        impl<T: ?Sized> NotSync for T {}
+        struct CheckSync<T: ?Sized>(std::marker::PhantomData<T>);
+        #[allow(dead_code)]
+        impl<T: Sync + ?Sized> CheckSync<T> {
+            const IS_SYNC: bool = true;
+        }
+
+        assert!(!CheckSend::<IfaValue>::IS_SEND, "IfaValue must remain !Send");
+        assert!(!CheckSync::<IfaValue>::IS_SYNC, "IfaValue must remain !Sync");
+    }
+
+    #[test]
     fn set_of_sets_hashes_by_content() {
         use std::collections::hash_map::DefaultHasher;
         use std::collections::HashSet;

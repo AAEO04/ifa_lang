@@ -141,15 +141,6 @@ pub fn range(start: i64, end: i64) -> impl Iterator<Item = i64> {
     start..=end
 }
 
-/// Step range iterator
-pub fn range_step(start: i64, end: i64, step: i64) -> impl Iterator<Item = i64> {
-    (0..).map(move |i| start + i * step).take_while(
-        move |&x| {
-            if step > 0 { x <= end } else { x >= end }
-        },
-    )
-}
-
 /// Repeat value iterator
 pub fn repeat<T: Clone>(value: T, count: usize) -> impl Iterator<Item = T> {
     std::iter::repeat_n(value, count)
@@ -187,12 +178,6 @@ mod tests {
     fn test_range() {
         let items: Vec<i64> = range(1, 5).collect();
         assert_eq!(items, vec![1, 2, 3, 4, 5]);
-    }
-
-    #[test]
-    fn test_range_step() {
-        let items: Vec<i64> = range_step(0, 10, 2).collect();
-        assert_eq!(items, vec![0, 2, 4, 6, 8, 10]);
     }
 
     #[test]

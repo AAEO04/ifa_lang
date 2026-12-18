@@ -149,7 +149,11 @@ impl StdRegistry {
             0x05 => "mo",
             0x06 => "san",
             0x07 => "kigbe",
-            0x08 => "ka"
+            0x08 => "ka",
+            0x09 => "log_info",
+            0x0a => "log_warn",
+            0x0b => "log_error",
+            0x0c => "log_debug"
         },
         domain 5 => self.dispatch_owonrin_entry, {
             0x01 => "nọmba",
@@ -162,7 +166,11 @@ impl StdRegistry {
             0x01 => "ropo",
             0x02 => "pin",
             0x03 => "sin",
-            0x04 => "cos"
+            0x04 => "cos",
+            0x05 => "big_add",
+            0x06 => "big_sub",
+            0x07 => "big_mul",
+            0x08 => "big_cmp"
         },
         domain 7 ctx => dispatch_okanran, {
             0x01 => "dajo",
@@ -180,7 +188,15 @@ impl StdRegistry {
             0x03 => "sa",
             0x04 => "duro",
             0x05 => "ise",
-            0x06 => "ran"
+            0x06 => "ran",
+            0x07 => "jeki",
+            0x08 => "oju_ona",
+            0x09 => "fi_sinu",
+            0x0a => "gba_lati",
+            0x0b => "titipe",
+            0x0c => "ti_ka",
+            0x0d => "ti_ko",
+            0x0e => "pelu_akoko"
         },
         domain 10 ctx => dispatch_ika, {
             0x01 => "ka",
@@ -205,7 +221,9 @@ impl StdRegistry {
             0x0a => "gba_sile",
             0x0b => "url_encode",
             0x0c => "fetch_json",
-            0x0d => "check_host"
+            0x0d => "check_host",
+            0x0e => "get_async",
+            0x0f => "post_async"
         },
         domain 13 => self.dispatch_irete, {
             0x01 => "te",
@@ -221,6 +239,10 @@ impl StdRegistry {
             0x01 => "fun",
             0x02 => "da",
             0x03 => "grant"
+        },
+        domain 16 ctx => self.dispatch_coop, {
+            0x01 => "load",
+            0x02 => "call"
         }
     }
     pub fn new() -> Self {
@@ -284,6 +306,123 @@ impl StdRegistry {
     fn irete(&self) -> &Irete {
         self.irete.get_or_init(|| Irete::new(self.esu.clone()))
     }
+
+    fn dispatch_coop(
+        &self,
+        method: &str,
+        args: Vec<IfaValue>,
+        ctx: &mut VmContext,
+    ) -> IfaResult<IfaValue> {
+        self.require(
+            &Ofun::Bridge {
+                language: "wasm".into(),
+            },
+            &format!("Coop.{method}"),
+        )?;
+
+        #[cfg(all(feature = "wasm_ffi", not(target_arch = "wasm32")))]
+        {
+            struct CoopModuleResource {
+                omnibox: ifa_sandbox::OmniBox,
+                module: Box<dyn std::any::Any + Send + Sync>,
+            }
+
+            match method {
+                "load" | "load_wasm" => {
+                    let path = args.first().map(|v| v.to_string()).ok_or_else(|| {
+                        IfaError::ArgumentError("Coop.load expects a Wasm file path".into())
+                    })?;
+                    self.require(
+                        &Ofun::ReadFiles {
+                            root: std::path::PathBuf::from(&path),
+                        },
+                        "Coop.load",
+                    )?;
+                    let bytes = std::fs::read(&path)
+                        .map_err(|e| IfaError::IoError(format!("Failed to read Wasm '{path}': {e}")))?;
+                    let mut config =
+                        ifa_sandbox::SandboxConfig::new(ifa_sandbox::SecurityProfile::Untrusted);
+                    config.capabilities = self.esu.world_state();
+                    let omnibox = ifa_sandbox::OmniBox::new(config)
+                        .map_err(|e| IfaError::Runtime(format!("OmniBox init failed: {e}")))?;
+                    let module = omnibox
+                        .compile_module(&bytes)
+                        .map_err(|e| IfaError::Runtime(format!("Wasm compile failed: {e}")))?;
+                    let token = ctx.resource_registry().register(CoopModuleResource {
+                        omnibox,
+                        module: Box::new(module),
+                    });
+                    Ok(IfaValue::Resource(std::sync::Arc::new(token)))
+                }
+                "call" | "call_wasm" => {
+                    let token = match args.first() {
+                        Some(IfaValue::Resource(r)) => **r,
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "Coop.call: first arg must be a Wasm module resource".into(),
+                            ));
+                        }
+                    };
+                    let fn_name = args.get(1).map(|v| v.to_string()).ok_or_else(|| {
+                        IfaError::ArgumentError("Coop.call expects (module, fn_name, args)".into())
+                    })?;
+                    let arg_vals: Vec<ifa_sandbox::OmniBoxVal> = match args.get(2) {
+                        Some(IfaValue::List(items)) => items
+                            .iter()
+                            .map(|v| match v {
+                                IfaValue::Int(i) => Ok(ifa_sandbox::OmniBoxVal::I64(*i)),
+                                IfaValue::Float(f) => Ok(ifa_sandbox::OmniBoxVal::F64(*f)),
+                                IfaValue::Bool(b) => Ok(ifa_sandbox::OmniBoxVal::I32(i32::from(*b))),
+                                other => Err(IfaError::TypeError {
+                                    expected: "Int, Float, or Bool".into(),
+                                    got: other.type_name().into(),
+                                }),
+                            })
+                            .collect::<IfaResult<Vec<_>>>()?,
+                        None => Vec::new(),
+                        Some(other) => {
+                            return Err(IfaError::TypeError {
+                                expected: "List".into(),
+                                got: other.type_name().into(),
+                            });
+                        }
+                    };
+
+                    let registry = ctx.resource_registry();
+                    let res = registry
+                        .get::<CoopModuleResource>(token)
+                        .ok_or_else(|| IfaError::Runtime("Coop Wasm module handle not found".into()))?;
+                    let module = res
+                        .module
+                        .downcast_ref::<ifa_sandbox::CompiledModule>()
+                        .ok_or_else(|| IfaError::Runtime("Invalid Coop module payload".into()))?;
+                    let out = res
+                        .omnibox
+                        .call_wasm_fn(module, &fn_name, &arg_vals)
+                        .map_err(|e| IfaError::Runtime(format!("Coop.call '{fn_name}' failed: {e}")))?;
+                    let to_ifa = |v: &ifa_sandbox::OmniBoxVal| match *v {
+                        ifa_sandbox::OmniBoxVal::I32(i) => IfaValue::int(i as i64),
+                        ifa_sandbox::OmniBoxVal::I64(i) => IfaValue::int(i),
+                        ifa_sandbox::OmniBoxVal::F32(f) => IfaValue::float(f as f64),
+                        ifa_sandbox::OmniBoxVal::F64(f) => IfaValue::float(f),
+                    };
+                    match out.len() {
+                        0 => Ok(IfaValue::null()),
+                        1 => Ok(to_ifa(&out[0])),
+                        _ => Ok(IfaValue::list(out.iter().map(to_ifa).collect())),
+                    }
+                }
+                _ => Err(IfaError::Custom(format!("Coop: unknown method '{method}'"))),
+            }
+        }
+        #[cfg(not(all(feature = "wasm_ffi", not(target_arch = "wasm32"))))]
+        {
+            let _ = (args, ctx);
+            Err(IfaError::NotImplemented(
+                "Coop Wasm FFI requires the `wasm_ffi` feature on a native target".into(),
+            ))
+        }
+    }
 }
 
 impl Default for StdRegistry {
@@ -293,6 +432,10 @@ impl Default for StdRegistry {
 }
 
 impl OduRegistry for StdRegistry {
+    fn register_taboo(&self, source_domain: u8, target_domain: u8) {
+        self.esu.add_runtime_taboo(source_domain, target_domain);
+    }
+
     /// Forks this registry: creates a fresh instance sharing only the `StorageWorker`
     /// and capability state. All OnceLock domain structs are lazily re-initialized on
     /// first use. Intentionally a fork, not a deep clone.
@@ -313,6 +456,11 @@ impl OduRegistry for StdRegistry {
 
     #[inline]
     fn check_effect(&self, domain_id: u8) -> IfaResult<()> {
+        if !self.esu.allows_odu_domain(domain_id) {
+            return Err(IfaError::PermissionDenied(format!(
+                "OduGrid blocked effectful domain {domain_id}"
+            )));
+        }
         let allowed = match domain_id {
             // Irosu: Print, Input
             domain::IROSU => self.esu.allows(&Ofun::Stdio),
@@ -333,6 +481,8 @@ impl OduRegistry for StdRegistry {
         };
 
         if allowed {
+            self.esu
+                .check_and_record_odu(domain_id, "opcode_effect")?;
             Ok(())
         } else {
             Err(IfaError::PermissionDenied(format!(
@@ -349,6 +499,13 @@ impl OduRegistry for StdRegistry {
         args: Vec<IfaValue>,
         ctx: &mut VmContext,
     ) -> IfaResult<IfaValue> {
+        if !self.esu.allows_odu_domain(domain_id) {
+            return Err(IfaError::PermissionDenied(format!(
+                "OduGrid blocked domain {domain_id}.{method_name}"
+            )));
+        }
+        self.esu
+            .check_and_record_odu(domain_id, method_name)?;
         self.generated_call(domain_id, method_name, args, ctx)
     }
 
@@ -359,6 +516,13 @@ impl OduRegistry for StdRegistry {
         args: Vec<IfaValue>,
         ctx: &mut VmContext,
     ) -> IfaResult<IfaValue> {
+        if method_id < 16 && !self.esu.allows_odu(domain_id, method_id as u8) {
+            return Err(IfaError::PermissionDenied(format!(
+                "OduGrid blocked domain {domain_id} method {method_id}"
+            )));
+        }
+        self.esu
+            .check_and_record_odu(domain_id, &format!("fast#{method_id}"))?;
         self.generated_call_fast(domain_id, method_id, args, ctx)
     }
     fn import(&self, path: &str) -> IfaResult<IfaValue> {
@@ -403,7 +567,7 @@ impl StdRegistry {
         let ogbe = crate::odu::ogbe::Ogbe::new(self.esu.world_state());
         match method {
             "bere" | "version" => Ok(IfaValue::str("1.3.0")),
-            "args" | "àwọn_àríyànjú" => {
+            "args" | "àwọn_àríyànjú" | "ariyanji" => {
                 let args_vec = ogbe.awon_ohun();
                 Ok(IfaValue::list(
                     args_vec.into_iter().map(IfaValue::str).collect(),
@@ -423,7 +587,7 @@ impl StdRegistry {
                     Ok(IfaValue::Null)
                 }
             }
-            "cwd" | "ibi_isisiyi" => {
+            "cwd" | "ibi_isisiyi" | "ibiyi" => {
                 if let Some(val) = ogbe.oju_ona() {
                     Ok(IfaValue::str(val))
                 } else {
@@ -512,11 +676,48 @@ impl StdRegistry {
                     let result = self.net_runtime().block_on(self.otura().gba(&url))?;
                     Ok(IfaValue::str(result))
                 }
+                "get_async" => {
+                    let url = args.first().map(|v| v.to_string()).unwrap_or_default();
+                    let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
+                        std::sync::RwLock::new(ifa_types::value_union::NativeFutureState::Pending),
+                    );
+                    let cell_clone = cell.clone();
+                    let otura = crate::odu::otura::Otura::new(self.esu.clone());
+                    self.net_runtime().spawn(async move {
+                        let state = match otura.gba(&url).await {
+                            Ok(body) => ifa_types::value_union::NativeFutureState::Ready(
+                                bincode::serialize(&IfaValue::str(body)).unwrap_or_default(),
+                            ),
+                            Err(e) => ifa_types::value_union::NativeFutureState::Error(e.to_string()),
+                        };
+                        *cell_clone.write().unwrap_or_else(|e| e.into_inner()) = state;
+                    });
+                    Ok(IfaValue::NativeFuture(cell))
+                }
                 "ran" | "post" => {
                     let url = args.first().map(|v| v.to_string()).unwrap_or_default();
                     let body = args.get(1).map(|v| v.to_string()).unwrap_or_default();
                     let result = self.net_runtime().block_on(self.otura().ran(&url, &body))?;
                     Ok(IfaValue::str(result))
+                }
+                "post_async" => {
+                    let url = args.first().map(|v| v.to_string()).unwrap_or_default();
+                    let body = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+                    let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
+                        std::sync::RwLock::new(ifa_types::value_union::NativeFutureState::Pending),
+                    );
+                    let cell_clone = cell.clone();
+                    let otura = crate::odu::otura::Otura::new(self.esu.clone());
+                    self.net_runtime().spawn(async move {
+                        let state = match otura.ran(&url, &body).await {
+                            Ok(resp) => ifa_types::value_union::NativeFutureState::Ready(
+                                bincode::serialize(&IfaValue::str(resp)).unwrap_or_default(),
+                            ),
+                            Err(e) => ifa_types::value_union::NativeFutureState::Error(e.to_string()),
+                        };
+                        *cell_clone.write().unwrap_or_else(|e| e.into_inner()) = state;
+                    });
+                    Ok(IfaValue::NativeFuture(cell))
                 }
                 "de" | "listen" => {
                     let addr = args.first().map(|v| v.to_string()).unwrap_or_default();
@@ -610,12 +811,13 @@ impl StdRegistry {
                     Ok(IfaValue::int(n as i64))
                 }
                 "pa" | "close" => {
-                    let _token = match args.first() {
+                    let token = match args.first() {
                         Some(IfaValue::Resource(r)) => **r,
                         _ => return Err(IfaError::ArgumentError(
                             "otura.close: first arg must be a network resource".into(),
                         )),
                     };
+                    ctx.resource_registry().close(token);
                     Ok(IfaValue::null())
                 }
                 "sayewo" | "check_host" => {
@@ -659,11 +861,11 @@ impl StdRegistry {
                 let hashed = self.irete().sha256(&data)?;
                 Ok(to_value(hashed))
             }
-            "sha256_hex" => {
+            "sha256_hex" | "ami256" => {
                 let data = args.first().map(to_bytes).unwrap_or_default();
                 Ok(IfaValue::str(self.irete().sha256_hex(&data)?))
             }
-            "sha512" => {
+            "sha512" | "ami512" => {
                 let data = args.first().map(to_bytes).unwrap_or_default();
                 let hashed = self.irete().sha512(&data)?;
                 Ok(to_value(hashed))
@@ -674,7 +876,7 @@ impl StdRegistry {
                 let hmac_res = self.irete().hmac_sha256(&key, &data)?;
                 Ok(to_value(hmac_res))
             }
-            "hmac_verify" => {
+            "hmac_verify" | "jeri" => {
                 let key = args.first().map(to_bytes).unwrap_or_default();
                 let data = args.get(1).map(to_bytes).unwrap_or_default();
                 let sig = args.get(2).map(to_bytes).unwrap_or_default();
@@ -832,6 +1034,17 @@ impl StdRegistry {
                 let prompt = args.first().map(|v| v.to_string()).unwrap_or_default();
                 Ok(IfaValue::str(self.irosu().gbo(&prompt)))
             }
+            "log_info" | "log_warn" | "log_error" | "log_debug" => {
+                let level = match method {
+                    "log_warn" => "WARN",
+                    "log_error" => "ERROR",
+                    "log_debug" => "DEBUG",
+                    _ => "INFO",
+                };
+                let msg = args.first().map(|v| v.to_string()).unwrap_or_default();
+                self.irosu().log_structured(level, &msg, args.get(1));
+                Ok(IfaValue::null())
+            }
             #[cfg(feature = "audio")]
             "siro_duro" | "play_blocking" => {
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
@@ -977,21 +1190,21 @@ fn dispatch_ika(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
         }
         "oruko_html" | "html_title" => {
             let raw = args.first().map(|v| v.to_string()).unwrap_or_default();
-            Ok(IfaValue::str(ika.oruko_html(&raw)))
+            Ok(IfaValue::str(ika.oruko_html(&raw)?))
         }
         "tumo_html" | "strip_html" => {
             let raw = args.first().map(|v| v.to_string()).unwrap_or_default();
-            Ok(IfaValue::str(ika.tumo_html(&raw)))
+            Ok(IfaValue::str(ika.tumo_html(&raw)?))
         }
         "mo" | "clean_html" => {
             let raw = args.first().map(|v| v.to_string()).unwrap_or_default();
-            Ok(IfaValue::str(ika.mo(&raw)))
+            Ok(IfaValue::str(ika.mo(&raw)?))
         }
         "wa_html" | "html_query" => {
             let html = args.first().map(|v| v.to_string()).unwrap_or_default();
             let selector = args.get(1).map(|v| v.to_string()).unwrap_or_default();
             Ok(IfaValue::list(
-                ika.wa_html(&html, &selector)
+                ika.wa_html(&html, &selector)?
                     .into_iter()
                     .map(IfaValue::str)
                     .collect(),
@@ -1128,7 +1341,7 @@ fn dispatch_ika(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
             let has_headers = args.get(1).and_then(as_bool).unwrap_or(false);
             ika.yi_pada_csv(&csv, has_headers)
         }
-        "rope_new" => {
+        "rope_new" | "okun" => {
             let s = args.first().map(|v| v.to_string()).unwrap_or_default();
             let rope = ika.rope_new(&s);
             let token = ctx
@@ -1136,7 +1349,7 @@ fn dispatch_ika(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                 .register(RopeResource(std::sync::Mutex::new(rope)));
             Ok(IfaValue::Resource(std::sync::Arc::new(token)))
         }
-        "rope_insert" => {
+        "rope_insert" | "fiwo" => {
             let token = match args.first() {
                 Some(IfaValue::Resource(r)) => **r,
                 _ => {
@@ -1158,7 +1371,7 @@ fn dispatch_ika(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
             ika.rope_insert(&mut rope, idx, &text);
             Ok(IfaValue::Null)
         }
-        "rope_delete" => {
+        "rope_delete" | "yokuro" => {
             let token = match args.first() {
                 Some(IfaValue::Resource(r)) => **r,
                 _ => {
@@ -1180,7 +1393,7 @@ fn dispatch_ika(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
             ika.rope_delete(&mut rope, start, end);
             Ok(IfaValue::Null)
         }
-        "rope_slice" => {
+        "rope_slice" | "geokun" => {
             let token = match args.first() {
                 Some(IfaValue::Resource(r)) => **r,
                 _ => {
@@ -1202,7 +1415,7 @@ fn dispatch_ika(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
             let slice = ika.rope_slice(&rope, start, end);
             Ok(IfaValue::str(slice))
         }
-        "rope_len" => {
+        "rope_len" | "gigunokun" => {
             let token = match args.first() {
                 Some(IfaValue::Resource(r)) => **r,
                 _ => {
@@ -1276,7 +1489,7 @@ fn dispatch_obara(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
         }
         "agbara" | "pow" => Ok(IfaValue::float(obara.agbara(a, b))),
         "gbongbo" | "sqrt" => Ok(IfaValue::float(obara.gbongbo(a))),
-        "abs" => Ok(IfaValue::float(obara.abs(a))),
+        "abs" | "gigun" => Ok(IfaValue::float(obara.abs(a))),
         "apapo" | "sum" => {
             let items = extract_floats(&args);
             Ok(IfaValue::float(obara.apapo(&items)))
@@ -1288,15 +1501,35 @@ fn dispatch_obara(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
             Ok(IfaValue::float(obara.yika(a, decimals)))
         }
         "iyoku" | "modulo" | "mod" => Ok(IfaValue::float(obara.iyoku(a, b))),
-        "sin" => Ok(IfaValue::float(obara.sin(a))),
-        "cos" => Ok(IfaValue::float(obara.cos(a))),
-        "tan" => Ok(IfaValue::float(obara.tan(a))),
-        "asin" => Ok(IfaValue::float(obara.asin(a))),
-        "acos" => Ok(IfaValue::float(obara.acos(a))),
-        "atan" => Ok(IfaValue::float(obara.atan(a))),
-        "log" | "ln" => Ok(IfaValue::float(obara.log(a))),
-        "log10" => Ok(IfaValue::float(obara.log10(a))),
-        "exp" => Ok(IfaValue::float(obara.exp(a))),
+        "big_add" => {
+            let sa = args.first().map(|v| v.to_string()).unwrap_or_default();
+            let sb = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+            Ok(IfaValue::str(obara.big_add(&sa, &sb)?))
+        }
+        "big_sub" => {
+            let sa = args.first().map(|v| v.to_string()).unwrap_or_default();
+            let sb = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+            Ok(IfaValue::str(obara.big_sub(&sa, &sb)?))
+        }
+        "big_mul" => {
+            let sa = args.first().map(|v| v.to_string()).unwrap_or_default();
+            let sb = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+            Ok(IfaValue::str(obara.big_mul(&sa, &sb)?))
+        }
+        "big_cmp" => {
+            let sa = args.first().map(|v| v.to_string()).unwrap_or_default();
+            let sb = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+            Ok(IfaValue::int(obara.big_cmp(&sa, &sb)?))
+        }
+        "sin" | "saini" => Ok(IfaValue::float(obara.sin(a))),
+        "cos" | "kosaini" => Ok(IfaValue::float(obara.cos(a))),
+        "tan" | "tanjeti" => Ok(IfaValue::float(obara.tan(a))),
+        "asin" | "asaini" => Ok(IfaValue::float(obara.asin(a))),
+        "acos" | "akosaini" => Ok(IfaValue::float(obara.acos(a))),
+        "atan" | "atanjeti" => Ok(IfaValue::float(obara.atan(a))),
+        "log" | "ln" | "logaritimu" => Ok(IfaValue::float(obara.log(a))),
+        "log10" | "logiwa" => Ok(IfaValue::float(obara.log10(a))),
+        "exp" | "igbega" => Ok(IfaValue::float(obara.exp(a))),
         "aropin" | "mean" | "avg" => {
             let items = extract_floats(&args);
             Ok(IfaValue::float(obara.aropin(&items)))
@@ -1309,14 +1542,21 @@ fn dispatch_obara(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
             let items = extract_floats(&args);
             Ok(IfaValue::float(obara.kere_julo(&items)))
         }
-        "pi" => Ok(IfaValue::float(obara.pi())),
-        "e" => Ok(IfaValue::float(obara.e())),
+        "pi" | "pai" => Ok(IfaValue::float(obara.pi())),
+        "e" | "eula" => Ok(IfaValue::float(obara.e())),
         _ => Err(IfaError::Custom(format!(
             "Obara: unknown method '{}'",
             method
         ))),
     }
 }
+
+struct OsaChannelResource {
+    tx: std::sync::Mutex<std::sync::mpsc::SyncSender<ifa_types::shared::IfaShared>>,
+    rx: std::sync::Mutex<std::sync::mpsc::Receiver<ifa_types::shared::IfaShared>>,
+}
+
+struct OsaMutexResource(std::sync::Mutex<ifa_types::shared::IfaShared>);
 
 fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaResult<IfaValue> {
     match method {
@@ -1339,8 +1579,22 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
         }
         "sun" | "sleep" => {
             if let Some(IfaValue::Int(ms)) = args.first() {
-                std::thread::sleep(std::time::Duration::from_millis(*ms as u64));
-                Ok(IfaValue::future_ready(IfaValue::null()))
+                let ms = (*ms).max(0) as u64;
+                let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
+                    std::sync::RwLock::new(ifa_types::value_union::NativeFutureState::Pending),
+                );
+                let cell_clone = cell.clone();
+                std::thread::Builder::new()
+                    .name("ifa-osa-sleep".into())
+                    .spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(ms));
+                        *cell_clone.write().unwrap_or_else(|e| e.into_inner()) =
+                            ifa_types::value_union::NativeFutureState::Ready(
+                                bincode::serialize(&IfaValue::null()).unwrap_or_default(),
+                            );
+                    })
+                    .map_err(|e| IfaError::Runtime(format!("Osa.sun spawn failed: {e}")))?;
+                Ok(IfaValue::NativeFuture(cell))
             } else {
                 Err(IfaError::ArgumentError(
                     "Osa.sun expects milliseconds".into(),
@@ -1352,8 +1606,8 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                 let mut results = Vec::new();
                 for item in list.iter() {
                     match item {
-                        IfaValue::Future(cell) => {
-                            let result = ctx.await_future(cell)?;
+                        IfaValue::Future(_) | IfaValue::NativeFuture(_) => {
+                            let result = ctx.await_value(item)?;
                             results.push(result);
                         }
                         other => {
@@ -1394,11 +1648,151 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
         }
         "duro" | "await" => {
             match args.into_iter().next() {
-                Some(IfaValue::Future(cell)) => ctx.await_future(&cell),
+                Some(v @ (IfaValue::Future(_) | IfaValue::NativeFuture(_))) => {
+                    ctx.await_value(&v)
+                }
                 Some(other) => Ok(other),
                 None => Err(IfaError::ArgumentError(
                     "Osa.duro expects a Future".into(),
                 )),
+            }
+        }
+        "jeki" | "yield" => {
+            std::thread::yield_now();
+            Ok(IfaValue::null())
+        }
+        "oju_ona" | "channel" => {
+            let bound = args.first().and_then(as_int).unwrap_or(64).max(1) as usize;
+            let (tx, rx) = std::sync::mpsc::sync_channel::<ifa_types::shared::IfaShared>(bound);
+            let res = OsaChannelResource {
+                tx: std::sync::Mutex::new(tx),
+                rx: std::sync::Mutex::new(rx),
+            };
+            let token = ctx.resource_registry().register(res);
+            Ok(IfaValue::Resource(std::sync::Arc::new(token)))
+        }
+        "fi_sinu" | "send_ch" => {
+            let token = match args.first() {
+                Some(IfaValue::Resource(r)) => **r,
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Osa.send_ch: first arg must be a channel resource".into(),
+                    ));
+                }
+            };
+            let val = args.get(1).cloned().unwrap_or(IfaValue::Null).freeze()?;
+            let registry = ctx.resource_registry();
+            let ch = registry
+                .get::<OsaChannelResource>(token)
+                .ok_or_else(|| IfaError::Runtime("Channel handle not found".into()))?;
+            let tx = ch
+                .tx
+                .lock()
+                .map_err(|_| IfaError::Runtime("Channel sender lock poisoned".into()))?;
+            tx.send(val)
+                .map_err(|e| IfaError::Runtime(format!("Channel send failed: {e}")))?;
+            Ok(IfaValue::bool(true))
+        }
+        "gba_lati" | "recv_ch" => {
+            let token = match args.first() {
+                Some(IfaValue::Resource(r)) => **r,
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Osa.recv_ch: first arg must be a channel resource".into(),
+                    ));
+                }
+            };
+            let registry = ctx.resource_registry();
+            let ch = registry
+                .get::<OsaChannelResource>(token)
+                .ok_or_else(|| IfaError::Runtime("Channel handle not found".into()))?;
+            let rx = ch
+                .rx
+                .lock()
+                .map_err(|_| IfaError::Runtime("Channel receiver lock poisoned".into()))?;
+            match rx.recv() {
+                Ok(shared) => Ok(shared.thaw()),
+                Err(_) => Ok(IfaValue::Null),
+            }
+        }
+        "titipe" | "mutex" => {
+            let initial = args.first().cloned().unwrap_or(IfaValue::Null).freeze()?;
+            let res = OsaMutexResource(std::sync::Mutex::new(initial));
+            let token = ctx.resource_registry().register(res);
+            Ok(IfaValue::Resource(std::sync::Arc::new(token)))
+        }
+        "ti_ka" | "lock_get" => {
+            let token = match args.first() {
+                Some(IfaValue::Resource(r)) => **r,
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Osa.lock_get: first arg must be a mutex resource".into(),
+                    ));
+                }
+            };
+            let registry = ctx.resource_registry();
+            let mtx = registry
+                .get::<OsaMutexResource>(token)
+                .ok_or_else(|| IfaError::Runtime("Mutex handle not found".into()))?;
+            let guard = mtx
+                .0
+                .lock()
+                .map_err(|_| IfaError::Runtime("Mutex poisoned".into()))?;
+            Ok(guard.thaw())
+        }
+        "ti_ko" | "lock_set" => {
+            let token = match args.first() {
+                Some(IfaValue::Resource(r)) => **r,
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Osa.lock_set: first arg must be a mutex resource".into(),
+                    ));
+                }
+            };
+            let val = args.get(1).cloned().unwrap_or(IfaValue::Null).freeze()?;
+            let registry = ctx.resource_registry();
+            let mtx = registry
+                .get::<OsaMutexResource>(token)
+                .ok_or_else(|| IfaError::Runtime("Mutex handle not found".into()))?;
+            let mut guard = mtx
+                .0
+                .lock()
+                .map_err(|_| IfaError::Runtime("Mutex poisoned".into()))?;
+            *guard = val;
+            Ok(IfaValue::null())
+        }
+        "pelu_akoko" | "timeout" => {
+            let target = args.first().cloned().ok_or_else(|| {
+                IfaError::ArgumentError("Osa.timeout expects (future, ms)".into())
+            })?;
+            let ms = args.get(1).and_then(as_int).unwrap_or(0).max(0) as u64;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+            match target {
+                IfaValue::NativeFuture(ref cell) => loop {
+                    let state = cell
+                        .read()
+                        .map_err(|_| IfaError::Runtime("Native future lock poisoned".into()))?
+                        .clone();
+                    match state {
+                        ifa_types::value_union::NativeFutureState::Ready(bytes) => {
+                            let val: IfaValue = bincode::deserialize(&bytes).map_err(|e| {
+                                IfaError::Runtime(format!("NativeFuture deserialize failed: {e}"))
+                            })?;
+                            return Ok(val);
+                        }
+                        ifa_types::value_union::NativeFutureState::Error(err) => {
+                            return Err(IfaError::Runtime(err));
+                        }
+                        ifa_types::value_union::NativeFutureState::Pending => {
+                            if std::time::Instant::now() >= deadline {
+                                return Ok(IfaValue::Null);
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(1));
+                        }
+                    }
+                },
+                IfaValue::Future(_) => ctx.await_value(&target),
+                other => Ok(other),
             }
         }
         _ => Err(IfaError::Custom(format!(
@@ -1526,7 +1920,7 @@ fn dispatch_owonrin(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
                 Err(IfaError::ArgumentError("shuffle expects a list".into()))
             }
         }
-        "uuid" => Ok(IfaValue::str(uuid::Uuid::new_v4().to_string())),
+        "uuid" | "idanimo" => Ok(IfaValue::str(uuid::Uuid::new_v4().to_string())),
         _ => Err(IfaError::Custom(format!(
             "Owonrin: unknown method '{}'",
             method
@@ -2231,7 +2625,7 @@ impl StdRegistry {
                 let val = args.first().unwrap_or(&IfaValue::Null);
                 Ok(IfaValue::str(ofun.afiwe(val)))
             }
-            "dbg" | "debug_print" => {
+            "dbg" | "debug_print" | "yewo" => {
                 if let Some(val) = args.first() {
                     Ok(val.clone())
                 } else {

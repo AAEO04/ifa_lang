@@ -17,6 +17,7 @@ ifa-types = { path = "../ifa-types", features = ["dashmap"] }
 ifa-vm = { path = "../ifa-vm", default-features = false }
 ifa-infra = { path = "../ifa-infra" }
 ifa-macros = { path = "../ifa-macros" }
+ifa-sandbox = { path = "../ifa-sandbox", optional = true }
 
 # Error handling
 thiserror.workspace = true
@@ -68,11 +69,8 @@ tl = { version = "0.7.7", optional = true } # HTML Parser (Ìkọ́)
 # Terminal UI (Ọ̀ṣẹ́)
 ratatui = { workspace = true, optional = true }
 
-# Polyglot FFI (Ìrẹtẹ̀/Òfún)
-libloading = { version = "0.8", optional = true }
-libffi = { version = "3.2", optional = true }  # Native dynamic calls
+# Python bridge
 pyo3 = { version = "0.27", features = ["auto-initialize"], optional = true }
-libc = { version = "0.2", optional = true }
 
 # Audio (Ìrosù)
 rodio = { version = "0.17", optional = true }
@@ -98,7 +96,7 @@ full = ["default", "network", "database", "tui", "async_runtime", "crypto", "par
 
 # Language Features
 python = ["pyo3"]
-native_ffi = ["libffi", "libloading", "libc", "ring"]  # Dynamic C calls via libffi (not WASM-compatible)
+wasm_ffi = ["dep:ifa-sandbox"]
 
 # Performance Features
 dashmap = ["ifa-types/dashmap", "dep:dashmap"]

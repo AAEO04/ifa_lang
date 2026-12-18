@@ -185,6 +185,45 @@ impl Otura {
             .map_err(|e| IfaError::Custom(format!("Response error: {}", e)))
     }
 
+    /// Full HTTP request (ìbéèrè): supports method, headers, body, and returns status/headers/body.
+    pub async fn request(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(String, String)],
+        body: Option<&str>,
+    ) -> IfaResult<(u16, std::collections::HashMap<String, String>, String)> {
+        self.check_url_ssrf(url).await?;
+
+        let parsed_method = reqwest::Method::from_bytes(method.trim().to_ascii_uppercase().as_bytes())
+            .map_err(|_| IfaError::ArgumentError(format!("Invalid HTTP method: '{method}'")))?;
+
+        let mut req = self.client.request(parsed_method, url);
+        for (k, v) in headers {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        if let Some(b) = body {
+            req = req.body(b.to_string());
+        }
+
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| IfaError::ConnectionFailed(e.to_string()))?;
+        let status = resp.status().as_u16();
+        let mut resp_headers = std::collections::HashMap::new();
+        for (k, v) in resp.headers() {
+            if let Ok(val_str) = v.to_str() {
+                resp_headers.insert(k.as_str().to_string(), val_str.to_string());
+            }
+        }
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| IfaError::Custom(format!("Response error: {}", e)))?;
+        Ok((status, resp_headers, text))
+    }
+
     /// TCP listen (dè)
     pub async fn de(&self, addr: &str) -> IfaResult<TcpListener> {
         if self
@@ -216,14 +255,6 @@ impl Otura {
         TcpStream::connect(addr)
             .await
             .map_err(|e| IfaError::ConnectionFailed(e.to_string()))
-    }
-}
-
-#[cfg(not(feature = "network"))]
-impl Otura {
-    /// Placeholder for minimal builds
-    pub fn placeholder(&self) {
-        // Networking not available in minimal mode
     }
 }
 

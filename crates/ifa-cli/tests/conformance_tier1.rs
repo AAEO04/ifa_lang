@@ -29,9 +29,6 @@ fn run_test_file(path: &Path, engine: &str) {
     cmd.env("RUST_LOG", "error");
 
     match engine {
-        "ast" => {
-            cmd.arg("run").arg(path);
-        }
         "vm" => {
             // First compile to bytecode
             let bytecode_path = path.with_extension("ifab");

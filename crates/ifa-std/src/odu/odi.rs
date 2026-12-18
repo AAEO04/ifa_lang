@@ -207,6 +207,55 @@ impl Odi {
         Ok(meta.len())
     }
 
+    /// Copy file (dà_kọ)
+    pub fn copy(&self, src: &str, dst: &str) -> IfaResult<u64> {
+        let src_canon = self.check_read(Path::new(src))?;
+        let dst_canon = self.check_write(Path::new(dst))?;
+        fs::copy(&src_canon, &dst_canon).map_err(|e| IfaError::IoError(e.to_string()))
+    }
+
+    /// Rename / move file or directory (yí_orúkọ)
+    pub fn rename(&self, src: &str, dst: &str) -> IfaResult<()> {
+        let src_canon = self.check_write(Path::new(src))?;
+        let dst_canon = self.check_write(Path::new(dst))?;
+        fs::rename(&src_canon, &dst_canon).map_err(|e| IfaError::IoError(e.to_string()))
+    }
+
+    /// Recursively delete directory (pa_apoti)
+    pub fn remove_dir_all(&self, path: &str) -> IfaResult<()> {
+        let canonical = self.check_write(Path::new(path))?;
+        fs::remove_dir_all(&canonical).map_err(|e| IfaError::IoError(e.to_string()))
+    }
+
+    /// Join two path segments cleanly
+    pub fn path_join(&self, a: &str, b: &str) -> String {
+        Path::new(a).join(b).to_string_lossy().into_owned()
+    }
+
+    /// Parent directory name
+    pub fn dirname(&self, path: &str) -> String {
+        Path::new(path)
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    /// File / final component name
+    pub fn basename(&self, path: &str) -> String {
+        Path::new(path)
+            .file_name()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    /// File extension (without dot)
+    pub fn ext(&self, path: &str) -> String {
+        Path::new(path)
+            .extension()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
     // =========================================================================
     // DATABASE (SQLite)
     // =========================================================================

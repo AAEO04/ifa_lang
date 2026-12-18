@@ -124,6 +124,32 @@ ifa babalawo script.ifa --format json</code></pre>
 
         <div class="code-example">
             <div class="code-header">
+                <span class="code-title">Checked Program</span>
+                <div class="lang-toggle">
+                    <button class="toggle-yoruba active" onclick="setLang('yoruba')">Yoruba</button>
+                    <button class="toggle-english" onclick="setLang('english')">English</button>
+                </div>
+            </div>
+            <pre class="code-yoruba"><code>// Babalawo checks variable usage, types, and èèwọ̀ taboos
+èèwọ̀: Irosu -> Owonrin;
+
+ese ayẹwo(x) {
+    ayanmo abajade = x + 1;
+    Irosu.fo(abajade);
+    pada abajade;
+}</code></pre>
+            <pre class="code-english"><code>// Babalawo checks variable usage, types, and taboo rules
+taboo: Irosu -> Owonrin;
+
+fn check_sample(x) {
+    let result = x + 1;
+    Irosu.println(result);
+    return result;
+}</code></pre>
+        </div>
+
+        <div class="code-example">
+            <div class="code-header">
                 <span class="code-title">Proverb Example</span>
             </div>
             <pre><code># Ifa babalawo script.ifa

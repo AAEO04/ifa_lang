@@ -69,6 +69,37 @@ impl LintError {
     }
 }
 
+/// Machine-checkable Ẹbọ mitigation requirement attached to high-risk diagnostics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mitigation {
+    /// Requires explicit human approval / sign-off before execution.
+    HumanApproval,
+    /// Requires taking a state snapshot / witness checkpoint first.
+    SnapshotFirst,
+    /// Requires a bounded fuel/memory budget cap.
+    BudgetCap,
+}
+
+impl Mitigation {
+    /// Map a diagnostic code to its default machine-checkable mitigation policy.
+    pub fn for_code(code: &str) -> Option<Self> {
+        match code {
+            "TABOO_VIOLATION"
+            | "TABOO_UNSAFE_FFI"
+            | "UNSAFE_OUTSIDE_AILEWU"
+            | "CAPABILITY_UNDECLARED"
+            | "VISIBILITY_VIOLATION" => Some(Self::HumanApproval),
+            "UNCLOSED_RESOURCE" | "IWA_VIOLATION" | "BORROW_CONFLICT" | "USE_AFTER_MOVE" => {
+                Some(Self::SnapshotFirst)
+            }
+            "NON_EXHAUSTIVE_MATCH" | "ORI_LIMIT" | "INFINITE_LOOP" | "OPON_EXCEEDED" => {
+                Some(Self::BudgetCap)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// A diagnostic message with severity and wisdom
 #[derive(Debug, Clone)]
 pub struct Diagnostic {
@@ -76,6 +107,7 @@ pub struct Diagnostic {
     pub error: LintError,
     pub odu: String,
     pub wisdom: Option<String>,
+    pub required_mitigation: Option<Mitigation>,
 }
 
 /// The Babalawo - Error diagnosis system
@@ -124,6 +156,7 @@ impl Babalawo {
             error: LintError::new(code, msg, file, span.line, span.column).with_span(span),
             odu: odu_key.to_string(),
             wisdom,
+            required_mitigation: Mitigation::for_code(code),
         };
 
         self.diagnostics.push(diagnostic);
@@ -159,6 +192,7 @@ impl Babalawo {
                 .with_context(context),
             odu: odu_key.to_string(),
             wisdom,
+            required_mitigation: Mitigation::for_code(code),
         };
 
         self.diagnostics.push(diagnostic);
@@ -215,6 +249,7 @@ impl Babalawo {
             error: LintError::new(code, msg, file, span.line, span.column).with_span(span),
             odu: odu_key.to_string(),
             wisdom,
+            required_mitigation: Mitigation::for_code(code),
         };
 
         self.diagnostics.push(diagnostic);
@@ -242,6 +277,7 @@ impl Babalawo {
             error: LintError::new(code, msg, file, line, col),
             odu: odu_key.to_string(),
             wisdom,
+            required_mitigation: Mitigation::for_code(code),
         };
 
         self.diagnostics.push(diagnostic);
@@ -300,6 +336,10 @@ impl Babalawo {
                 output.push_str(&format!("  Wisdom: {}\n", wisdom));
             }
 
+            if let Some(mitigation) = diag.required_mitigation {
+                output.push_str(&format!("  Mitigation: {:?}\n", mitigation));
+            }
+
             output.push('\n');
         }
 
@@ -331,6 +371,7 @@ impl Babalawo {
                     "line": d.error.line,
                     "column": d.error.column,
                     "odu": d.odu,
+                    "required_mitigation": d.required_mitigation.map(|m| format!("{:?}", m)),
                 })
             })
             .collect();
@@ -462,6 +503,10 @@ impl Babalawo {
                     "    {} {}: {}\n",
                     "\x1b[36m=\x1b[0m", "\x1b[1mọ̀rọ̀\x1b[0m", wisdom
                 ));
+            }
+
+            if let Some(mitigation) = diag.required_mitigation {
+                output.push_str(&format!("  Mitigation: {:?}\n", mitigation));
             }
 
             output.push('\n');

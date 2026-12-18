@@ -173,6 +173,38 @@ pub(crate) fn types_compatible(declared: &TypeHint, inferred: &TypeHint) -> bool
         return true; // We do deep structural check elsewhere
     }
 
+    // Generic types matching (e.g. Result<T, E>, List<Int>, Map<Str, Int>)
+    if let (
+        TypeHint::Generic {
+            name: n1,
+            params: p1,
+        },
+        TypeHint::Generic {
+            name: n2,
+            params: p2,
+        },
+    ) = (declared, inferred)
+    {
+        return n1 == n2
+            && p1.len() == p2.len()
+            && p1
+                .iter()
+                .zip(p2.iter())
+                .all(|(a, b)| types_compatible(a, b));
+    }
+
+    if let (TypeHint::Generic { name, .. }, TypeHint::List) = (declared, inferred)
+        && matches!(name.as_str(), "List" | "Array" | "list")
+    {
+        return true;
+    }
+
+    if let (TypeHint::Generic { name, .. }, TypeHint::Map) = (declared, inferred)
+        && matches!(name.as_str(), "Map" | "Dict" | "map")
+    {
+        return true;
+    }
+
     // Exact match
     if declared == inferred {
         return true;

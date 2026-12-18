@@ -33,6 +33,7 @@ mod tests {
         let rust_code = transpile_to_rust(&program);
         assert!(rust_code.contains("__IFA_GLOBAL_x"));
         assert!(rust_code.contains("fn main()"));
+        assert!(rust_code.contains("// @ifa line:2"));
     }
 
     #[test]

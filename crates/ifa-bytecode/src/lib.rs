@@ -286,6 +286,16 @@ pub enum OpCode {
     AssertType = 0xA6,
     /// Set Ori limit (followed by 8-byte limit in ms)
     SetOriLimit = 0xA7,
+    /// Wrap top of stack in `ResultPayload::Ire(val)`
+    MakeIre = 0xA8,
+    /// Wrap top of stack in `ResultPayload::Ibi(val)`
+    MakeIbi = 0xA9,
+    /// Pop top of stack and push `Bool(true)` if `ResultPayload::Ire`, else `Bool(false)`
+    IsIre = 0xAA,
+    /// Pop top of stack and push `Bool(true)` if `ResultPayload::Ibi`, else `Bool(false)`
+    IsIbi = 0xAB,
+    /// Unwrap `ResultPayload::{Ire, Ibi}(inner)` -> `inner` (or pass through non-Result)
+    UnwrapResult = 0xAC,
 }
 
 impl OpCode {
@@ -400,6 +410,11 @@ impl OpCode {
             0xA5 => Some(OpCode::PropagateError),
             0xA6 => Some(OpCode::AssertType),
             0xA7 => Some(OpCode::SetOriLimit),
+            0xA8 => Some(OpCode::MakeIre),
+            0xA9 => Some(OpCode::MakeIbi),
+            0xAA => Some(OpCode::IsIre),
+            0xAB => Some(OpCode::IsIbi),
+            0xAC => Some(OpCode::UnwrapResult),
 
             _ => None,
         }
@@ -521,6 +536,11 @@ impl OpCode {
             OpCode::EpochBegin => "epoch_begin",
             OpCode::EpochEnd => "epoch_end",
             OpCode::SetOriLimit => "set_ori_limit",
+            OpCode::MakeIre => "make_ire",
+            OpCode::MakeIbi => "make_ibi",
+            OpCode::IsIre => "is_ire",
+            OpCode::IsIbi => "is_ibi",
+            OpCode::UnwrapResult => "unwrap_result",
         }
     }
 
@@ -651,7 +671,12 @@ impl OpCode {
             | OpCode::SetHas
             | OpCode::SetRemove
             | OpCode::EpochBegin
-            | OpCode::EpochEnd => Some(0),
+            | OpCode::EpochEnd
+            | OpCode::MakeIre
+            | OpCode::MakeIbi
+            | OpCode::IsIre
+            | OpCode::IsIbi
+            | OpCode::UnwrapResult => Some(0),
 
             // Fixed length operands
             OpCode::Push
@@ -789,6 +814,9 @@ impl OpCode {
             OpCode::EpochEnd => Some((0, 0)),
             OpCode::AssertType => Some((1, 1)), // [val] -> [val] (validation only)
             OpCode::SetOriLimit => Some((0, 0)), // Modifies VM state
+            OpCode::MakeIre | OpCode::MakeIbi => Some((1, 1)),
+            OpCode::IsIre | OpCode::IsIbi => Some((1, 1)),
+            OpCode::UnwrapResult => Some((1, 1)),
         }
     }
 

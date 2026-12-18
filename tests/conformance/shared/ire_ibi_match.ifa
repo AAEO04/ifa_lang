@@ -1,0 +1,46 @@
+# expect: 42
+# expect: bad input
+# expect: 43
+# expect: caught_ibi
+ese divide_check(flag) {
+    ti (flag) {
+        pada ire(42);
+    } bibẹkọ {
+        pada ibi("bad input");
+    }
+}
+
+ese unwrap_plus_one(flag) {
+    ayanmo v = divide_check(flag)?;
+    pada v + 1;
+}
+
+ayanmo ok_res = divide_check(otito);
+yàn (ok_res) {
+    Ire(v) => {
+        Irosu.fo(v);
+    }
+    Ibi(e) => {
+        Irosu.fo(e);
+    }
+}
+
+ayanmo err_res = divide_check(iro);
+yàn (err_res) {
+    Ire(v) => {
+        Irosu.fo(v);
+    }
+    Ibi(e) => {
+        Irosu.fo(e);
+    }
+}
+
+Irosu.fo(unwrap_plus_one(otito));
+
+gbiyanju {
+    ayanmo bad = divide_check(iro)?;
+    Irosu.fo(bad);
+} gba (err) {
+    Irosu.fo("caught_ibi");
+    Irosu.fo(err);
+}

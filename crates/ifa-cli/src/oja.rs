@@ -357,6 +357,10 @@ struct LockedPackage {
     checksum: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     dependencies: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    public_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signature: Option<String>,
 }
 
 /// The lockfile (`oja.lock`) — exact resolved versions + checksums.
@@ -872,6 +876,8 @@ opt-level = 3
                 source,
                 checksum,
                 dependencies: transitive_names,
+                public_key: None,
+                signature: None,
             });
         }
 
@@ -1455,33 +1461,88 @@ opt-level = 3
         Ok(())
     }
 
-    /// Audit installed dependencies for known vulnerabilities.
+    /// Audit installed dependencies for known vulnerabilities and Ed25519 signatures.
     pub fn audit(&self) -> Result<()> {
         println!("🔍  Auditing dependencies...");
         let lockfile = self
             .load_lockfile()
             .ok_or_else(|| eyre!("No oja.lock found. Run `ifa oja install` first."))?;
 
+        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+
         let mut issues = 0;
+        let mut unsigned = 0;
         for pkg in &lockfile.packages {
-            // In production this would query oja.ifá.dev/advisories
-            // For now, verify that checksums are present and well-formed
             if !pkg.checksum.starts_with("sha256:") || pkg.checksum.len() < 71 {
                 println!("   ⚠ {}: missing or malformed checksum", pkg.name);
                 issues += 1;
+            }
+            match (&pkg.public_key, &pkg.signature) {
+                (Some(pk_hex), Some(sig_hex)) => {
+                    match verify_package_signature(&irete, pkg, pk_hex, sig_hex) {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            println!("   ❌ {}: INVALID Ed25519 signature!", pkg.name);
+                            issues += 1;
+                        }
+                        Err(e) => {
+                            println!("   ⚠ {}: malformed signature ({})", pkg.name, e);
+                            issues += 1;
+                        }
+                    }
+                }
+                (None, None) => {
+                    println!("   ℹ {}: unsigned (checksum-only)", pkg.name);
+                    unsigned += 1;
+                }
+                _ => {
+                    println!("   ⚠ {}: partial signature metadata", pkg.name);
+                    issues += 1;
+                }
             }
         }
 
         if issues == 0 {
             println!(
-                "   ✅ No known issues found ({} packages audited).",
-                lockfile.packages.len()
+                "   ✅ {} package(s) audited ({} unsigned).",
+                lockfile.packages.len(),
+                unsigned
             );
         } else {
             println!("   ⚠ {} issue(s) found.", issues);
         }
         Ok(())
     }
+}
+
+fn package_signing_payload(name: &str, version: &str, checksum: &str) -> Vec<u8> {
+    format!("{name}@{version}:{checksum}").into_bytes()
+}
+
+fn verify_package_signature(
+    irete: &ifa_std::odu::irete::Irete,
+    pkg: &LockedPackage,
+    pk_hex: &str,
+    sig_hex: &str,
+) -> Result<bool> {
+    let pk = decode_hex(pk_hex)?;
+    let sig = decode_hex(sig_hex)?;
+    let payload = package_signing_payload(&pkg.name, &pkg.version, &pkg.checksum);
+    irete
+        .ed25519_verify(&pk, &payload, &sig)
+        .map_err(|e| eyre!("Ed25519 verify error: {e}"))
+}
+
+fn decode_hex(s: &str) -> Result<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return Err(eyre!("odd hex length"));
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| eyre!("invalid hex: {e}")))
+        .collect()
 }
 
 /// Update the Ifá CLI in-place.

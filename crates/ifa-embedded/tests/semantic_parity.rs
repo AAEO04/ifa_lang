@@ -85,3 +85,93 @@ fn standard_and_embedded_agree_on_basic_arithmetic() {
         assert_eq!(embedded_result, EmbeddedValue::Int(expected as _));
     }
 }
+
+#[test]
+fn production_embedded_codegen_matches_vm_on_core_programs() {
+    let programs = [
+        (
+            "arithmetic_and_locals",
+            r#"
+ayanmo a = 10;
+ayanmo b = 32;
+pada a + b * 2 - 4;
+"#,
+            70i64,
+        ),
+        (
+            "conditional_branch",
+            r#"
+ayanmo x = 15;
+ti (x > 10) {
+    pada 100;
+} bibẹkọ {
+    pada 200;
+}
+"#,
+            100i64,
+        ),
+        (
+            "while_loop_sum",
+            r#"
+ayanmo i = 1;
+ayanmo sum = 0;
+nigba (i <= 5) {
+    sum = sum + i;
+    i = i + 1;
+}
+pada sum;
+"#,
+            15i64,
+        ),
+        (
+            "function_call",
+            r#"
+ese add_mul(x, y) {
+    pada (x + y) * 3;
+}
+pada add_mul(4, 6);
+"#,
+            30i64,
+        ),
+    ];
+
+    for (name, source, expected) in programs {
+        let ast = ifa_parser::parse(source)
+            .unwrap_or_else(|e| panic!("parse failed for {name}: {e}"));
+
+        // 1. Standard VM
+        let compiler = ifa_compiler::Compiler::new(name);
+        let vm_bc = compiler
+            .compile(&ast)
+            .unwrap_or_else(|e| panic!("VM compile failed for {name}: {e}"));
+        let mut std_vm = IfaVM::new();
+        let vm_res = std_vm
+            .execute(&vm_bc)
+            .unwrap_or_else(|e| panic!("VM execution failed for {name}: {e}"));
+
+        // 2. Production EmbeddedCodegen + EmbeddedVm
+        let codegen =
+            ifa_compiler::embedded::EmbeddedCodegen::new(ifa_types::target::Target::EmbeddedTier0);
+        let image = codegen
+            .compile(&ast)
+            .unwrap_or_else(|e| panic!("EmbeddedCodegen failed for {name}: {e}"));
+        let mut emb_vm = EmbeddedVm::<256, 64>::new(EmbeddedConfig::standard());
+        let code = emb_vm
+            .load_image(&image)
+            .unwrap_or_else(|e| panic!("load_image failed for {name}: {e:?}"));
+        let emb_res = match emb_vm
+            .start(code)
+            .unwrap_or_else(|e| panic!("EmbeddedVm failed for {name}: {e:?}"))
+        {
+            VmExit::Halted(v) => v,
+            other => panic!("unexpected embedded exit for {name}: {other:?}"),
+        };
+
+        assert_eq!(vm_res, IfaValue::Int(expected), "VM mismatch on {name}");
+        assert_eq!(
+            emb_res,
+            EmbeddedValue::Int(expected as _),
+            "Embedded mismatch on {name}"
+        );
+    }
+}

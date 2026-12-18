@@ -46,3 +46,15 @@ fn truncated_make_closure_fails() {
     assert_eq!(validate_bytecode(&code), Err(ErrorCode::InvalidBytecode));
 }
 
+#[test]
+fn many_jumps_validate_fast() {
+    let mut code = Vec::with_capacity(20_000 * 5 + 1);
+    for i in 0..20_000u32 {
+        code.push(OpCode::Jump as u8);
+        let next = (i + 1) * 5;
+        code.extend_from_slice(&next.to_le_bytes());
+    }
+    code.push(OpCode::Return as u8);
+    assert_eq!(validate_bytecode(&code), Ok(()));
+}
+

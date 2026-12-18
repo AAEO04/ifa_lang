@@ -18,17 +18,7 @@ pub fn check_statement_target(stmt: &Statement, target: &Target, baba: &mut Baba
                 );
             }
         }
-        Statement::OduDef { span, .. } => {
-            if !target.allows_odu_domains() {
-                baba.error(
-                    "EMBEDDED_FEATURE",
-                    &format!("Odù domains are not supported on target '{:?}'", target),
-                    file,
-                    span.line,
-                    span.column,
-                );
-            }
-        }
+        Statement::EnumDef { .. } => {}
         Statement::Try { span, .. } => {
             if !target.allows_exceptions() {
                 baba.error(

@@ -207,8 +207,7 @@ fn scan_statement(stmt: &Statement, base: &Path, out: &mut Vec<CapabilityRequire
                 push(out, span, (Ofun::ReadFiles { root }, false));
             }
         }
-        Statement::OduDef { body, .. }
-        | Statement::EseDef { body, .. }
+        Statement::EseDef { body, .. }
         | Statement::Defer { body, .. }
         | Statement::Ailewu { body, .. } => {
             for s in body {
@@ -302,7 +301,14 @@ fn scan_match_arm(arm: &MatchArm, base: &Path, out: &mut Vec<CapabilityRequireme
             scan_expression(start, base, out);
             scan_expression(end, base, out);
         }
-        MatchPattern::Wildcard => {}
+        MatchPattern::Ire(_)
+        | MatchPattern::Ibi(_)
+        | MatchPattern::List(_)
+        | MatchPattern::Variant { .. }
+        | MatchPattern::Wildcard => {}
+    }
+    if let Some(guard) = &arm.guard {
+        scan_expression(guard, base, out);
     }
     for s in &arm.body {
         scan_statement(s, base, out);
@@ -317,7 +323,7 @@ fn scan_assign_target(
     match target {
         AssignTarget::Index { index, .. } => scan_expression(index, base, out),
         AssignTarget::Dereference(expr) => scan_expression(expr, base, out),
-        AssignTarget::Variable(_) => {}
+        AssignTarget::Variable(_) | AssignTarget::Field { .. } => {}
     }
 }
 

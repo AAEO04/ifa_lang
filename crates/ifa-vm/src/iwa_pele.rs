@@ -172,91 +172,6 @@ impl<T, E: fmt::Debug> IwaPele<T> for Result<T, E> {
     }
 }
 
-/// Retry operation with exponential backoff
-pub fn with_patience<T, E, F>(max_attempts: usize, mut f: F) -> IwaPeleResult<T>
-where
-    F: FnMut() -> Result<T, E>,
-    E: fmt::Debug,
-{
-    let mut delay_ms = 50;
-    let mut attempts = 0;
-
-    loop {
-        attempts += 1;
-        match f() {
-            Ok(v) => return Ok(v),
-            Err(_e) if attempts < max_attempts => {
-                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
-                delay_ms = (delay_ms * 2).min(5000);
-            }
-            Err(e) => {
-                return Err(IwaPeleError::new(
-                    IwaPeleErrorKind::OperationFailed,
-                    format!("After {} attempts: {:?}", attempts, e),
-                )
-                .with_suggestion("Consider alternative approach"));
-            }
-        }
-    }
-}
-
-/// Circuit breaker for preventing cascade failures
-pub struct CircuitBreaker {
-    name: &'static str,
-    failure_threshold: usize,
-    failures: std::sync::atomic::AtomicUsize,
-    open: std::sync::atomic::AtomicBool,
-}
-
-impl CircuitBreaker {
-    pub const fn new(name: &'static str, threshold: usize) -> Self {
-        CircuitBreaker {
-            name,
-            failure_threshold: threshold,
-            failures: std::sync::atomic::AtomicUsize::new(0),
-            open: std::sync::atomic::AtomicBool::new(false),
-        }
-    }
-
-    pub fn call<T, E: fmt::Debug, F: FnOnce() -> Result<T, E>>(&self, f: F) -> IwaPeleResult<T> {
-        use std::sync::atomic::Ordering::SeqCst;
-
-        if self.open.load(SeqCst) {
-            return Err(IwaPeleError::new(
-                IwaPeleErrorKind::Unavailable,
-                format!("Circuit '{}' is open", self.name),
-            ));
-        }
-
-        match f() {
-            Ok(v) => {
-                self.failures.store(0, SeqCst);
-                Ok(v)
-            }
-            Err(e) => {
-                let failures = self.failures.fetch_add(1, SeqCst) + 1;
-                if failures >= self.failure_threshold {
-                    self.open.store(true, SeqCst);
-                }
-                Err(IwaPeleError::new(
-                    IwaPeleErrorKind::OperationFailed,
-                    format!("{:?}", e),
-                ))
-            }
-        }
-    }
-
-    pub fn reset(&self) {
-        use std::sync::atomic::Ordering::SeqCst;
-        self.failures.store(0, SeqCst);
-        self.open.store(false, SeqCst);
-    }
-
-    pub fn is_open(&self) -> bool {
-        self.open.load(std::sync::atomic::Ordering::SeqCst)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,20 +192,5 @@ mod tests {
 
         let err: Result<i32, &str> = Err("fail");
         assert!(err.gentle().is_err());
-    }
-
-    #[test]
-    fn test_circuit_breaker() {
-        static CB: CircuitBreaker = CircuitBreaker::new("test", 2);
-        CB.reset();
-
-        let _: IwaPeleResult<()> = CB.call(|| Err::<(), _>("fail"));
-        assert!(!CB.is_open());
-
-        let _: IwaPeleResult<()> = CB.call(|| Err::<(), _>("fail"));
-        assert!(CB.is_open());
-
-        let result: IwaPeleResult<i32> = CB.call(|| Ok::<i32, &str>(42));
-        assert!(result.is_err());
     }
 }

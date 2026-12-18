@@ -44,10 +44,6 @@ pub mod hardware;
 // Infrastructure Layer (Hardware/OS)
 // Removed infra module
 
-// FFI - Foreign Function Interface
-#[cfg(feature = "native_ffi")]
-pub mod ffi;
-
 // Opele - Divination chain and Odu patterns
 pub mod opele;
 

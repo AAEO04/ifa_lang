@@ -119,10 +119,14 @@ impl Ogunda {
     // MAP OPERATIONS (Associative Arrays)
     // =========================================================================
 
-    /// Get map keys as list (awọn_kokoro)
+    /// Get map keys as list (awọn_kokoro) in deterministic sorted order
     pub fn awon_kokoro(&self, map: &IfaValue) -> IfaResult<Vec<String>> {
         match map {
-            IfaValue::Map(m) => Ok(m.keys().map(|k| k.to_string()).collect()),
+            IfaValue::Map(m) => {
+                let mut keys: Vec<String> = m.keys().map(|k| k.to_string()).collect();
+                keys.sort();
+                Ok(keys)
+            }
             _ => Err(IfaError::TypeError {
                 expected: "Map or Object".into(),
                 got: map.type_name().into(),
@@ -130,10 +134,14 @@ impl Ogunda {
         }
     }
 
-    /// Get map values as list (awọn_iye)
+    /// Get map values as list (awọn_iye) in deterministic key-sorted order
     pub fn awon_iye(&self, map: &IfaValue) -> IfaResult<Vec<IfaValue>> {
         match map {
-            IfaValue::Map(m) => Ok(m.values().cloned().collect()),
+            IfaValue::Map(m) => {
+                let mut pairs: Vec<_> = m.iter().collect();
+                pairs.sort_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));
+                Ok(pairs.into_iter().map(|(_, v)| v.clone()).collect())
+            }
             _ => Err(IfaError::TypeError {
                 expected: "Map or Object".into(),
                 got: map.type_name().into(),
@@ -141,13 +149,17 @@ impl Ogunda {
         }
     }
 
-    /// Get map items as list of [key, value] pairs (awọn_nkan)
+    /// Get map items as list of [key, value] pairs (awọn_nkan) in deterministic key-sorted order
     pub fn awon_nkan(&self, map: &IfaValue) -> IfaResult<Vec<Vec<IfaValue>>> {
         match map {
-            IfaValue::Map(m) => Ok(m
-                .iter()
-                .map(|(k, v)| vec![IfaValue::Str(k.to_string().into()), v.clone()])
-                .collect()),
+            IfaValue::Map(m) => {
+                let mut pairs: Vec<_> = m.iter().collect();
+                pairs.sort_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));
+                Ok(pairs
+                    .into_iter()
+                    .map(|(k, v)| vec![IfaValue::Str(k.to_string().into()), v.clone()])
+                    .collect())
+            }
             _ => Err(IfaError::TypeError {
                 expected: "Map or Object".into(),
                 got: map.type_name().into(),

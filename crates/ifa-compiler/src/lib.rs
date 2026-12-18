@@ -31,9 +31,9 @@ pub struct Compiler {
     /// String pool deduplication map: string -> u16 index in bytecode.strings
     /// E5: ensures each unique string is emitted exactly once.
     string_index: HashMap<String, u16>,
-    loop_stack: Vec<LoopContext>,
     fn_signatures: HashMap<String, Vec<Param>>,
     aliases: HashMap<String, Box<Expression>>,
+    enums: HashMap<String, Vec<ifa_types::ast::EnumVariant>>,
 }
 
 #[derive(Debug)]
@@ -42,6 +42,14 @@ struct LoopContext {
     // because `for` loops require jumping to the increment phase, not the loop start.
     break_jumps: Vec<usize>,
     continue_jumps: Vec<usize>,
+    scope_depth: usize,
+}
+
+#[derive(Debug, Clone)]
+struct TryContext {
+    outer_scope_depth: usize,
+    loop_depth: usize,
+    finally_body: Option<Vec<Statement>>,
 }
 
 #[derive(Debug, Clone)]
@@ -61,6 +69,8 @@ struct FunctionContext {
     upvalues: Vec<Upvalue>,
     /// Per-scope deferred cleanup bodies (innermost Vec is current scope's list)
     deferred: Vec<Vec<Vec<Statement>>>,
+    loop_stack: Vec<LoopContext>,
+    try_stack: Vec<TryContext>,
 }
 
 impl FunctionContext {
@@ -77,6 +87,8 @@ impl FunctionContext {
             scope_depth: 0,
             upvalues: Vec::new(),
             deferred: Vec::new(),
+            loop_stack: Vec::new(),
+            try_stack: Vec::new(),
         }
     }
 
@@ -114,9 +126,9 @@ impl Compiler {
             _label_counter: 0,
             constants: HashMap::new(),
             string_index: HashMap::new(),
-            loop_stack: Vec::new(),
             fn_signatures: HashMap::new(),
             aliases: HashMap::new(),
+            enums: HashMap::new(),
         }
     }
 
@@ -235,22 +247,26 @@ impl Compiler {
     }
 
     fn end_scope(&mut self) -> IfaResult<()> {
-        let (fn_start_ip, count, scope_syms, deferred_stmts) = {
+        let deferred_stmts = self
+            .current_fn_mut()
+            .deferred
+            .pop()
+            .unwrap_or_default();
+        // Compile deferred cleanups in reverse (LIFO) while current scope locals are still bound
+        for stmts in deferred_stmts.into_iter().rev() {
+            for s in stmts {
+                self.compile_statement(&s)?;
+            }
+        }
+        let (fn_start_ip, count, scope_syms) = {
             let ctx = self.current_fn_mut();
             ctx.scope_depth -= 1;
             let fn_start_ip = ctx.fn_start_ip as u32;
             let count = ctx.locals.pop().map(|scope| scope.len()).unwrap_or(0);
             let scope_syms = ctx.scope_symbols.pop().unwrap_or_default();
             let _ = ctx.const_locals.pop();
-            let deferred = ctx.deferred.pop().unwrap_or_default();
-            (fn_start_ip, count, scope_syms, deferred)
+            (fn_start_ip, count, scope_syms)
         };
-        // Compile deferred cleanups in reverse (LIFO) before popping locals
-        for stmts in deferred_stmts.into_iter().rev() {
-            for s in stmts {
-                self.compile_statement(&s)?;
-            }
-        }
         let end_offset = self.current_offset() as u32;
         for (slot, start_offset, name) in scope_syms {
             self.bytecode
@@ -287,6 +303,85 @@ impl Compiler {
                 }
             }
         }
+    }
+
+    /// Emit runtime scope cleanup (`defer`, `Pop`, `TryEnd`, `nipari`) from the
+    /// current scope down to the target loop's enclosing scope, without mutating
+    /// compile-time lexical bindings for subsequent statements in the current block.
+    fn emit_loop_exit_cleanup(&mut self) -> IfaResult<()> {
+        let (
+            target_scope_depth,
+            target_loop_depth,
+            saved_scope_depth,
+            saved_locals,
+            saved_const_locals,
+            saved_deferred,
+            saved_try_stack,
+        ) = {
+            let ctx = self.current_fn();
+            let loop_ctx = ctx.loop_stack.last().ok_or_else(|| {
+                IfaError::Custom("Cannot use 'break'/'continue' outside of a loop".into())
+            })?;
+            (
+                loop_ctx.scope_depth,
+                ctx.loop_stack.len(),
+                ctx.scope_depth,
+                ctx.locals.clone(),
+                ctx.const_locals.clone(),
+                ctx.deferred.clone(),
+                ctx.try_stack.clone(),
+            )
+        };
+
+        let unwind_res = (|| -> IfaResult<()> {
+            while self.current_fn().scope_depth > target_scope_depth {
+                let deferred_stmts = self
+                    .current_fn_mut()
+                    .deferred
+                    .pop()
+                    .unwrap_or_default();
+                for stmts in deferred_stmts.into_iter().rev() {
+                    for s in stmts {
+                        self.compile_statement(&s)?;
+                    }
+                }
+                let count = {
+                    let ctx = self.current_fn_mut();
+                    ctx.scope_depth -= 1;
+                    let count = ctx.locals.pop().map(|s| s.len()).unwrap_or(0);
+                    let _ = ctx.const_locals.pop();
+                    count
+                };
+                for _ in 0..count {
+                    self.emit(OpCode::Pop);
+                }
+
+                while self.current_fn().try_stack.last().is_some_and(|t| {
+                    t.loop_depth >= target_loop_depth
+                        && t.outer_scope_depth == self.current_fn().scope_depth
+                }) {
+                    let try_ctx = self.current_fn_mut().try_stack.pop().unwrap();
+                    self.emit(OpCode::TryEnd);
+                    if let Some(fb) = try_ctx.finally_body {
+                        self.begin_scope();
+                        for s in &fb {
+                            self.compile_statement(s)?;
+                        }
+                        self.end_scope()?;
+                    }
+                }
+            }
+            Ok(())
+        })();
+
+        let ctx = self.current_fn_mut();
+        ctx.scope_depth = saved_scope_depth;
+        ctx.locals = saved_locals;
+        ctx.const_locals = saved_const_locals;
+        ctx.deferred = saved_deferred;
+        ctx.try_stack = saved_try_stack;
+
+        unwind_res
     }
 
     fn is_const_binding(&self, name: &str) -> bool {
@@ -450,6 +545,9 @@ impl Compiler {
                         // Then call SetIndex
                         self.emit(OpCode::SetIndex);
                     }
+                    AssignTarget::Field { object, fields } => {
+                        self.compile_field_assignment(object, fields)?;
+                    }
                     AssignTarget::Dereference(expr) => {
                         // *p = val is handled by Store8 (generic store to address)
                         // Note: If type is larger than 8 bytes, compiler should emit Store16/32 etc.
@@ -499,9 +597,11 @@ impl Compiler {
                 condition, body, ..
             } => {
                 let loop_start = self.current_offset();
-                self.loop_stack.push(LoopContext {
+                let loop_scope_depth = self.current_fn().scope_depth;
+                self.current_fn_mut().loop_stack.push(LoopContext {
                     break_jumps: Vec::new(),
                     continue_jumps: Vec::new(),
+                    scope_depth: loop_scope_depth,
                 });
 
                 self.compile_expression(condition)?;
@@ -517,7 +617,7 @@ impl Compiler {
                 self.emit(OpCode::Jump);
                 self.emit_u32(loop_start as u32);
 
-                let loop_ctx = self.loop_stack.pop().unwrap();
+                let loop_ctx = self.current_fn_mut().loop_stack.pop().unwrap();
                 for jump in loop_ctx.break_jumps {
                     self.patch_jump(jump);
                 }
@@ -554,9 +654,11 @@ impl Compiler {
 
                 // 3. Loop Start
                 let loop_start = self.current_offset();
-                self.loop_stack.push(LoopContext {
+                let loop_scope_depth = self.current_fn().scope_depth;
+                self.current_fn_mut().loop_stack.push(LoopContext {
                     break_jumps: Vec::new(),
                     continue_jumps: Vec::new(),
+                    scope_depth: loop_scope_depth,
                 });
 
                 // 4. Condition: idx < len(col)
@@ -620,7 +722,7 @@ impl Compiler {
                 self.emit(OpCode::Jump);
                 self.emit_u32(loop_start as u32);
 
-                let loop_ctx = self.loop_stack.pop().unwrap();
+                let loop_ctx = self.current_fn_mut().loop_stack.pop().unwrap();
                 for jump in loop_ctx.break_jumps {
                     self.patch_jump(jump);
                 }
@@ -633,17 +735,20 @@ impl Compiler {
 
             Statement::Return { value, .. } => {
                 // Compile all pending deferred cleanups (LIFO: innermost scope first)
-                let ctx = self.current_fn_mut();
-                let deferred_bodies: Vec<Vec<Statement>> = ctx
-                    .deferred
-                    .iter()
-                    .rev()
-                    .flat_map(|scope_list| scope_list.iter().rev().cloned())
-                    .collect();
-                // Clear all deferred lists after collecting
-                for scope_list in &mut ctx.deferred {
-                    scope_list.clear();
-                }
+                // Do NOT clear `ctx.deferred`: sibling exit paths and normal fallthrough
+                // in the function still need their lexically scoped defers!
+                let (deferred_bodies, can_tail_call) = {
+                    let ctx = self.current_fn();
+                    let bodies: Vec<Vec<Statement>> = ctx
+                        .deferred
+                        .iter()
+                        .rev()
+                        .flat_map(|scope_list| scope_list.iter().rev().cloned())
+                        .collect();
+                    let tco_ok =
+                        ctx.try_stack.is_empty() && ctx.deferred.iter().all(|s| s.is_empty());
+                    (bodies, tco_ok)
+                };
                 for body in &deferred_bodies {
                     for s in body {
                         self.compile_statement(s)?;
@@ -651,9 +756,13 @@ impl Compiler {
                 }
 
                 if let Some(expr) = value {
-                    // Tail-call optimization: if we're returning a direct function call, emit TailCall
-                    // so the VM can reuse the current frame.
-                    if let ExprKind::Call { name, args } = &expr.kind {
+                    // Tail-call optimization: only safe when no enclosing try/catch/finally
+                    // or deferred cleanups are active in this frame.
+                    if can_tail_call
+                        && let ExprKind::Call { name, args } = &expr.kind
+                        && !(matches!(name.as_str(), "ire" | "Ire" | "ibi" | "Ibi")
+                            && args.len() == 1)
+                    {
                         // Push function
                         if let Some(slot) = self.resolve_local(name) {
                             self.emit(OpCode::LoadLocal);
@@ -711,12 +820,12 @@ impl Compiler {
                 params,
                 body,
                 effects,
-                is_iranti: _,
+                is_iranti,
                 ..
             } => {
                 let is_async = effects.contains(&ifa_types::ast::Effect::Async);
                 self.fn_signatures.insert(name.clone(), params.clone());
-                self.compile_function(name, params, body, is_async)?;
+                self.compile_function(name, params, body, is_async, *is_iranti)?;
 
                 // 8. Store in variable
                 // If inside a local scope, bind as a local (or reuse existing).
@@ -736,23 +845,47 @@ impl Compiler {
                 }
             }
 
-            Statement::OduDef { name, .. } => {
-                // DESIGN DECISION (2026-04-07): Class-based OOP is formally removed from Ifá-Lang.
-                // Rationale:
-                //   1. OOP inheritance hierarchies contradict the sibling-domain philosophy of the 16 Odù.
-                //   2. Class vtables require runtime dynamic dispatch, violating the Zero-Cost Architecture.
-                //   3. `ifa-babalawo` structural subtyping already provides polymorphism via shape-checking.
-                //
-                // MIGRATION PATH: Replace class definitions with Maps + Domain functions.
-                //   Instead of:  class Dog { ... }
-                //   Use:         ayanmo dog = { name: "Fido", bark: ese() { ... } }
-                //
-                // See ROADMAP.md §Phase 2 "Protocol-Oriented Design" for the full specification.
-                return Err(IfaError::Custom(format!(
-                    "Class/OOP syntax ('{name}') is not supported. \
-                     Ifá-Lang uses Protocol-Oriented design: data is a Map, behaviour is a Domain function. \
-                     See ROADMAP.md §Phase 2 for the migration guide."
-                )));
+            Statement::EnumDef { name, variants, .. } => {
+                self.enums.insert(name.clone(), variants.clone());
+                // Populate a global map of unit variants so `Enum.Variant` resolves naturally.
+                let mut unit_count = 0u8;
+                for v in variants {
+                    if v.fields.is_empty() {
+                        self.emit(OpCode::PushStr);
+                        self.emit_string(&v.name);
+
+                        self.emit(OpCode::PushStr);
+                        self.emit_string("__enum");
+                        self.emit(OpCode::PushStr);
+                        self.emit_string(name);
+                        self.emit(OpCode::PushStr);
+                        self.emit_string("__variant");
+                        self.emit(OpCode::PushStr);
+                        self.emit_string(&v.name);
+                        self.emit(OpCode::PushStr);
+                        self.emit_string("__fields");
+                        self.emit(OpCode::BuildList);
+                        self.emit_byte(0);
+                        self.emit(OpCode::BuildMap);
+                        self.emit_byte(3);
+                        unit_count = unit_count.saturating_add(1);
+                    }
+                }
+                self.emit(OpCode::BuildMap);
+                self.emit_byte(unit_count);
+                if self.current_fn().scope_depth > 0 {
+                    if let Some(slot) = self.resolve_local(name) {
+                        self.emit(OpCode::StoreLocal);
+                        let s = slot as u16;
+                        self.emit_byte((s & 0xff) as u8);
+                        self.emit_byte((s >> 8) as u8);
+                    } else {
+                        self.declare_local(name);
+                    }
+                } else {
+                    self.emit(OpCode::StoreGlobal);
+                    self.emit_string(name);
+                }
             }
 
             Statement::Import { path, names, .. } => {
@@ -812,9 +945,14 @@ impl Compiler {
             }
 
             Statement::Taboo { source, target, .. } => {
-                // Taboo is a compile-time directive, no bytecode emitted
-                // Could be stored in metadata for later validation
-                let _ = (source, target);
+                if let (Ok(src_dom), Ok(dst_dom)) = (
+                    source.parse::<ifa_types::OduDomain>(),
+                    target.parse::<ifa_types::OduDomain>(),
+                ) && let (Some(src_id), Some(dst_id)) =
+                    (src_dom.dispatch_id(), dst_dom.dispatch_id())
+                {
+                    self.bytecode.taboos.push((src_id, dst_id));
+                }
             }
 
             Statement::Ewo {
@@ -874,16 +1012,10 @@ impl Compiler {
                             let skip_arm = self.emit_jump(OpCode::JumpIfFalse);
 
                             self.begin_scope();
-                            for s in &arm.body {
-                                self.compile_statement(s)?;
-                            }
-                            self.end_scope()?;
-
-                            end_jumps.push(self.emit_jump(OpCode::Jump));
+                            self.compile_match_arm_body(&arm.guard, &arm.body, 0, &mut end_jumps)?;
                             self.patch_jump(skip_arm);
                         }
                         MatchPattern::Range { start, end } => {
-                            // cond >= start
                             self.emit(OpCode::LoadLocal);
                             let s = cond_slot as u16;
                             self.emit_byte((s & 0xff) as u8);
@@ -892,7 +1024,6 @@ impl Compiler {
                             self.emit(OpCode::Ge);
                             let skip_arm_1 = self.emit_jump(OpCode::JumpIfFalse);
 
-                            // cond <= end
                             self.emit(OpCode::LoadLocal);
                             let s = cond_slot as u16;
                             self.emit_byte((s & 0xff) as u8);
@@ -902,23 +1033,137 @@ impl Compiler {
                             let skip_arm_2 = self.emit_jump(OpCode::JumpIfFalse);
 
                             self.begin_scope();
-                            for s in &arm.body {
-                                self.compile_statement(s)?;
-                            }
-                            self.end_scope()?;
-
-                            end_jumps.push(self.emit_jump(OpCode::Jump));
+                            self.compile_match_arm_body(&arm.guard, &arm.body, 0, &mut end_jumps)?;
                             self.patch_jump(skip_arm_1);
                             self.patch_jump(skip_arm_2);
                         }
+                        MatchPattern::Ire(binding) | MatchPattern::Ibi(binding) => {
+                            let is_ire = matches!(&arm.pattern, MatchPattern::Ire(_));
+                            self.emit(OpCode::LoadLocal);
+                            let s = cond_slot as u16;
+                            self.emit_byte((s & 0xff) as u8);
+                            self.emit_byte((s >> 8) as u8);
+                            self.emit(if is_ire { OpCode::IsIre } else { OpCode::IsIbi });
+
+                            let skip_arm = self.emit_jump(OpCode::JumpIfFalse);
+
+                            self.begin_scope();
+                            let mut bound_count = 0;
+                            if let Some(var_name) = binding {
+                                self.emit(OpCode::LoadLocal);
+                                self.emit_byte((s & 0xff) as u8);
+                                self.emit_byte((s >> 8) as u8);
+                                self.emit(OpCode::UnwrapResult);
+                                self.declare_local(var_name);
+                                bound_count = 1;
+                            }
+                            self.compile_match_arm_body(
+                                &arm.guard,
+                                &arm.body,
+                                bound_count,
+                                &mut end_jumps,
+                            )?;
+                            self.patch_jump(skip_arm);
+                        }
+                        MatchPattern::List(bindings) => {
+                            let s = cond_slot as u16;
+                            self.emit(OpCode::LoadLocal);
+                            self.emit_byte((s & 0xff) as u8);
+                            self.emit_byte((s >> 8) as u8);
+                            self.emit(OpCode::Len);
+                            self.emit(OpCode::PushInt);
+                            self.emit_i64(bindings.len() as i64);
+                            self.emit(OpCode::Eq);
+                            let skip_arm = self.emit_jump(OpCode::JumpIfFalse);
+
+                            self.begin_scope();
+                            let mut bound_count = 0;
+                            for (idx, binding) in bindings.iter().enumerate() {
+                                if let Some(var_name) = binding {
+                                    self.emit(OpCode::LoadLocal);
+                                    self.emit_byte((s & 0xff) as u8);
+                                    self.emit_byte((s >> 8) as u8);
+                                    self.emit(OpCode::PushInt);
+                                    self.emit_i64(idx as i64);
+                                    self.emit(OpCode::GetIndex);
+                                    self.declare_local(var_name);
+                                    bound_count += 1;
+                                }
+                            }
+                            self.compile_match_arm_body(
+                                &arm.guard,
+                                &arm.body,
+                                bound_count,
+                                &mut end_jumps,
+                            )?;
+                            self.patch_jump(skip_arm);
+                        }
+                        MatchPattern::Variant {
+                            enum_name,
+                            variant_name,
+                            bindings,
+                        } => {
+                            let s = cond_slot as u16;
+                            self.emit(OpCode::LoadLocal);
+                            self.emit_byte((s & 0xff) as u8);
+                            self.emit_byte((s >> 8) as u8);
+                            self.emit(OpCode::GetField);
+                            self.emit_string("__enum");
+                            self.emit(OpCode::PushStr);
+                            self.emit_string(enum_name);
+                            self.emit(OpCode::Eq);
+                            let skip_enum = self.emit_jump(OpCode::JumpIfFalse);
+
+                            self.emit(OpCode::LoadLocal);
+                            self.emit_byte((s & 0xff) as u8);
+                            self.emit_byte((s >> 8) as u8);
+                            self.emit(OpCode::GetField);
+                            self.emit_string("__variant");
+                            self.emit(OpCode::PushStr);
+                            self.emit_string(variant_name);
+                            self.emit(OpCode::Eq);
+                            let skip_variant = self.emit_jump(OpCode::JumpIfFalse);
+
+                            self.emit(OpCode::LoadLocal);
+                            self.emit_byte((s & 0xff) as u8);
+                            self.emit_byte((s >> 8) as u8);
+                            self.emit(OpCode::GetField);
+                            self.emit_string("__fields");
+                            self.emit(OpCode::Len);
+                            self.emit(OpCode::PushInt);
+                            self.emit_i64(bindings.len() as i64);
+                            self.emit(OpCode::Eq);
+                            let skip_len = self.emit_jump(OpCode::JumpIfFalse);
+
+                            self.begin_scope();
+                            let mut bound_count = 0;
+                            for (idx, binding) in bindings.iter().enumerate() {
+                                if let Some(var_name) = binding {
+                                    self.emit(OpCode::LoadLocal);
+                                    self.emit_byte((s & 0xff) as u8);
+                                    self.emit_byte((s >> 8) as u8);
+                                    self.emit(OpCode::GetField);
+                                    self.emit_string("__fields");
+                                    self.emit(OpCode::PushInt);
+                                    self.emit_i64(idx as i64);
+                                    self.emit(OpCode::GetIndex);
+                                    self.declare_local(var_name);
+                                    bound_count += 1;
+                                }
+                            }
+                            self.compile_match_arm_body(
+                                &arm.guard,
+                                &arm.body,
+                                bound_count,
+                                &mut end_jumps,
+                            )?;
+                            self.patch_jump(skip_enum);
+                            self.patch_jump(skip_variant);
+                            self.patch_jump(skip_len);
+                        }
                         MatchPattern::Wildcard => {
                             self.begin_scope();
-                            for s in &arm.body {
-                                self.compile_statement(s)?;
-                            }
-                            self.end_scope()?;
-
-                            end_jumps.push(self.emit_jump(OpCode::Jump));
+                            self.compile_match_arm_body(&arm.guard, &arm.body, 0, &mut end_jumps)?;
                         }
                     }
                 }
@@ -977,7 +1222,6 @@ impl Compiler {
                 finally_body,
                 ..
             } => {
-                // (try handler unchanged)
                 self.emit(OpCode::TryBegin);
                 let try_begin_offset = self.current_offset();
                 self.emit_u32(0);
@@ -989,12 +1233,23 @@ impl Compiler {
                 } else {
                     None
                 };
+
+                let outer_scope_depth = self.current_fn().scope_depth;
+                let current_loop_depth = self.current_fn().loop_stack.len();
+                self.current_fn_mut().try_stack.push(TryContext {
+                    outer_scope_depth,
+                    loop_depth: current_loop_depth,
+                    finally_body: finally_body.clone(),
+                });
+
                 self.begin_scope();
                 for s in try_body {
                     self.compile_statement(s)?;
                 }
                 self.end_scope()?;
+                self.current_fn_mut().try_stack.pop();
                 self.emit(OpCode::TryEnd);
+
                 if let Some(fb) = finally_body {
                     self.begin_scope();
                     for s in fb {
@@ -1003,19 +1258,46 @@ impl Compiler {
                     self.end_scope()?;
                 }
                 let skip_catch_jump = self.emit_jump(OpCode::Jump);
+
                 let catch_start_offset = self.current_offset();
                 let bytes = (catch_start_offset as u32).to_le_bytes();
                 self.bytecode.code[try_begin_offset] = bytes[0];
                 self.bytecode.code[try_begin_offset + 1] = bytes[1];
                 self.bytecode.code[try_begin_offset + 2] = bytes[2];
                 self.bytecode.code[try_begin_offset + 3] = bytes[3];
+
+                // When `finally_body` exists, `attempt_recovery` leaves a `!can_catch`
+                // sentinel on `recovery_stack` while `catch_body` runs. Track it on
+                // `try_stack` so `break`/`continue`/TCO inside `catch_body` behave properly.
+                if finally_body.is_some() {
+                    self.current_fn_mut().try_stack.push(TryContext {
+                        outer_scope_depth,
+                        loop_depth: current_loop_depth,
+                        finally_body: finally_body.clone(),
+                    });
+                }
                 self.begin_scope();
                 self.declare_local(catch_var);
                 for s in catch_body {
                     self.compile_statement(s)?;
                 }
                 self.end_scope()?;
+
                 if let Some(fb) = finally_body {
+                    self.current_fn_mut().try_stack.pop();
+                    // Normal catch exit: pop the `!can_catch` sentinel BEFORE running `fb`
+                    // so throws inside `fb` do not re-trigger this try's finally, then skip
+                    // the abnormal `finally_ip .. FinallyEnd` landing pad.
+                    self.emit(OpCode::TryEnd);
+                    self.begin_scope();
+                    for s in fb {
+                        self.compile_statement(s)?;
+                    }
+                    self.end_scope()?;
+                    let skip_abnormal_finally = self.emit_jump(OpCode::Jump);
+
+                    // Abnormal `finally_ip` landing pad (entered only when a `PendingFinally`
+                    // was pushed by `unwind_return` or `attempt_recovery`).
                     let finally_ip = self.current_offset() as u32;
                     if let Some(fb_off) = finally_begin_offset {
                         let bytes = finally_ip.to_le_bytes();
@@ -1030,29 +1312,39 @@ impl Compiler {
                     }
                     self.end_scope()?;
                     self.emit(OpCode::FinallyEnd);
+
+                    self.patch_jump(skip_abnormal_finally);
                 }
                 self.patch_jump(skip_catch_jump);
             }
 
-            // K1: break/continue — emit jump, offset resolved by loop context
+            // K1: break/continue — unwind loop-local scopes/tries/defers, then emit jump
             Statement::Break { .. } => {
-                if self.loop_stack.is_empty() {
+                if self.current_fn().loop_stack.is_empty() {
                     return Err(IfaError::Custom(
                         "Cannot use 'break' outside of a loop".into(),
                     ));
                 }
+                self.emit_loop_exit_cleanup()?;
                 let jump = self.emit_jump(OpCode::Jump);
-                self.loop_stack.last_mut().unwrap().break_jumps.push(jump);
+                self.current_fn_mut()
+                    .loop_stack
+                    .last_mut()
+                    .unwrap()
+                    .break_jumps
+                    .push(jump);
             }
 
             Statement::Continue { .. } => {
-                if self.loop_stack.is_empty() {
+                if self.current_fn().loop_stack.is_empty() {
                     return Err(IfaError::Custom(
                         "Cannot use 'continue' outside of a loop".into(),
                     ));
                 }
+                self.emit_loop_exit_cleanup()?;
                 let jump = self.emit_jump(OpCode::Jump);
-                self.loop_stack
+                self.current_fn_mut()
+                    .loop_stack
                     .last_mut()
                     .unwrap()
                     .continue_jumps
@@ -1091,6 +1383,7 @@ impl Compiler {
         params: &[Param],
         body: &[Statement],
         is_async: bool,
+        is_iranti: bool,
     ) -> IfaResult<()> {
         let enclosing_line = self.bytecode.lines.last().map(|(_, l)| *l);
 
@@ -1099,6 +1392,9 @@ impl Compiler {
 
         // 2. Record Start IP
         let start_ip = self.current_offset();
+        if is_iranti {
+            self.bytecode.memo_fns.push(start_ip as u32);
+        }
         if let Some(first_stmt) = body.first() {
             let first_line = first_stmt.span().line as u32;
             if self.bytecode.lines.last().map(|(off, _)| *off) != Some(start_ip) {
@@ -1120,11 +1416,10 @@ impl Compiler {
             self.compile_statement(stmt)?;
         }
 
-        // 5. Implicit Return (Null)
+        // 5. End Scope (runs function-level defers & pops locals) before Implicit Return (Null)
+        self.end_scope()?;
         self.emit(OpCode::PushNull);
         self.emit(OpCode::Return);
-
-        self.end_scope()?;
 
         // Capture upvalues before popping the context
         let upvalues = self.current_fn().upvalues.clone();
@@ -1303,6 +1598,15 @@ impl Compiler {
                 self.compile_update_op(op, value)?;
                 self.emit(OpCode::SetIndex);
             }
+            AssignTarget::Field { object, fields } => {
+                self.emit_load_target_var(object)?;
+                for f in fields {
+                    self.emit(OpCode::GetField);
+                    self.emit_string(f);
+                }
+                self.compile_update_op(op, value)?;
+                self.compile_field_assignment(object, fields)?;
+            }
             AssignTarget::Dereference(expr) => {
                 // [ptr, val] -> Store8
                 self.compile_expression(expr)?;
@@ -1311,6 +1615,95 @@ impl Compiler {
                 self.compile_update_op(op, value)?;
                 self.emit(OpCode::Store8);
             }
+        }
+        Ok(())
+    }
+
+    fn emit_store_target_var(&mut self, name: &str) -> IfaResult<()> {
+        if let Some(slot) = self.resolve_local(name) {
+            self.emit(OpCode::StoreLocal);
+            let s = slot as u16;
+            self.emit_byte((s & 0xff) as u8);
+            self.emit_byte((s >> 8) as u8);
+        } else if let Some(slot) = self.resolve_upvalue(name) {
+            self.emit(OpCode::StoreUpvalue);
+            let s = slot as u16;
+            self.emit_byte((s & 0xff) as u8);
+            self.emit_byte((s >> 8) as u8);
+        } else {
+            self.emit(OpCode::StoreGlobal);
+            self.emit_string(name);
+        }
+        Ok(())
+    }
+
+    fn compile_field_assignment(&mut self, object: &str, fields: &[String]) -> IfaResult<()> {
+        if fields.is_empty() {
+            self.emit_store_target_var(object)?;
+            return Ok(());
+        }
+        self.begin_scope();
+        let v_slot = self.declare_local(".fval") as u16;
+        let mut map_slots: Vec<u16> = Vec::with_capacity(fields.len());
+        self.emit_load_target_var(object)?;
+        let s0 = self.declare_local(".fmap_0") as u16;
+        map_slots.push(s0);
+        for (i, field) in fields[..fields.len() - 1].iter().enumerate() {
+            self.emit(OpCode::LoadLocal);
+            self.emit_byte((map_slots[i] & 0xff) as u8);
+            self.emit_byte((map_slots[i] >> 8) as u8);
+            self.emit(OpCode::GetField);
+            self.emit_string(field);
+            let si = self.declare_local(&format!(".fmap_{}", i + 1)) as u16;
+            map_slots.push(si);
+        }
+        let last_idx = fields.len() - 1;
+        self.emit(OpCode::LoadLocal);
+        self.emit_byte((map_slots[last_idx] & 0xff) as u8);
+        self.emit_byte((map_slots[last_idx] >> 8) as u8);
+        self.emit(OpCode::LoadLocal);
+        self.emit_byte((v_slot & 0xff) as u8);
+        self.emit_byte((v_slot >> 8) as u8);
+        self.emit(OpCode::SetField);
+        self.emit_string(&fields[last_idx]);
+        for i in (0..last_idx).rev() {
+            self.emit(OpCode::LoadLocal);
+            self.emit_byte((map_slots[i] & 0xff) as u8);
+            self.emit_byte((map_slots[i] >> 8) as u8);
+            self.emit(OpCode::Swap);
+            self.emit(OpCode::SetField);
+            self.emit_string(&fields[i]);
+        }
+        self.emit_store_target_var(object)?;
+        self.end_scope()?;
+        Ok(())
+    }
+
+    fn compile_match_arm_body(
+        &mut self,
+        guard: &Option<Expression>,
+        body: &[Statement],
+        arm_binding_count: usize,
+        end_jumps: &mut Vec<usize>,
+    ) -> IfaResult<()> {
+        if let Some(guard_expr) = guard {
+            self.compile_expression(guard_expr)?;
+            let skip_body = self.emit_jump(OpCode::JumpIfFalse);
+            for s in body {
+                self.compile_statement(s)?;
+            }
+            self.end_scope()?;
+            end_jumps.push(self.emit_jump(OpCode::Jump));
+            self.patch_jump(skip_body);
+            for _ in 0..arm_binding_count {
+                self.emit(OpCode::Pop);
+            }
+        } else {
+            for s in body {
+                self.compile_statement(s)?;
+            }
+            self.end_scope()?;
+            end_jumps.push(self.emit_jump(OpCode::Jump));
         }
         Ok(())
     }
@@ -1569,6 +1962,16 @@ impl Compiler {
             }
 
             ExprKind::Call { name, args } => {
+                if (name == "ire" || name == "Ire") && args.len() == 1 {
+                    self.compile_expression(&args[0])?;
+                    self.emit(OpCode::MakeIre);
+                    return Ok(());
+                }
+                if (name == "ibi" || name == "Ibi") && args.len() == 1 {
+                    self.compile_expression(&args[0])?;
+                    self.emit(OpCode::MakeIbi);
+                    return Ok(());
+                }
                 // Push function
                 if let Some(expr) = self.aliases.get(name).cloned() {
                     self.compile_expression(&expr)?;
@@ -1659,6 +2062,29 @@ impl Compiler {
                 args,
                 is_optional,
             } => {
+                if !*is_optional
+                    && let ExprKind::Identifier(enum_name) = &object.kind
+                    && self.enums.contains_key(enum_name)
+                {
+                    self.emit(OpCode::PushStr);
+                    self.emit_string("__enum");
+                    self.emit(OpCode::PushStr);
+                    self.emit_string(enum_name);
+                    self.emit(OpCode::PushStr);
+                    self.emit_string("__variant");
+                    self.emit(OpCode::PushStr);
+                    self.emit_string(method);
+                    self.emit(OpCode::PushStr);
+                    self.emit_string("__fields");
+                    for arg in args {
+                        self.compile_expression(arg)?;
+                    }
+                    self.emit(OpCode::BuildList);
+                    self.emit_byte(args.len() as u8);
+                    self.emit(OpCode::BuildMap);
+                    self.emit_byte(3);
+                    return Ok(());
+                }
                 self.compile_expression(object)?;
                 if *is_optional {
                     self.emit(OpCode::Dup);
@@ -1713,7 +2139,7 @@ impl Compiler {
                 // Compile as an anonymous function using the existing compile_function path.
                 // The synthetic name encodes the byte-offset so it is unique per compilation unit.
                 let anon_name = format!("<lambda@{}>", self.current_offset());
-                self.compile_function(&anon_name, params, body, false)?;
+                self.compile_function(&anon_name, params, body, false, false)?;
             }
             ExprKind::Iso(inner) => {
                 self.compile_expression_inner(inner)?;
@@ -1876,7 +2302,7 @@ fn collect_exports(program: &Program) -> Vec<String> {
                 is_iranti: _,
                 ..
             } => out.push(name.clone()),
-            Statement::OduDef {
+            Statement::EnumDef {
                 name,
                 visibility: Visibility::Public,
                 ..

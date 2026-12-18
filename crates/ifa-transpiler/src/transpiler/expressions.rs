@@ -182,6 +182,14 @@ impl RustTranspiler {
             ExprKind::OduCall(call) => self.transpile_odu_call(call),
 
             ExprKind::Call { name, args } => {
+                if (name == "ire" || name == "Ire") && args.len() == 1 {
+                    let inner = self.transpile_expression(&args[0]);
+                    return format!("IfaValue::Ire(Box::new({}))", inner);
+                }
+                if (name == "ibi" || name == "Ibi") && args.len() == 1 {
+                    let inner = self.transpile_expression(&args[0]);
+                    return format!("IfaValue::Ibi(Box::new({}))", inner);
+                }
                 if let Some(domain) = self.std_named.get(name) {
                     let call = OduCall {
                         domain: *domain,
@@ -284,7 +292,10 @@ impl RustTranspiler {
             }
             ExprKind::Try(expr) => {
                 let inner = self.transpile_expression(expr);
-                format!("{}?", inner)
+                format!(
+                    "match ({}) {{ IfaValue::Ire(__v) => *__v, IfaValue::Ibi(__err) => std::panic::panic_any(*__err), __other => __other }}",
+                    inner
+                )
             }
 
             ExprKind::InterpolatedString { parts } => {

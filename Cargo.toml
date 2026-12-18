@@ -16,6 +16,7 @@ members = [
     "crates/ifa-fmt",
     "crates/ifa-infra",
     "crates/ifa-firmware-template",
+    "crates/ifa-wasm-guest",
 ]
 
 [workspace.package]
@@ -57,7 +58,6 @@ rand_chacha = "0.3"
 
 # Crypto/Compression (Ìrẹtẹ̀ - The Presser)
 ring = "0.17"
-argon2 = "0.5"  # Password hashing
 zstd = "0.13"
 base64 = "0.22"
 
@@ -69,7 +69,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "ti
 
 # Networking (Òtúrá - The Messenger)
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-tokio-rustls = "0.25"
 
 # Terminal UI (Ọ̀ṣẹ́ - The Painter)
 ratatui = "0.30"

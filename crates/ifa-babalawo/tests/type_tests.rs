@@ -138,7 +138,7 @@ fn test_unsafe_ffi_bridge_is_flagged() {
 fn test_ffi_spawn_warnings_outside_strict() {
     // Without strict mode directive (abo;), using FFI/Spawn outside ailewu produces a warning
     let src = r#"
-    Coop.js("console.log('hello')");
+    Coop.call("hello");
     Ogunda.run("ls");
     "#;
     let baba = check(src);
@@ -162,7 +162,7 @@ fn test_ffi_spawn_errors_inside_strict() {
     // With strict mode directive (abo;), using FFI/Spawn outside ailewu produces hard errors
     let src = r#"
     abo;
-    Coop.js("console.log('hello')");
+    Coop.call("hello");
     Ogunda.bẹrẹ("dir");
     "#;
     let baba = check(src);
@@ -183,7 +183,7 @@ fn test_ffi_spawn_authorized_in_ailewu() {
     let src = r#"
     abo;
     ailewu {
-        Coop.js("console.log('hello')");
+        Coop.call("hello");
         Ogunda.run("ls");
     }
     "#;

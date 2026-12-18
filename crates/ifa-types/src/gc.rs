@@ -78,14 +78,10 @@ pub fn suspect_count() -> usize {
 /// A native cycle-collected reference-counted pointer.
 /// Replaces `Arc<T>` for heap variants (`List`, `Map`, `Closure`) in the native VM.
 ///
-/// Thread-safety is conditional on T. IfaGc<T> is Send + Sync when T: Send + Sync.
-/// The PhantomData<*mut ()> opts out of auto-Send/Sync; the unsafe impls restore it
-/// for thread-safe T. For VM-internal heap types (List, Map, Closure) where T is
-/// !Send, IfaGc acts as !Send, providing per-actor isolation.
-///
-/// NOTE: The thread-local SUSPECT_BUFFER means cycle collection cannot reach cycles
-/// that span actor thread boundaries. Do not send IfaGc pointers across actors
-/// without proving acyclicity first (see: iso — not yet implemented).
+/// `IfaGc<T>` is unconditionally `!Send` and `!Sync` via `PhantomData<*mut ()>`.
+/// Because Bacon-Rajan cycle collection uses a thread-local `SUSPECT_BUFFER`, sending
+/// `IfaGc` pointers across threads would corrupt thread-local state. Actor boundaries
+/// must pass deep-copied `IfaShared` values instead of GC references.
 pub struct IfaGc<T: Trace> {
     pub(crate) ptr: NonNull<CycleNode<T>>,
     _marker: PhantomData<*mut ()>, // Explicitly !Send and !Sync

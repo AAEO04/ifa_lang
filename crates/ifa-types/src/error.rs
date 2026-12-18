@@ -73,6 +73,9 @@ pub enum IfaError {
     #[error("Timeout after {0}ms")]
     Timeout(u64),
 
+    #[error("Ẹbọ fuel exhausted (budget: {budget}, spent: {spent})")]
+    FuelExhausted { budget: u64, spent: u64 },
+
     #[error("SSRF blocked: {0}")]
     SsrfBlocked(String),
 
@@ -189,7 +192,7 @@ impl IfaError {
             IfaError::FileNotFound(_) => ErrorCode::FileNotFound,
             IfaError::PermissionDenied(_) | IfaError::SsrfBlocked(_) => ErrorCode::PermissionDenied,
             IfaError::IoError(_) | IfaError::ConnectionFailed(_) => ErrorCode::IoError,
-            IfaError::Timeout(_) => ErrorCode::Timeout,
+            IfaError::Timeout(_) | IfaError::FuelExhausted { .. } => ErrorCode::Timeout,
 
             IfaError::UnknownOpcode(_) => ErrorCode::InvalidOpCode,
             IfaError::StackUnderflow => ErrorCode::StackUnderflow,
@@ -238,6 +241,9 @@ impl IfaError {
             }
             IfaError::OponExhausted { .. } => {
                 "Ìgbà méjì kì í wọ inú àwo kan. (Two times cannot fit in one calabash.)"
+            }
+            IfaError::FuelExhausted { .. } => {
+                "Ẹbọ ti parí; iná ò lè jó ju epo rẹ̀ lọ. (The offering is spent; a lamp cannot burn beyond its oil.)"
             }
             IfaError::UserError(_) => {
                 "Ọwọ́ ara ẹni la fí tún ìwà ara ẹni ṣe. (One shapes their own character with their own hands.)"

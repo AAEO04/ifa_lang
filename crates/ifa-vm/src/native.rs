@@ -21,6 +21,10 @@ impl<'a> VmContext<'a> {
         )
     }
 
+    pub fn await_value(&mut self, val: &IfaValue) -> IfaResult<IfaValue> {
+        self.vm.await_future(val, self.bytecode)
+    }
+
     pub fn resource_registry(&mut self) -> std::sync::Arc<ifa_types::registry::ResourceRegistry> {
         self.vm.resource_registry.clone()
     }
@@ -31,12 +35,25 @@ impl<'a> VmContext<'a> {
         let bytecode = std::sync::Arc::new(self.bytecode.clone());
         let new_registry = self.vm.registry.as_ref().map(|r| r.clone_registry());
         let resource_registry = std::sync::Arc::new(ifa_types::registry::ResourceRegistry::new());
-        crate::actor::spawn_actor(
+        let child_fuel = if let Some(ref mut parent_fuel) = self.vm.fuel {
+            let slice = (parent_fuel.remaining() / 2).max(1);
+            let split = parent_fuel
+                .split(slice)
+                .ok_or_else(|| ifa_types::IfaError::FuelExhausted {
+                    budget: parent_fuel.initial(),
+                    spent: parent_fuel.spent(),
+                })?;
+            Some(split)
+        } else {
+            None
+        };
+        crate::actor::spawn_actor_with_fuel(
             handler,
             bytecode,
             self.vm.actor_table.clone(),
             new_registry,
             resource_registry,
+            child_fuel,
         )
     }
 
@@ -74,6 +91,9 @@ pub trait OduRegistry: Send + Sync {
         args: Vec<IfaValue>,
         ctx: &mut VmContext,
     ) -> IfaResult<IfaValue>;
+
+    /// Register a runtime Èèwọ̀ taboo pair (`source_domain -> target_domain`).
+    fn register_taboo(&self, _source_domain: u8, _target_domain: u8) {}
 
     /// Clone the registry for child VMs
     fn clone_registry(&self) -> Box<dyn OduRegistry>;

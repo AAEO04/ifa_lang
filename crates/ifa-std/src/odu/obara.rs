@@ -144,6 +144,227 @@ impl Obara {
     pub fn e(&self) -> f64 {
         std::f64::consts::E
     }
+
+    // Arbitrary-precision integer arithmetic (BigInt over decimal strings)
+    pub fn big_add(&self, a: &str, b: &str) -> IfaResult<String> {
+        let ba = BigIntDec::parse(a)?;
+        let bb = BigIntDec::parse(b)?;
+        Ok(ba.add(&bb).to_decimal_string())
+    }
+
+    pub fn big_sub(&self, a: &str, b: &str) -> IfaResult<String> {
+        let ba = BigIntDec::parse(a)?;
+        let bb = BigIntDec::parse(b)?;
+        Ok(ba.sub(&bb).to_decimal_string())
+    }
+
+    pub fn big_mul(&self, a: &str, b: &str) -> IfaResult<String> {
+        let ba = BigIntDec::parse(a)?;
+        let bb = BigIntDec::parse(b)?;
+        Ok(ba.mul(&bb).to_decimal_string())
+    }
+
+    pub fn big_cmp(&self, a: &str, b: &str) -> IfaResult<i64> {
+        let ba = BigIntDec::parse(a)?;
+        let bb = BigIntDec::parse(b)?;
+        Ok(match ba.cmp_val(&bb) {
+            std::cmp::Ordering::Less => -1,
+            std::cmp::Ordering::Equal => 0,
+            std::cmp::Ordering::Greater => 1,
+        })
+    }
+}
+
+const BIGINT_BASE: u64 = 1_000_000_000;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BigIntDec {
+    neg: bool,
+    limbs: Vec<u32>, // little-endian base 10^9
+}
+
+impl BigIntDec {
+    fn zero() -> Self {
+        Self {
+            neg: false,
+            limbs: Vec::new(),
+        }
+    }
+
+    fn normalize(&mut self) {
+        while self.limbs.last() == Some(&0) {
+            self.limbs.pop();
+        }
+        if self.limbs.is_empty() {
+            self.neg = false;
+        }
+    }
+
+    fn parse(raw: &str) -> IfaResult<Self> {
+        let s = raw.trim();
+        if s.is_empty() {
+            return Err(IfaError::ArgumentError("Empty BigInt string".into()));
+        }
+        let (neg, digits) = if let Some(rest) = s.strip_prefix('-') {
+            (true, rest)
+        } else if let Some(rest) = s.strip_prefix('+') {
+            (false, rest)
+        } else {
+            (false, s)
+        };
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(IfaError::ArgumentError(format!("Invalid BigInt: '{raw}'")));
+        }
+        let mut limbs = Vec::new();
+        let mut i = digits.len();
+        while i > 0 {
+            let start = i.saturating_sub(9);
+            let chunk: u32 = digits[start..i]
+                .parse()
+                .map_err(|_| IfaError::ArgumentError(format!("Invalid BigInt: '{raw}'")))?;
+            limbs.push(chunk);
+            i = start;
+        }
+        let mut out = Self { neg, limbs };
+        out.normalize();
+        Ok(out)
+    }
+
+    fn to_decimal_string(&self) -> String {
+        if self.limbs.is_empty() {
+            return "0".to_string();
+        }
+        let mut s = String::new();
+        if self.neg {
+            s.push('-');
+        }
+        let mut iter = self.limbs.iter().rev();
+        if let Some(first) = iter.next() {
+            s.push_str(&first.to_string());
+        }
+        for limb in iter {
+            s.push_str(&format!("{:09}", limb));
+        }
+        s
+    }
+
+    fn cmp_abs(a: &[u32], b: &[u32]) -> std::cmp::Ordering {
+        if a.len() != b.len() {
+            return a.len().cmp(&b.len());
+        }
+        for (x, y) in a.iter().rev().zip(b.iter().rev()) {
+            if x != y {
+                return x.cmp(y);
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+
+    fn add_abs(a: &[u32], b: &[u32]) -> Vec<u32> {
+        let len = a.len().max(b.len());
+        let mut out = Vec::with_capacity(len + 1);
+        let mut carry = 0u64;
+        for i in 0..len {
+            let av = *a.get(i).unwrap_or(&0) as u64;
+            let bv = *b.get(i).unwrap_or(&0) as u64;
+            let sum = av + bv + carry;
+            out.push((sum % BIGINT_BASE) as u32);
+            carry = sum / BIGINT_BASE;
+        }
+        if carry > 0 {
+            out.push(carry as u32);
+        }
+        out
+    }
+
+    // Precondition: |a| >= |b|
+    fn sub_abs(a: &[u32], b: &[u32]) -> Vec<u32> {
+        let mut out = Vec::with_capacity(a.len());
+        let mut borrow = 0i64;
+        for i in 0..a.len() {
+            let av = a[i] as i64;
+            let bv = *b.get(i).unwrap_or(&0) as i64;
+            let mut diff = av - bv - borrow;
+            if diff < 0 {
+                diff += BIGINT_BASE as i64;
+                borrow = 1;
+            } else {
+                borrow = 0;
+            }
+            out.push(diff as u32);
+        }
+        out
+    }
+
+    fn add(&self, other: &Self) -> Self {
+        if self.neg == other.neg {
+            let mut res = Self {
+                neg: self.neg,
+                limbs: Self::add_abs(&self.limbs, &other.limbs),
+            };
+            res.normalize();
+            res
+        } else {
+            match Self::cmp_abs(&self.limbs, &other.limbs) {
+                std::cmp::Ordering::Equal => Self::zero(),
+                std::cmp::Ordering::Greater => {
+                    let mut res = Self {
+                        neg: self.neg,
+                        limbs: Self::sub_abs(&self.limbs, &other.limbs),
+                    };
+                    res.normalize();
+                    res
+                }
+                std::cmp::Ordering::Less => {
+                    let mut res = Self {
+                        neg: other.neg,
+                        limbs: Self::sub_abs(&other.limbs, &self.limbs),
+                    };
+                    res.normalize();
+                    res
+                }
+            }
+        }
+    }
+
+    fn sub(&self, other: &Self) -> Self {
+        let mut neg_other = other.clone();
+        if !neg_other.limbs.is_empty() {
+            neg_other.neg = !neg_other.neg;
+        }
+        self.add(&neg_other)
+    }
+
+    fn mul(&self, other: &Self) -> Self {
+        if self.limbs.is_empty() || other.limbs.is_empty() {
+            return Self::zero();
+        }
+        let mut out = vec![0u64; self.limbs.len() + other.limbs.len()];
+        for (i, &av) in self.limbs.iter().enumerate() {
+            let mut carry = 0u64;
+            for (j, &bv) in other.limbs.iter().enumerate() {
+                let prod = (av as u64) * (bv as u64) + out[i + j] + carry;
+                out[i + j] = prod % BIGINT_BASE;
+                carry = prod / BIGINT_BASE;
+            }
+            out[i + other.limbs.len()] += carry;
+        }
+        let mut res = Self {
+            neg: self.neg ^ other.neg,
+            limbs: out.into_iter().map(|v| v as u32).collect(),
+        };
+        res.normalize();
+        res
+    }
+
+    fn cmp_val(&self, other: &Self) -> std::cmp::Ordering {
+        match (self.neg, other.neg) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            (false, false) => Self::cmp_abs(&self.limbs, &other.limbs),
+            (true, true) => Self::cmp_abs(&other.limbs, &self.limbs),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -187,5 +408,27 @@ mod tests {
         assert_eq!(obara.aropin(&items), 3.0);
         assert_eq!(obara.nla_julo(&items), 5.0);
         assert_eq!(obara.kere_julo(&items), 1.0);
+    }
+
+    #[test]
+    fn test_bigint() {
+        let obara = Obara;
+        assert_eq!(
+            obara
+                .big_add("99999999999999999999999999", "1")
+                .unwrap(),
+            "100000000000000000000000000"
+        );
+        assert_eq!(
+            obara.big_sub("100000000000000000000", "2").unwrap(),
+            "99999999999999999998"
+        );
+        assert_eq!(
+            obara
+                .big_mul("12345678901234567890", "98765432109876543210")
+                .unwrap(),
+            "1219326311370217952237463801111263526900"
+        );
+        assert_eq!(obara.big_cmp("-500", "1").unwrap(), -1);
     }
 }

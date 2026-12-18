@@ -412,31 +412,58 @@ fn get_completions(
 
     // Yoruba Keywords
     let yoruba_keywords = [
+        ("ayanmo", "Variable declaration (let)"),
+        ("ayanfe", "Constant (const)"),
+        ("loruko", "Constant (const)"),
+        ("ka", "Constant (const)"),
+        ("ese", "Function definition (fn)"),
+        ("iru", "Enum type definition"),
+        ("iwa", "Protocol / trait definition"),
+        ("daro", "Async function modifier"),
+        ("iranti", "Memoize function modifier"),
+        ("reti", "Await future"),
+        ("ti", "Conditional (if)"),
+        ("bibẹkọ", "Conditional (else)"),
+        ("nigba", "While loop"),
+        ("nigbati", "While loop"),
+        ("fun", "For loop"),
+        ("ninu", "Loop iterator (in)"),
+        ("yàn", "Match expression"),
+        ("pada", "Return from function"),
+        ("da", "Break loop"),
+        ("tesiwaju", "Continue loop"),
         ("gbiyanju", "Try block"),
         ("gba", "Catch block"),
         ("nipari", "Finally block"),
-        ("ayanfe", "Constant"),
-        ("daro", "Async function"),
-        ("reti", "Await"),
         ("ta", "Throw error"),
-        ("jowo", "Yield"),
-        ("ofo", "Null"),
-        ("ohunkohun", "Any"),
-        ("fun", "Function definition (fn)"),
-        ("ninu", "Loop (in/for)"),
-        ("ti", "Conditional (if)"),
-        ("tabi", "Else (else)"),
-        ("pada", "Return values"),
+        ("jowo", "Yield execution"),
         ("ailewu", "Unsafe block"),
-        ("da", "Break loop"),
-        ("tesiwaju", "Continue loop"),
-        ("lati", "From"),
-        ("abo", "Strict module"),
-        ("fi", "Export (pub)"),
-        ("ikoko", "Private"),
-        ("gbangba", "Public"),
-        ("ese", "Function definition"),
-        ("ewo", "Assert/Taboo check"),
+        ("gbe", "Defer cleanup block"),
+        ("iba", "Import module"),
+        ("lati", "Import from module"),
+        ("gbangba", "Public visibility"),
+        ("fi", "Export / public visibility"),
+        ("abo", "Strict analysis directive"),
+        ("ebo", "Resource offering / epoch"),
+        ("ewo", "Runtime assertion"),
+        ("èèwọ̀", "Taboo constraint"),
+        ("opon", "Memory pool size directive"),
+        ("ori", "CPU/time limit directive"),
+        ("oruko", "Alias declaration"),
+        ("yanda", "Explicit ownership move"),
+        ("adani", "Isolated capability (iso)"),
+        ("akojo", "Set literal"),
+        ("ayipada", "Mutable reference modifier"),
+        ("daju_iru", "Static type assertion"),
+        ("ire", "Success result constructor (Ire)"),
+        ("ibi", "Error result constructor (Ibi)"),
+        ("otito", "Boolean true"),
+        ("iro", "Boolean false"),
+        ("ofo", "Null literal"),
+        ("ati", "Logical AND"),
+        ("tabi", "Logical OR"),
+        ("kii", "Logical NOT"),
+        ("ase", "End block"),
     ];
 
     for (k, desc) in yoruba_keywords.iter() {
@@ -445,38 +472,54 @@ fn get_completions(
 
     // English Keywords
     let english_keywords = [
+        ("let", "Variable declaration"),
+        ("var", "Variable declaration"),
+        ("variable", "Variable declaration"),
+        ("const", "Constant"),
+        ("fn", "Function definition"),
+        ("function", "Function definition"),
+        ("def", "Function definition"),
+        ("enum", "Enum type definition"),
+        ("protocol", "Protocol / trait definition"),
+        ("interface", "Protocol / trait definition"),
+        ("async", "Async function modifier"),
+        ("memoize", "Memoize function modifier"),
+        ("await", "Await future"),
+        ("if", "Conditional"),
+        ("else", "Else branch"),
+        ("while", "While loop"),
+        ("for", "For loop"),
+        ("in", "Loop iterator"),
+        ("match", "Match expression"),
+        ("return", "Return from function"),
+        ("break", "Break loop"),
+        ("continue", "Continue loop"),
         ("try", "Try block"),
         ("catch", "Catch block"),
         ("finally", "Finally block"),
-        ("const", "Constant"),
-        ("async", "Async function"),
-        ("await", "Await"),
         ("throw", "Throw error"),
-        ("yield", "Yield"),
-        ("null", "Null"),
-        ("nil", "Nil"),
-        ("fn", "Function definition"),
-        ("in", "Loop iterator"),
-        ("if", "Conditional"),
-        ("else", "Else"),
-        ("return", "Return values"),
+        ("yield", "Yield execution"),
         ("unsafe", "Unsafe block"),
-        ("break", "Break loop"),
-        ("continue", "Continue loop"),
-        ("from", "From"),
-        ("strict", "Strict module"),
-        ("pub", "Export (pub)"),
-        ("export", "Export"),
-        ("private", "Private"),
-        ("public", "Public"),
-        ("assert", "Assert check"),
-        ("taboo", "Taboo check"),
         ("defer", "Defer cleanup block"),
-        ("let", "Variable declaration"),
-        ("while", "While loop"),
-        ("for", "For loop"),
         ("import", "Import module"),
-        ("match", "Match expression"),
+        ("from", "Import from module"),
+        ("public", "Public visibility"),
+        ("export", "Export visibility"),
+        ("strict", "Strict analysis directive"),
+        ("sacrifice", "Resource offering / epoch"),
+        ("assert", "Assert check"),
+        ("verify", "Verify check"),
+        ("taboo", "Taboo constraint"),
+        ("assert_type", "Static type assertion"),
+        ("isolated", "Isolated capability"),
+        ("iso", "Isolated capability"),
+        ("set", "Set literal"),
+        ("mut", "Mutable reference modifier"),
+        ("true", "Boolean true"),
+        ("false", "Boolean false"),
+        ("null", "Null literal"),
+        ("nil", "Null literal"),
+        ("end", "End block"),
     ];
 
     for (k, desc) in english_keywords.iter() {
@@ -583,5 +626,27 @@ where
             Ok(params)
         }
         _ => Err(not),
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_lsp_completions_no_phantoms_and_valid_keywords() {
+        let items = get_completions(&None, None, Position::new(0, 0));
+        let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
+        for required in ["ayanmo", "bibẹkọ", "nigba", "nigbati", "ese", "yàn", "ire", "ibi"] {
+            assert!(labels.contains(&required), "missing keyword {required}");
+        }
+        for phantom in ["ikoko", "private", "pub", "ohunkohun"] {
+            assert!(!labels.contains(&phantom), "phantom keyword {phantom} still present");
+        }
+        let fun_item = items.iter().find(|i| i.label == "fun").unwrap();
+        assert_eq!(fun_item.detail.as_deref(), Some("For loop"));
+        let tabi_item = items.iter().find(|i| i.label == "tabi").unwrap();
+        assert_eq!(tabi_item.detail.as_deref(), Some("Logical OR"));
     }
 }

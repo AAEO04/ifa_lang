@@ -13,7 +13,7 @@ path = "src/main.rs"
 [dependencies]
 ifa-vm = { path = "../ifa-vm", default-features = false }
 ifa-parser = { path = "../ifa-parser" }
-ifa-std = { path = "../ifa-std", default-features = false }
+ifa-std = { path = "../ifa-std", default-features = false, features = ["crypto", "wasm_ffi"] }
 ifa-babalawo = { path = "../ifa-babalawo" }
 ifa-fmt = { path = "../ifa-fmt" }
 ifa-sandbox = { path = "../ifa-sandbox" }
@@ -30,6 +30,7 @@ color-eyre.workspace = true
 # Serialization (for ifa.toml)
 serde.workspace = true
 serde_json.workspace = true
+bincode.workspace = true
 lsp-server = "0.7"
 lsp-types = "0.94"
 toml = "0.8"

@@ -91,6 +91,29 @@ ifa oja list
 ifa oja tree  # show dependency tree</code></pre>
         </div>
 
+        <h2>Project Entrypoint (src/main.ifa)</h2>
+        <p>Every Oja package runs from its <code>src/main.ifa</code> entrypoint using bilingual Ifá-Lang syntax:</p>
+
+        <div class="code-example">
+            <div class="code-header">
+                <span class="code-title">src/main.ifa</span>
+                <div class="lang-toggle">
+                    <button class="toggle-yoruba active" onclick="setLang('yoruba')">Yoruba</button>
+                    <button class="toggle-english" onclick="setLang('english')">English</button>
+                </div>
+            </div>
+            <pre class="code-yoruba"><code>ese bẹrẹ() {
+    ayanmo oruko = "Ọjà App";
+    Irosu.fo("Kaabo si " + oruko);
+    pada 0;
+}</code></pre>
+            <pre class="code-english"><code>fn main() {
+    let name = "Oja App";
+    Irosu.println("Welcome to " + name);
+    return 0;
+}</code></pre>
+        </div>
+
         <h2>Ifa.toml Configuration</h2>
         <p>The project manifest file defines your project's metadata and dependencies:</p>
 

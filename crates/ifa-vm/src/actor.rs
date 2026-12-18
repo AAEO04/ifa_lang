@@ -194,6 +194,18 @@ pub fn spawn_actor(
     registry: Option<Box<dyn crate::native::OduRegistry>>,
     resource_registry: std::sync::Arc<ifa_types::registry::ResourceRegistry>,
 ) -> IfaResult<IfaValue> {
+    spawn_actor_with_fuel(init_fn, bytecode, table, registry, resource_registry, None)
+}
+
+/// H2 actor spawn with an optional Ẹbọ conserved fuel slice.
+pub fn spawn_actor_with_fuel(
+    init_fn: IfaValue,
+    bytecode: Arc<crate::bytecode::Bytecode>,
+    table: Arc<ActorTable>,
+    registry: Option<Box<dyn crate::native::OduRegistry>>,
+    resource_registry: std::sync::Arc<ifa_types::registry::ResourceRegistry>,
+    child_fuel: Option<crate::ebo::FuelBudget>,
+) -> IfaResult<IfaValue> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let id = next_actor_id();
@@ -224,6 +236,7 @@ pub fn spawn_actor(
                 table_clone,
                 registry,
                 resource_registry,
+                child_fuel,
             )
             .await;
         });
@@ -238,7 +251,7 @@ pub fn spawn_actor(
     }
     #[cfg(target_arch = "wasm32")]
     {
-        let _ = (init_fn, bytecode, table, registry, resource_registry);
+        let _ = (init_fn, bytecode, table, registry, resource_registry, child_fuel);
         Err(IfaError::Runtime(
             "Actors (multi-threading) are not supported on WASM targets.".into(),
         ))
@@ -355,6 +368,7 @@ async fn actor_loop(
     table: Arc<ActorTable>,
     registry: Option<Box<dyn crate::native::OduRegistry>>,
     resource_registry: std::sync::Arc<ifa_types::registry::ResourceRegistry>,
+    child_fuel: Option<crate::ebo::FuelBudget>,
 ) {
     use crate::vm::IfaVM;
 
@@ -363,6 +377,7 @@ async fn actor_loop(
         vm.actor_id = Some(id);
         vm.registry = registry;
         vm.resource_registry = resource_registry;
+        vm.fuel = child_fuel;
         vm
     });
 

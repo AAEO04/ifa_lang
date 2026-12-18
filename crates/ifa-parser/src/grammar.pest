@@ -26,7 +26,7 @@ statement = {
     | assignment_stmt
 
     | iwa_def
-    | odu_def
+    | enum_def
     | ese_def
     | if_stmt
     | while_stmt
@@ -79,13 +79,15 @@ type_name = {
     ref_mut_type
     | ref_type
     | ptr_type
+    | generic_type
     | primitive_type
 }
+generic_type = { ident ~ "<" ~ type_name ~ ("," ~ type_name)* ~ ">" }
 ref_mut_type = { "&" ~ mut_keyword ~ type_name }
 ref_type = { "&" ~ type_name }
 ptr_type = { "*" ~ type_name }
 
-mut_keyword = @{ "mut" ~ !ASCII_ALPHANUMERIC }
+mut_keyword = @{ ("ayipada" | "ààyípadà" | "mut") ~ !ASCII_ALPHANUMERIC }
 
 primitive_type = {
     "Int" | "Float" | "Str" | "Bool" | "List" | "Map" | "Any"
@@ -118,9 +120,9 @@ instruction = { (odu_call | method_call | function_call | expression) ~ ";" }
 // Domain call: Obara.fikun(10) or Obara?.fikun(10)
 odu_call = { odu_name ~ chain_op ~ ident ~ "(" ~ arguments? ~ ")" }
 
-// Class: odu Server { }
-odu_def = { public_mod? ~ odu_kw ~ ident ~ "{" ~ odu_body ~ "}" }
-odu_body = { (ese_def | var_decl)* }
+// Enum: iru Color { Red, Rgb(Int, Int, Int) }
+enum_def = { public_mod? ~ enum_kw ~ ident ~ "{" ~ (enum_variant ~ ("," ~ enum_variant)* ~ ","?)? ~ "}" }
+enum_variant = { ident ~ ("(" ~ type_name ~ ("," ~ type_name)* ~ ")")? }
 
 // Protocol/Interface: iwa Logger { log(msg: Str) -> Ase; }
 iwa_def = { public_mod? ~ iwa_kw ~ ident ~ "{" ~ iwa_method* ~ "}" }
@@ -167,7 +169,7 @@ ewo_kw = { "ewo" | "ẹ̀wọ̀" | "assert" | "verify" }
 
 // AssertType: assert_type(x, Int);
 assert_type_stmt = { assert_type_kw ~ "(" ~ expression ~ "," ~ type_name ~ ")" ~ ";" }
-assert_type_kw = _{ "assert_type" }
+assert_type_kw = _{ "daju_iru" | "dájú_irú" | "assert_type" }
 
 // Alias declaration: alias X = Y;
 alias_stmt = { alias_kw ~ ident ~ "=" ~ expression ~ ";" }
@@ -182,12 +184,21 @@ abo_kw = { "abo" | "abò" | "strict" }
 
 // Match statement
 match_stmt = { match_kw ~ "(" ~ expression ~ ")" ~ "{" ~ match_arm* ~ "}" }
-match_arm = { match_pattern ~ "=>" ~ (statement | ("{" ~ statement* ~ "}")) }
+match_arm = { match_pattern ~ (if_kw ~ expression)? ~ "=>" ~ (statement | ("{" ~ statement* ~ "}")) }
 match_pattern = {
-    range_pattern
+    result_pattern
+    | list_pattern
+    | variant_pattern
+    | range_pattern
     | literal_pattern
     | wildcard_pattern
 }
+result_pattern = { result_tag ~ "(" ~ result_binding ~ ")" }
+result_tag = { "Ire" | "ire" | "Ibi" | "ibi" }
+result_binding = { "_" | ident }
+list_pattern = { "[" ~ (pattern_binding ~ ("," ~ pattern_binding)*)? ~ "]" }
+variant_pattern = { ident ~ "." ~ ident ~ ("(" ~ (pattern_binding ~ ("," ~ pattern_binding)*)? ~ ")")? }
+pattern_binding = { "_" | ident }
 range_pattern = { expression ~ ".." ~ expression }
 literal_pattern = { expression }
 wildcard_pattern = { "_" }
@@ -290,7 +301,7 @@ map_entry = { (string | ident) ~ ":" ~ expression }
 
 // Set: Set { 1, 2, 3 }
 set_literal = { set_kw ~ "{" ~ (expression ~ ("," ~ expression)*)? ~ "}" }
-set_kw = _{ "Set" | "set" }
+set_kw = _{ "akojo" | "àkójọ" | "Set" | "set" }
 
 // Index: arr[0] or arr?.[0]
 index_access = { ident ~ "?."? ~ "[" ~ expression ~ "]" }
@@ -334,12 +345,12 @@ optional_chain_op = { "?." }
 import_kw = _{ "iba" | "ìbà" | "import" | "mu" }
 from_kw = _{ "lati" | "láti" | "from" }
 var_kw = _{ "ayanmo" | "ayanmọ" | "àyànmọ́" | "variable" | "let" | "var" }
-odu_kw = _{ "odu" | "odù" | "class" }
+enum_kw = _{ "iru" | "ìrú" | "enum" }
 iwa_kw = _{ "iwa" | "ìwà" | "protocol" | "interface" }
 ese_kw = _{ "ese" | "ẹsẹ" | "fn" | "function" | "def" }
 if_kw = _{ "ti" | "bí" | "if" }
 else_kw = _{ "bibẹkọ" | "else" }
-while_kw = _{ "nigba" | "while" }
+while_kw = _{ "nigbati" | "nigba" | "while" }
 for_kw = _{ "fun" | "for" }
 in_kw = _{ "ninu" | "in" }
 return_kw = _{ "pada" | "return" }
@@ -354,7 +365,7 @@ iranti_mod = { iranti_kw }
 iranti_kw = _{ "iranti" | "ìrántí" | "memoize" }
 await_kw = _{ "reti" | "await" }
 move_kw = _{ "yanda" | "free" }
-iso_kw = _{ "iso" | "isolated" }
+iso_kw = _{ "adani" | "àdáni" | "iso" | "isolated" }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ODÙ DOMAIN NAMES (The 16 Principal)

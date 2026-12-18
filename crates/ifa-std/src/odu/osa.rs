@@ -72,14 +72,6 @@ impl Osa {
     }
 }
 
-#[cfg(not(feature = "async_runtime"))]
-impl Osa {
-    /// Placeholder for minimal builds
-    pub fn placeholder(&self) {
-        // Async not available in minimal mode
-    }
-}
-
 #[cfg(test)]
 #[cfg(feature = "async_runtime")]
 mod tests {

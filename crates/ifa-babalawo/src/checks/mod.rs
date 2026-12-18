@@ -72,10 +72,14 @@ pub struct LintContext {
     pub target: Target,
     /// Registered Iwa definitions (Protocol/Trait)
     pub iwa_defs: HashMap<String, ifa_types::ast::IwaDef>,
+    /// Registered Enum definitions (name -> variant names) for exhaustiveness checking
+    pub enum_defs: HashMap<String, Vec<String>>,
     /// Variables that are strictly isolated (iso capability)
     pub iso_vars: HashSet<String>,
     /// Whether the current control flow path has diverged (return, break, continue)
     pub is_divergent: bool,
+    /// Domains already called in the current program/scope (for `taboo: A -> B;` sequence checks)
+    pub seen_domains: HashSet<String>,
 }
 
 impl Default for LintContext {
@@ -110,8 +114,10 @@ impl LintContext {
             aliases: HashMap::new(),
             target,
             iwa_defs: HashMap::new(),
+            enum_defs: HashMap::new(),
             iso_vars: HashSet::new(),
             is_divergent: false,
+            seen_domains: HashSet::new(),
         }
     }
 
@@ -370,16 +376,13 @@ fn collect_definitions(stmt: &Statement, ctx: &mut LintContext) {
                 collect_definitions(s, ctx);
             }
         }
-        Statement::OduDef {
+        Statement::EnumDef {
             name,
-            body,
             span,
             visibility,
+            ..
         } => {
             ctx.define_var(name, span.clone(), *visibility);
-            for s in body {
-                collect_definitions(s, ctx);
-            }
         }
         Statement::For {
             var,
@@ -409,6 +412,26 @@ fn collect_definitions(stmt: &Statement, ctx: &mut LintContext) {
         Statement::While { body, .. } => {
             for s in body {
                 collect_definitions(s, ctx);
+            }
+        }
+        Statement::Try {
+            try_body,
+            catch_var,
+            catch_body,
+            finally_body,
+            span,
+        } => {
+            for s in try_body {
+                collect_definitions(s, ctx);
+            }
+            ctx.define_var(catch_var, span.clone(), Visibility::Private);
+            for s in catch_body {
+                collect_definitions(s, ctx);
+            }
+            if let Some(fb) = finally_body {
+                for s in fb {
+                    collect_definitions(s, ctx);
+                }
             }
         }
         // Register taboo declarations for enforcement
@@ -441,7 +464,7 @@ fn collect_definitions(stmt: &Statement, ctx: &mut LintContext) {
 fn is_builtin(name: &str) -> bool {
     matches!(
         name,
-        "true" | "false" | "nil" | "otito" | "iro" | "ohunkohun" | "RoundingMode"
+        "true" | "false" | "nil" | "otito" | "iro" | "ohunkohun" | "RoundingMode" | "ire" | "Ire" | "ibi" | "Ibi"
     )
 }
 

@@ -117,7 +117,7 @@ Both backends start from `ifa_types::ast::Program` and emit their target directl
 The `.ifab` format is a flat instruction stream designed for runtime interpretation:
 - `BytecodeHeader`: 15 bytes (magic, version, instruction_size, constant_size, opon_size)
 - `#[repr(u8)]` opcodes — no annotations, no metadata, no debug info sections in the format
-- `Bytecode` struct has `lines: Vec<(usize, u32)>` for source mapping on the Rust side, but this is not serialized into the binary format in a debuggable way
+- `Bytecode` struct has `lines: Vec<(usize, u32)>` for source mapping, serialized into `.ifab` and resolved by `IfaVM::stack_trace()` and `IfaError` `[at file:line]` formatting (K7)
 - No CFG edges, no basic blocks, no SSA
 
 ### Recommendation: Add a Mid-level IR

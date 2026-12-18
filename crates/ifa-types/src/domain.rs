@@ -135,7 +135,8 @@ impl OduDomain {
             OduDomain::Storage => Some(20),
             OduDomain::Sys => Some(29),
             // Reserved — no dispatch ID
-            OduDomain::Coop | OduDomain::Opele => None,
+            OduDomain::Opele => None,
+            OduDomain::Coop => Some(16),
         }
     }
 
@@ -194,7 +195,7 @@ impl OduDomain {
 
     /// True for reserved pseudo-domains with no current dispatch path.
     pub fn is_reserved(&self) -> bool {
-        matches!(self, OduDomain::Coop | OduDomain::Opele)
+        matches!(self, OduDomain::Opele)
     }
 
     /// True for domains that perform I/O, concurrency, or other stateful side effects

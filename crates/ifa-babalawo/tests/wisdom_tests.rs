@@ -115,4 +115,105 @@ mod iwa_tests {
         // Should be considered balanced because it auto-closes
         assert!(engine.is_balanced());
     }
+
+    #[test]
+    fn test_end_to_end_taboo_directive_fires() {
+        let source = r#"
+taboo: Ose -> Odi;
+ese draw() {
+    Ose.clear();
+    Odi.si("secret.txt");
+}
+"#;
+        let program = ifa_parser::parse(source).expect("parse failed");
+        let baba = check_program(&program, "taboo_test.ifa");
+        assert!(
+            baba.diagnostics.iter().any(|d| d.error.code == "TABOO_VIOLATION"),
+            "expected TABOO_VIOLATION diagnostic, got: {:?}",
+            baba.diagnostics.iter().map(|d| &d.error.code).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn test_ire_ibi_non_exhaustive_match_is_error() {
+        let source = r#"
+ayanmo res = ire(10);
+yàn (res) {
+    Ire(v) => {
+        Irosu.fo(v);
+    }
+}
+"#;
+        let program = ifa_parser::parse(source).expect("parse failed");
+        let baba = check_program(&program, "match_err.ifa");
+        assert!(
+            baba.has_errors()
+                && baba
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.severity == Severity::Error && d.error.code == "NON_EXHAUSTIVE_MATCH"),
+            "expected error-level NON_EXHAUSTIVE_MATCH diagnostic, got: {:?}",
+            baba.diagnostics.iter().map(|d| (&d.severity, &d.error.code)).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn test_ire_ibi_arm_var_does_not_leak() {
+        let source = r#"
+ayanmo res = ire(10);
+yàn (res) {
+    Ire(v) => {
+        Irosu.fo(v);
+    }
+    Ibi(e) => {
+        Irosu.fo(e);
+    }
+}
+Irosu.fo(v);
+"#;
+        let program = ifa_parser::parse(source).expect("parse failed");
+        let baba = check_program(&program, "match_leak.ifa");
+        assert!(
+            baba.diagnostics
+                .iter()
+                .any(|d| d.error.code == "UNDEFINED_VARIABLE" && d.error.message.contains("v")),
+            "expected UNDEFINED_VARIABLE for leaked arm binding 'v', got: {:?}",
+            baba.diagnostics.iter().map(|d| (&d.error.code, &d.error.message)).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn test_diagnostic_required_mitigation_and_iranti_pure_rule() {
+        let source = r#"
+iranti ese bad_memo(x) {
+    Irosu.fo(x);
+    pada x;
+}
+"#;
+        let program = ifa_parser::parse(source).expect("parse failed");
+        let mut baba = check_program(&program, "iranti_err.ifa");
+        assert!(
+            baba.diagnostics.iter().any(|d| d.error.code == "EFFECT_VIOLATION"),
+            "expected EFFECT_VIOLATION for effectful iranti function, got: {:?}",
+            baba.diagnostics.iter().map(|d| &d.error.code).collect::<Vec<_>>()
+        );
+
+        assert_eq!(
+            Mitigation::for_code("TABOO_VIOLATION"),
+            Some(Mitigation::HumanApproval)
+        );
+        assert_eq!(
+            Mitigation::for_code("UNCLOSED_RESOURCE"),
+            Some(Mitigation::SnapshotFirst)
+        );
+        assert_eq!(
+            Mitigation::for_code("NON_EXHAUSTIVE_MATCH"),
+            Some(Mitigation::BudgetCap)
+        );
+        baba.error("TABOO_VIOLATION", "taboo", "f.ifa", 1, 1);
+        assert!(
+            baba.format_json()
+                .contains("\"required_mitigation\": \"HumanApproval\"")
+        );
+    }
 }

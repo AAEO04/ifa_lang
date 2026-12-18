@@ -1002,7 +1002,7 @@ fn parse_file(path: &Path, doc: &mut UserDoc) -> Result<()> {
         let docs = extract_docs_before(&content, span.start);
 
         match stmt {
-            Statement::OduDef { name, .. } => {
+            Statement::EnumDef { name, .. } => {
                 doc.add_odu(name, docs);
             }
             Statement::EseDef {

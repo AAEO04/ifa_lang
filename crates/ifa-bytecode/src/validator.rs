@@ -3,12 +3,20 @@ use crate::{ErrorCode, OpCode};
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
+/// Maximum allowed bytecode length (16 MiB) to bound validation memory/time.
+pub const MAX_CODE_LEN: usize = 16 * 1024 * 1024;
+/// Maximum allowed jump instructions in a single bytecode unit.
+pub const MAX_JUMPS: usize = 1_000_000;
+
 /// Validates the bytecode before execution.
 /// Checks that all opcodes are valid, all operands are within bounds, and all jump targets point to a valid instruction start.
 #[cfg(feature = "alloc")]
 pub fn validate_bytecode(bytecode: &[u8]) -> Result<(), ErrorCode> {
     let mut ip = 0;
     let len = bytecode.len();
+    if len > MAX_CODE_LEN {
+        return Err(ErrorCode::InvalidBytecode);
+    }
 
     // We use a Vec of usize to store valid instruction offsets
     let mut valid_offsets = Vec::new();
@@ -48,6 +56,9 @@ pub fn validate_bytecode(bytecode: &[u8]) -> Result<(), ErrorCode> {
                     bytecode[ip + 4],
                 ]) as usize;
                 jumps.push((ip, target));
+                if jumps.len() > MAX_JUMPS {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
             }
             _ => {}
         }
@@ -64,9 +75,10 @@ pub fn validate_bytecode(bytecode: &[u8]) -> Result<(), ErrorCode> {
         return Err(ErrorCode::InvalidBytecode);
     }
 
-    // Verify that all jump targets land exactly on an instruction boundary
+    // Verify that all jump targets land exactly on an instruction boundary.
+    // `valid_offsets` is populated in strictly ascending `ip` order, so binary search is O(log n).
     for (_source_ip, target) in jumps {
-        if !valid_offsets.contains(&target) {
+        if valid_offsets.binary_search(&target).is_err() {
             return Err(ErrorCode::InvalidBytecode);
         }
     }

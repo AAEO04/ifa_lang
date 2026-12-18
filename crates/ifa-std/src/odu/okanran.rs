@@ -135,33 +135,6 @@ impl Okanran {
         f().unwrap_or(default)
     }
 
-    // =========================================================================
-    // MOCKING (Mole)
-    // =========================================================================
-
-    /* LEGACY MOCK DISABLED
-    pub fn mole(&self, _return_value: ifa_vm::IfaValue) -> ifa_vm::IfaValue {
-        ifa_vm::IfaValue::Null
-    }
-    */
-
-    /* LEGACY INSPECT DISABLED
-    pub fn wo_mole(&self, mock: &ifa_vm::IfaValue) -> IfaResult<ifa_vm::IfaValue> {
-        Err(IfaError::NotImplemented("Mocking disabled".into()))
-    }
-    */
-
-    // =========================================================================
-    // TEST RUNNER (Sure)
-    // =========================================================================
-
-    /* LEGACY RUNNER DISABLED
-    pub fn sure(&self, tests: &ifa_vm::IfaValue) -> IfaResult<bool> {
-        // ... disabled ...
-        Ok(true)
-    }
-    */
-
     /// Debug print value
     pub fn wo(&self, _label: &str, _value: &impl std::fmt::Debug) {
         // Debug output suppressed in library context
@@ -226,11 +199,4 @@ mod tests {
         );
         assert!(okanran.beko(false, "ok").is_ok());
     }
-
-    /* LEGACY MOCK TEST DISABLED
-    #[test]
-    fn test_mocking() {
-        // ... disabled ...
-    }
-    */
 }

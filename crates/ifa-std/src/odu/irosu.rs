@@ -151,6 +151,31 @@ impl Irosu {
         }
     }
 
+    /// Emit a structured JSON log line to stderr respecting `Ofun::Stdio`.
+    pub fn log_structured(&self, level: &str, msg: &str, fields: Option<&IfaValue>) {
+        if !self.check() {
+            return;
+        }
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut obj = serde_json::Map::new();
+        obj.insert("ts".into(), serde_json::Value::from(ts));
+        obj.insert("level".into(), serde_json::Value::from(level));
+        obj.insert("msg".into(), serde_json::Value::from(msg));
+        if let Some(IfaValue::Map(map)) = fields {
+            let mut extra = serde_json::Map::new();
+            for (k, v) in map.iter() {
+                extra.insert(k.to_string(), serde_json::Value::from(v.to_string()));
+            }
+            obj.insert("fields".into(), serde_json::Value::Object(extra));
+        } else if let Some(val) = fields {
+            obj.insert("data".into(), serde_json::Value::from(val.to_string()));
+        }
+        eprintln!("{}", serde_json::Value::Object(obj));
+    }
+
     // --- English Aliases ---
 
     pub fn println(&self, value: &IfaValue) {

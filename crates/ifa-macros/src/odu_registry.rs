@@ -126,7 +126,6 @@ pub fn odu_registry_dispatch(input: TokenStream) -> TokenStream {
         ) -> IfaResult<IfaValue> {
             match domain_id {
                 #(#call_arms,)*
-                16 => Err(IfaError::Custom("Domain 16 (Ajose/Coop) is a reserved pseudo-domain and has no runtime dispatch".to_string())),
                 17 => Err(IfaError::Custom("Domain 17 (Opele) is a reserved pseudo-domain and has no runtime dispatch".to_string())),
                 18 => #path_cpu(method_name, args, ctx),
                 #[cfg(feature = "gpu")]

@@ -2,6 +2,8 @@ use crate::Ofun;
 use crate::config::SandboxConfig;
 use eyre::{Result, eyre};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use wasmtime::{
     Config, Engine, InstanceAllocationStrategy, Linker, Module, PoolingAllocationConfig, Store,
     StoreLimits, StoreLimitsBuilder,
@@ -13,12 +15,60 @@ use wasmtime_wasi::{DirPerms, FilePerms, WasiCtxBuilder};
 pub struct OmniBox {
     engine: Engine,
     config: SandboxConfig,
+    stop_epoch: Arc<AtomicBool>,
+    epoch_thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for OmniBox {
+    fn drop(&mut self) {
+        self.stop_epoch.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.epoch_thread.take() {
+            handle.thread().unpark();
+            let _ = handle.join();
+        }
+    }
+}
+
+/// Host handler invoked when a headless `ifa-vm` guest crosses `crossroads::call`.
+/// Arguments: `(domain_id, method_name, serialized_args_bytes)`.
+pub type CrossroadsHandler =
+    Arc<dyn Fn(u32, &str, &[u8]) -> std::result::Result<Vec<u8>, String> + Send + Sync>;
+
+/// Typed scalar value for invoking exported Wasm functions inside `OmniBox`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OmniBoxVal {
+    I32(i32),
+    I64(i64),
+    F32(f32),
+    F64(f64),
+}
+
+impl OmniBoxVal {
+    fn to_wasmtime(&self) -> wasmtime::Val {
+        match *self {
+            OmniBoxVal::I32(v) => wasmtime::Val::I32(v),
+            OmniBoxVal::I64(v) => wasmtime::Val::I64(v),
+            OmniBoxVal::F32(v) => wasmtime::Val::F32(v.to_bits()),
+            OmniBoxVal::F64(v) => wasmtime::Val::F64(v.to_bits()),
+        }
+    }
+
+    fn from_wasmtime(val: &wasmtime::Val) -> Result<Self> {
+        match *val {
+            wasmtime::Val::I32(v) => Ok(OmniBoxVal::I32(v)),
+            wasmtime::Val::I64(v) => Ok(OmniBoxVal::I64(v)),
+            wasmtime::Val::F32(bits) => Ok(OmniBoxVal::F32(f32::from_bits(bits))),
+            wasmtime::Val::F64(bits) => Ok(OmniBoxVal::F64(f64::from_bits(bits))),
+            _ => Err(eyre!("Unsupported Wasm return value type")),
+        }
+    }
 }
 
 struct StoreState {
     wasi: WasiP1Ctx,
     limits: StoreLimits,
     config: SandboxConfig,
+    crossroads: Option<CrossroadsHandler>,
 }
 
 impl OmniBox {
@@ -26,7 +76,8 @@ impl OmniBox {
     pub fn new(config: SandboxConfig) -> Result<Self> {
         let mut wasm_config = Config::new();
 
-        // 1. Enable Epoch Interruption (for Instruction Counting / Timeout)
+        // 1. Enable Fuel (deterministic CPU budget) and Epoch Interruption (wall-clock timeout)
+        wasm_config.consume_fuel(true);
         wasm_config.epoch_interruption(true);
 
         // 2. Configure Memory Limits
@@ -54,14 +105,28 @@ impl OmniBox {
 
         // Spawn a background thread to increment the epoch every second for timeouts
         let engine_clone = engine.clone();
-        std::thread::spawn(move || {
-            loop {
-                std::thread::sleep(std::time::Duration::from_secs(1));
-                engine_clone.increment_epoch();
-            }
-        });
+        let stop_epoch = Arc::new(AtomicBool::new(false));
+        let stop_clone = Arc::clone(&stop_epoch);
+        let epoch_handle = std::thread::Builder::new()
+            .name("omnibox-epoch".to_string())
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || {
+                while !stop_clone.load(Ordering::Relaxed) {
+                    std::thread::park_timeout(std::time::Duration::from_secs(1));
+                    if stop_clone.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    engine_clone.increment_epoch();
+                }
+            })
+            .map_err(|e| eyre!("Failed to spawn OmniBox epoch thread: {e}"))?;
 
-        Ok(OmniBox { engine, config })
+        Ok(OmniBox {
+            engine,
+            config,
+            stop_epoch,
+            epoch_thread: Some(epoch_handle),
+        })
     }
 
     /// Compile Wasm source to AOT artifact (Serialized Machine Code)
@@ -114,6 +179,172 @@ impl OmniBox {
         }
     }
 
+    /// Compile Wasm bytes into a `Module` without serializing to `.cwasm`.
+    pub fn compile_module(&self, wasm_bytes: &[u8]) -> Result<Module> {
+        Module::new(&self.engine, wasm_bytes).map_err(|e| eyre!("Compilation failed: {e}"))
+    }
+
+    /// Run a headless `ifa-vm` guest module wired only to the `crossroads::call` host gate.
+    ///
+    /// No WASI imports are exposed to the guest; all side effects pass through `handler`.
+    pub fn run_crossroads_module(
+        &self,
+        module: &Module,
+        bytecode_bytes: &[u8],
+        fuel: u64,
+        quantum: u64,
+        handler: CrossroadsHandler,
+    ) -> Result<Vec<u8>> {
+        let mut linker = Linker::new(&self.engine);
+        linker
+            .func_wrap(
+                "crossroads",
+                "call",
+                |mut caller: wasmtime::Caller<'_, StoreState>,
+                 domain_id: u32,
+                 method_ptr: u32,
+                 method_len: u32,
+                 args_ptr: u32,
+                 args_len: u32,
+                 out_ptr: u32,
+                 out_cap: u32|
+                 -> wasmtime::Result<i32> {
+                    let memory = caller
+                        .get_export("memory")
+                        .and_then(|e| e.into_memory())
+                        .ok_or_else(|| wasmtime::Error::msg("guest missing exported memory"))?;
+                    let (method, args_copy, handler_ref) = {
+                        let data = memory.data(&caller);
+                        let m_end = method_ptr
+                            .checked_add(method_len)
+                            .ok_or_else(|| wasmtime::Error::msg("method slice overflow"))?;
+                        let a_end = args_ptr
+                            .checked_add(args_len)
+                            .ok_or_else(|| wasmtime::Error::msg("args slice overflow"))?;
+                        let method_bytes = data
+                            .get(method_ptr as usize..m_end as usize)
+                            .ok_or_else(|| wasmtime::Error::msg("method slice out of bounds"))?;
+                        let method = std::str::from_utf8(method_bytes)
+                            .map_err(|e| wasmtime::Error::msg(format!("invalid UTF-8 method: {e}")))?
+                            .to_string();
+                        let args_copy = data
+                            .get(args_ptr as usize..a_end as usize)
+                            .ok_or_else(|| wasmtime::Error::msg("args slice out of bounds"))?
+                            .to_vec();
+                        let handler_ref = caller
+                            .data()
+                            .crossroads
+                            .as_ref()
+                            .cloned()
+                            .ok_or_else(|| wasmtime::Error::msg("crossroads handler not configured"))?;
+                        (method, args_copy, handler_ref)
+                    };
+
+                    let resp = handler_ref(domain_id, &method, &args_copy)
+                        .map_err(wasmtime::Error::msg)?;
+                    if resp.len() > out_cap as usize {
+                        return Ok(-(resp.len() as i32));
+                    }
+                    let out_end = out_ptr
+                        .checked_add(resp.len() as u32)
+                        .ok_or_else(|| wasmtime::Error::msg("output slice overflow"))?;
+                    let out_data = memory
+                        .data_mut(&mut caller)
+                        .get_mut(out_ptr as usize..out_end as usize)
+                        .ok_or_else(|| wasmtime::Error::msg("output slice out of bounds"))?;
+                    out_data.copy_from_slice(&resp);
+                    Ok(resp.len() as i32)
+                },
+            )
+            .map_err(|e| eyre!("Failed to link crossroads.call: {e}"))?;
+
+        let wasi = self.build_wasi_context()?;
+        let limits = self.build_store_limits();
+        let mut store = Store::new(
+            &self.engine,
+            StoreState {
+                wasi,
+                limits,
+                config: self.config.clone(),
+                crossroads: Some(handler),
+            },
+        );
+        store.limiter(|state| &mut state.limits);
+
+        let secs = self.config.limits.max_execution_time.as_secs().max(1);
+        let fuel_budget = if fuel > 0 {
+            fuel.saturating_mul(10_000)
+        } else {
+            secs.saturating_mul(50_000_000)
+        };
+        store
+            .set_fuel(fuel_budget)
+            .map_err(|e| eyre!("Failed to set fuel budget: {e}"))?;
+        store.set_epoch_deadline(secs);
+
+        let instance = linker
+            .instantiate(&mut store, module)
+            .map_err(|e| eyre!("Failed to instantiate guest module: {e}"))?;
+        let memory = instance
+            .get_memory(&mut store, "memory")
+            .ok_or_else(|| eyre!("Guest module missing exported memory"))?;
+        let alloc = instance
+            .get_typed_func::<u32, u32>(&mut store, "alloc")
+            .map_err(|e| eyre!("Guest module missing alloc(u32)->u32: {e}"))?;
+        let dealloc = instance
+            .get_typed_func::<(u32, u32), ()>(&mut store, "dealloc")
+            .map_err(|e| eyre!("Guest module missing dealloc(u32,u32): {e}"))?;
+        let run_bytecode = instance
+            .get_typed_func::<(u32, u32, u64, u64, u32, u32), i32>(&mut store, "run_bytecode")
+            .map_err(|e| eyre!("Guest module missing run_bytecode: {e}"))?;
+
+        let bc_len = u32::try_from(bytecode_bytes.len())
+            .map_err(|_| eyre!("Bytecode payload exceeds 4 GiB"))?;
+        let bc_ptr = alloc
+            .call(&mut store, bc_len.max(1))
+            .map_err(|e| eyre!("Guest alloc failed: {e}"))?;
+        memory
+            .write(&mut store, bc_ptr as usize, bytecode_bytes)
+            .map_err(|e| eyre!("Failed writing bytecode to guest memory: {e}"))?;
+
+        let mut out_cap: u32 = 65536;
+        let mut out_ptr = alloc
+            .call(&mut store, out_cap)
+            .map_err(|e| eyre!("Guest output alloc failed: {e}"))?;
+
+        let mut written = run_bytecode
+            .call(&mut store, (bc_ptr, bc_len, fuel, quantum, out_ptr, out_cap))
+            .map_err(|e| eyre!("Guest execution failed: {e:#}"))?;
+
+        if written < -1 {
+            let needed = (-written) as u32;
+            let _ = dealloc.call(&mut store, (out_ptr, out_cap));
+            out_cap = needed;
+            out_ptr = alloc
+                .call(&mut store, out_cap)
+                .map_err(|e| eyre!("Guest output realloc failed: {e}"))?;
+            written = run_bytecode
+                .call(&mut store, (bc_ptr, bc_len, fuel, quantum, out_ptr, out_cap))
+                .map_err(|e| eyre!("Guest execution failed on retry: {e}"))?;
+        }
+
+        if written < 0 {
+            let _ = dealloc.call(&mut store, (bc_ptr, bc_len.max(1)));
+            let _ = dealloc.call(&mut store, (out_ptr, out_cap));
+            return Err(eyre!("Guest run_bytecode failed with code {written}"));
+        }
+
+        let mut out_bytes = vec![0u8; written as usize];
+        memory
+            .read(&store, out_ptr as usize, &mut out_bytes)
+            .map_err(|e| eyre!("Failed reading guest output: {e}"))?;
+
+        let _ = dealloc.call(&mut store, (bc_ptr, bc_len.max(1)));
+        let _ = dealloc.call(&mut store, (out_ptr, out_cap));
+
+        Ok(out_bytes)
+    }
+
     /// Run a Wasm module (source or pre-compiled)
     pub fn run_module(&self, module: &Module) -> Result<()> {
         let mut linker = Linker::new(&self.engine);
@@ -135,15 +366,20 @@ impl OmniBox {
                 wasi,
                 limits,
                 config: self.config.clone(),
+                crossroads: None,
             },
         );
 
         // Apply resource limits to store
         store.limiter(|state| &mut state.limits);
 
-        // Set execution timeout via epoch deadline
-        let timeout_epochs = self.config.limits.max_execution_time.as_secs();
-        store.set_epoch_deadline(timeout_epochs);
+        // Set deterministic CPU fuel budget + wall-clock epoch deadline
+        let secs = self.config.limits.max_execution_time.as_secs().max(1);
+        let fuel_budget = secs.saturating_mul(50_000_000);
+        store
+            .set_fuel(fuel_budget)
+            .map_err(|e| eyre!("Failed to set fuel budget: {e}"))?;
+        store.set_epoch_deadline(secs);
 
         // Instantiate and run (Pooling Allocator makes this fast)
         let instance = linker
@@ -159,6 +395,56 @@ impl OmniBox {
             .map_err(|e| eyre!("Execution failed: {e}"))?;
 
         Ok(())
+    }
+
+    /// Invoke a named exported function on a Wasm module inside the sandbox.
+    ///
+    /// Provides typed scalar FFI (`OduDomain::Coop`) without bypassing Wasmtime's
+    /// fuel, epoch, memory, or `Ofun` capability enforcement.
+    pub fn call_wasm_fn(
+        &self,
+        module: &Module,
+        fn_name: &str,
+        args: &[OmniBoxVal],
+    ) -> Result<Vec<OmniBoxVal>> {
+        let mut linker = Linker::new(&self.engine);
+        p1::add_to_linker_sync(&mut linker, |state: &mut StoreState| &mut state.wasi)
+            .map_err(|e| eyre!("Failed to add WASI to linker: {e}"))?;
+        self.link_ewo_capabilities(&mut linker)?;
+
+        let wasi = self.build_wasi_context()?;
+        let limits = self.build_store_limits();
+        let mut store = Store::new(
+            &self.engine,
+            StoreState {
+                wasi,
+                limits,
+                config: self.config.clone(),
+                crossroads: None,
+            },
+        );
+        store.limiter(|state| &mut state.limits);
+
+        let secs = self.config.limits.max_execution_time.as_secs().max(1);
+        store
+            .set_fuel(secs.saturating_mul(50_000_000))
+            .map_err(|e| eyre!("Failed to set fuel budget: {e}"))?;
+        store.set_epoch_deadline(secs);
+
+        let instance = linker
+            .instantiate(&mut store, module)
+            .map_err(|e| eyre!("Failed to instantiate: {e}"))?;
+        let func = instance
+            .get_func(&mut store, fn_name)
+            .ok_or_else(|| eyre!("Exported Wasm function '{fn_name}' not found"))?;
+
+        let result_len = func.ty(&store).results().len();
+        let wasm_args: Vec<wasmtime::Val> = args.iter().map(OmniBoxVal::to_wasmtime).collect();
+        let mut results = vec![wasmtime::Val::I32(0); result_len];
+        func.call(&mut store, &wasm_args, &mut results)
+            .map_err(|e| eyre!("Wasm call '{fn_name}' failed: {e}"))?;
+
+        results.iter().map(OmniBoxVal::from_wasmtime).collect()
     }
 
     /// Convenience: Load from file and run (Standard JIT path - Slow)
@@ -363,5 +649,112 @@ mod tests {
         // 3. Verify it works
         // (Just ensure module is valid, running requires _start which this empty module lacks)
         assert!(module.exports().count() == 0);
+    }
+
+    #[test]
+    fn test_call_wasm_fn_typed() {
+        let config = SandboxConfig::new(SecurityProfile::Untrusted);
+        let omnibox = OmniBox::new(config).unwrap();
+        let wasm = wat::parse_str(
+            r#"(module
+                (func (export "add") (param i64 i64) (result i64)
+                    local.get 0
+                    local.get 1
+                    i64.add)
+            )"#,
+        )
+        .unwrap();
+        let module = omnibox.compile_module(&wasm).unwrap();
+        let res = omnibox
+            .call_wasm_fn(&module, "add", &[OmniBoxVal::I64(19), OmniBoxVal::I64(23)])
+            .unwrap();
+        assert_eq!(res, vec![OmniBoxVal::I64(42)]);
+    }
+
+    #[test]
+    fn test_crossroads_gate_allows_and_denies_via_single_import() {
+        let config = SandboxConfig::new(SecurityProfile::Untrusted);
+        let omnibox = OmniBox::new(config).unwrap();
+
+        let wasm = wat::parse_str(
+            r#"(module
+                (import "crossroads" "call" (func $cr (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
+                (memory (export "memory") 4)
+                (global $bump (mut i32) (i32.const 1024))
+                (data (i32.const 16) "fo")
+                (func (export "alloc") (param $n i32) (result i32)
+                    (local $p i32)
+                    (local.set $p (global.get $bump))
+                    (global.set $bump (i32.add (local.get $p) (local.get $n)))
+                    (local.get $p)
+                )
+                (func (export "dealloc") (param i32 i32))
+                (func (export "run_bytecode")
+                    (param $bc_ptr i32) (param $bc_len i32)
+                    (param $fuel i64) (param $quantum i64)
+                    (param $out_ptr i32) (param $out_cap i32) (result i32)
+                    (call $cr
+                        (i32.const 4)
+                        (i32.const 16) (i32.const 2)
+                        (local.get $bc_ptr) (local.get $bc_len)
+                        (local.get $out_ptr) (local.get $out_cap))
+                )
+            )"#,
+        )
+        .unwrap();
+        let module = omnibox.compile_module(&wasm).unwrap();
+
+        let allow_handler: CrossroadsHandler = Arc::new(|domain_id, method, args| {
+            assert_eq!(domain_id, 4);
+            assert_eq!(method, "fo");
+            Ok(args.to_vec())
+        });
+        let out = omnibox
+            .run_crossroads_module(&module, b"hello", 1000, 0, allow_handler)
+            .expect("allowed crossroads call should succeed");
+        assert_eq!(out, b"hello");
+
+        let deny_handler: CrossroadsHandler =
+            Arc::new(|_, method, _| Err(format!("denied {method}")));
+        let err = omnibox
+            .run_crossroads_module(&module, b"hello", 1000, 0, deny_handler)
+            .expect_err("denied crossroads call must fail closed");
+        assert!(err.to_string().contains("denied fo"), "{err}");
+    }
+
+    #[test]
+    fn test_crossroads_fuel_exhaustion_traps() {
+        let config = SandboxConfig::new(SecurityProfile::Untrusted);
+        let omnibox = OmniBox::new(config).unwrap();
+
+        let wasm = wat::parse_str(
+            r#"(module
+                (memory (export "memory") 4)
+                (global $bump (mut i32) (i32.const 1024))
+                (func (export "alloc") (param $n i32) (result i32)
+                    (local $p i32)
+                    (local.set $p (global.get $bump))
+                    (global.set $bump (i32.add (local.get $p) (local.get $n)))
+                    (local.get $p)
+                )
+                (func (export "dealloc") (param i32 i32))
+                (func (export "run_bytecode")
+                    (param i32 i32 i64 i64 i32 i32) (result i32)
+                    (loop $l (br $l))
+                    (i32.const 0)
+                )
+            )"#,
+        )
+        .unwrap();
+        let module = omnibox.compile_module(&wasm).unwrap();
+        let handler: CrossroadsHandler = Arc::new(|_, _, _| Ok(Vec::new()));
+        let err = omnibox
+            .run_crossroads_module(&module, b"", 1, 0, handler)
+            .expect_err("infinite loop must exhaust fuel");
+        assert!(
+            err.to_string().to_lowercase().contains("fuel")
+                || err.to_string().contains("Execution failed"),
+            "{err}"
+        );
     }
 }

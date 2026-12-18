@@ -14,7 +14,7 @@ use eyre::{Result, WrapErr};
 use ifa_parser::parse;
 use ifa_types::ast::Program;
 use ifa_vm::IfaValue;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
 #[command(name = "ifa")]
@@ -76,6 +76,34 @@ enum Commands {
         /// Sandbox mode: wasm (OmniBox WASM sandbox), native (Igbale OS sandbox), none (no sandbox)
         #[arg(long, default_value = "none")]
         sandbox: String,
+
+        /// Execution fuel budget (Ẹbọ conserved ticks; halts with FuelExhausted when spent)
+        #[arg(long)]
+        fuel: Option<u64>,
+
+        /// Deterministic cooperative scheduler task quantum (ticks per slice)
+        #[arg(long)]
+        quantum: Option<usize>,
+
+        /// Record all crossroads host calls and SHA-256 chain head to a witness file (JSON)
+        #[arg(long)]
+        witness: Option<PathBuf>,
+
+        /// Sign the recorded witness `chain_head` with Ed25519 (via Irete)
+        #[arg(long, requires = "witness")]
+        sign_witness: bool,
+
+        /// External Ed25519 PKCS#8 private key file to sign the witness (implies --sign-witness)
+        #[arg(long, requires = "witness")]
+        sign_key: Option<PathBuf>,
+
+        /// Replay a witnessed run from a witness file (bypasses host OduRegistry and verifies chain head)
+        #[arg(long, conflicts_with = "witness")]
+        replay: Option<PathBuf>,
+
+        /// Trusted external Ed25519 public key file to verify the witness signature during --replay
+        #[arg(long, requires = "replay")]
+        verify_key: Option<PathBuf>,
     },
 
     /// Compile to bytecode (.ifab)
@@ -137,6 +165,34 @@ enum Commands {
         /// Allow Polyglot FFI for Python
         #[arg(long)]
         allow_python: bool,
+
+        /// Execution fuel budget (Ẹbọ conserved ticks; halts with FuelExhausted when spent)
+        #[arg(long)]
+        fuel: Option<u64>,
+
+        /// Deterministic cooperative scheduler task quantum (ticks per slice)
+        #[arg(long)]
+        quantum: Option<usize>,
+
+        /// Record all crossroads host calls and SHA-256 chain head to a witness file (JSON)
+        #[arg(long)]
+        witness: Option<PathBuf>,
+
+        /// Sign the recorded witness `chain_head` with Ed25519 (via Irete)
+        #[arg(long, requires = "witness")]
+        sign_witness: bool,
+
+        /// External Ed25519 PKCS#8 private key file to sign the witness (implies --sign-witness)
+        #[arg(long, requires = "witness")]
+        sign_key: Option<PathBuf>,
+
+        /// Replay a witnessed run from a witness file (bypasses host OduRegistry and verifies chain head)
+        #[arg(long, conflicts_with = "witness")]
+        replay: Option<PathBuf>,
+
+        /// Trusted external Ed25519 public key file to verify the witness signature during --replay
+        #[arg(long, requires = "replay")]
+        verify_key: Option<PathBuf>,
     },
 
     /// Build native executable
@@ -252,6 +308,9 @@ enum Commands {
         /// Verbose output
         #[arg(short, long)]
         verbose: bool,
+        /// Collect and report line execution coverage
+        #[arg(long)]
+        coverage: bool,
     },
 
     /// Zero-Config Deployment scanner
@@ -468,6 +527,238 @@ fn cli_args_value(args: Vec<String>) -> IfaValue {
     IfaValue::list(args.into_iter().map(IfaValue::str).collect())
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct WitnessFile {
+    bytecode_hash: u64,
+    chain_head: [u8; 32],
+    events_bincode: Vec<u8>,
+    #[serde(default)]
+    public_key: Option<Vec<u8>>,
+    #[serde(default)]
+    signature: Option<Vec<u8>>,
+}
+
+fn witness_signing_payload(bytecode_hash: u64, chain_head: &[u8; 32]) -> Vec<u8> {
+    let mut msg = Vec::with_capacity(8 + 32);
+    msg.extend_from_slice(&bytecode_hash.to_le_bytes());
+    msg.extend_from_slice(chain_head);
+    msg
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_vm_with_options(
+    bytecode: &ifa_vm::Bytecode,
+    caps: ifa_sandbox::CapabilitySet,
+    args: Vec<String>,
+    fuel: Option<u64>,
+    quantum: Option<usize>,
+    witness: Option<&std::path::Path>,
+    sign_witness: bool,
+    sign_key: Option<&std::path::Path>,
+    replay: Option<&std::path::Path>,
+    verify_key: Option<&std::path::Path>,
+) -> Result<std::result::Result<Option<String>, (Option<i32>, String)>> {
+    let mut vm = ifa_vm::IfaVM::new();
+    if let Some(f) = fuel {
+        vm.set_fuel(f);
+    }
+    if let Some(q) = quantum {
+        vm = vm.with_task_quantum(q);
+    }
+
+fn load_verified_witness(
+    bytecode: &ifa_vm::Bytecode,
+    replay_path: &Path,
+    verify_key: Option<&Path>,
+) -> Result<(ifa_vm::witness::WitnessLog, [u8; 32])> {
+    let raw = std::fs::read_to_string(replay_path).map_err(|e| {
+        color_eyre::eyre::eyre!(
+            "Failed to read witness file '{}': {}",
+            replay_path.display(),
+            e
+        )
+    })?;
+    let wf: WitnessFile = serde_json::from_str(&raw).map_err(|e| {
+        color_eyre::eyre::eyre!(
+            "Invalid witness file '{}': {}",
+            replay_path.display(),
+            e
+        )
+    })?;
+    let actual_hash = bytecode.hash();
+    if wf.bytecode_hash != actual_hash {
+        return Err(color_eyre::eyre::eyre!(
+            "Witness bytecode hash mismatch: expected {:#x}, got {:#x}",
+            wf.bytecode_hash,
+            actual_hash
+        ));
+    }
+    if let Some(verify_path) = verify_key {
+        let trusted_pub = std::fs::read(verify_path).map_err(|e| {
+            color_eyre::eyre::eyre!(
+                "Failed to read trusted public key '{}': {}",
+                verify_path.display(),
+                e
+            )
+        })?;
+        let sig = wf.signature.as_ref().ok_or_else(|| {
+            color_eyre::eyre::eyre!(
+                "Witness '{}' is unsigned, but --verify-key was provided",
+                replay_path.display()
+            )
+        })?;
+        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+        let payload = witness_signing_payload(wf.bytecode_hash, &wf.chain_head);
+        let ok = irete
+            .ed25519_verify(&trusted_pub, &payload, sig)
+            .map_err(|e| color_eyre::eyre::eyre!("Witness signature check error: {}", e))?;
+        if !ok {
+            return Err(color_eyre::eyre::eyre!(
+                "Witness Ed25519 signature verification failed against '{}'",
+                verify_path.display()
+            ));
+        }
+    } else if let (Some(pub_key), Some(sig)) = (&wf.public_key, &wf.signature) {
+        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+        let payload = witness_signing_payload(wf.bytecode_hash, &wf.chain_head);
+        let ok = irete
+            .ed25519_verify(pub_key, &payload, sig)
+            .map_err(|e| color_eyre::eyre::eyre!("Witness signature check error: {}", e))?;
+        if !ok {
+            return Err(color_eyre::eyre::eyre!(
+                "Witness Ed25519 signature verification failed for '{}'",
+                replay_path.display()
+            ));
+        }
+    }
+    let events = ifa_vm::witness::WitnessLog::decode_events(&wf.events_bincode)
+        .map_err(|e| color_eyre::eyre::eyre!("Invalid witness event payload: {}", e))?;
+    let log = ifa_vm::witness::WitnessLog::replay(wf.bytecode_hash, events);
+    Ok((log, wf.chain_head))
+}
+
+fn persist_witness_file(
+    log: &ifa_vm::witness::WitnessLog,
+    witness_path: &Path,
+    sign_witness: bool,
+    sign_key: Option<&Path>,
+) -> Result<()> {
+    let (public_key, signature) = if let Some(key_path) = sign_key {
+        let priv_key = std::fs::read(key_path).map_err(|e| {
+            color_eyre::eyre::eyre!(
+                "Failed to read signing key '{}': {}",
+                key_path.display(),
+                e
+            )
+        })?;
+        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+        let payload = witness_signing_payload(log.bytecode_hash, &log.chain_head);
+        let sig = irete
+            .ed25519_sign(&priv_key, &payload)
+            .map_err(|e| color_eyre::eyre::eyre!("Witness signing failed: {}", e))?;
+        (None, Some(sig))
+    } else if sign_witness {
+        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+        let (priv_key, pub_key) = irete
+            .ed25519_generate()
+            .map_err(|e| color_eyre::eyre::eyre!("Witness keygen failed: {}", e))?;
+        let payload = witness_signing_payload(log.bytecode_hash, &log.chain_head);
+        let sig = irete
+            .ed25519_sign(&priv_key, &payload)
+            .map_err(|e| color_eyre::eyre::eyre!("Witness signing failed: {}", e))?;
+        (Some(pub_key), Some(sig))
+    } else {
+        (None, None)
+    };
+
+    let events_bincode = log
+        .encode_events()
+        .map_err(|e| color_eyre::eyre::eyre!("Failed to encode witness events: {}", e))?;
+    let wf = WitnessFile {
+        bytecode_hash: log.bytecode_hash,
+        chain_head: log.chain_head,
+        events_bincode,
+        public_key,
+        signature,
+    };
+    let json = serde_json::to_string_pretty(&wf)?;
+    std::fs::write(witness_path, json).map_err(|e| {
+        color_eyre::eyre::eyre!(
+            "Failed to write witness file '{}': {}",
+            witness_path.display(),
+            e
+        )
+    })?;
+    Ok(())
+}
+
+    let expected_replay_head = if let Some(replay_path) = replay {
+        let (log, head) = load_verified_witness(bytecode, replay_path, verify_key)?;
+        vm = vm.with_witness_replay(log);
+        Some(head)
+    } else {
+        let mut registry = ifa_std::vm_registry::StdRegistry::new();
+        registry.set_capabilities(caps);
+        vm = vm.with_registry(Box::new(registry));
+        if witness.is_some() {
+            vm = vm.with_witness_record(bytecode);
+        }
+        None
+    };
+
+    vm.set_global("sys.args", cli_args_value(args));
+    let exec_outcome: std::result::Result<Option<String>, (Option<i32>, String)> =
+        match vm.execute_to_completion(bytecode) {
+            Ok(v) => {
+                if let Some(expected_head) = expected_replay_head {
+                    let verified = vm
+                        .witness_log()
+                        .map(|log| log.verify_head(&expected_head))
+                        .unwrap_or(false);
+                    if !verified {
+                        Err((
+                            None,
+                            "Witness replay verification failed: chain_head mismatch".into(),
+                        ))
+                    } else if !matches!(v, ifa_types::IfaValue::Null) {
+                        Ok(Some(v.to_string()))
+                    } else {
+                        Ok(None)
+                    }
+                } else if !matches!(v, ifa_types::IfaValue::Null) {
+                    Ok(Some(v.to_string()))
+                } else {
+                    Ok(None)
+                }
+            }
+            Err(ifa_types::IfaError::Exit(code)) => Err((Some(code), String::new())),
+            Err(e) => {
+                let bt = vm.format_backtrace(bytecode);
+                if bt.is_empty() {
+                    Err((None, e.to_string()))
+                } else {
+                    Err((None, format!("{e}\nBacktrace:\n{bt}")))
+                }
+            }
+        };
+
+    if let Some(witness_path) = witness
+        && let Some(log) = vm.witness_log()
+    {
+        persist_witness_file(log, witness_path, sign_witness, sign_key)?;
+    }
+
+    Ok(exec_outcome)
+}
+
 fn main() -> Result<()> {
     // The parser, the Babalawo analyzer and the compiler are all recursive
     // descent. A call expression in value position (`ayanmo x = f(1);`,
@@ -494,6 +785,203 @@ fn main() -> Result<()> {
         // message was already printed by the default hook.
         Err(_) => std::process::exit(101),
     }
+}
+
+#[cfg(has_wasm_guest)]
+fn execute_wasm_omnibox(
+    bytecode: &ifa_vm::Bytecode,
+    caps: ifa_sandbox::CapabilitySet,
+    fuel: u64,
+    quantum: u64,
+    witness: Option<&Path>,
+    replay: Option<&Path>,
+    sign_witness: bool,
+    sign_key: Option<&Path>,
+    verify_key: Option<&Path>,
+) -> Result<Option<String>> {
+    use ifa_vm::native::{OduRegistry, VmContext};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(serde::Deserialize)]
+    struct WasmGuestRunResult {
+        ok: Option<String>,
+        error: Option<String>,
+        witness_head: Option<String>,
+    }
+
+    const GUEST_WASM: &[u8] = include_bytes!(env!("IFA_WASM_GUEST_WASM"));
+
+    let (initial_log, expected_replay_head) = if let Some(replay_path) = replay {
+        let (log, head) = load_verified_witness(bytecode, replay_path, verify_key)?;
+        (Some(log), Some(head))
+    } else if witness.is_some() {
+        (
+            Some(ifa_vm::witness::WitnessLog::record(bytecode.hash())),
+            None,
+        )
+    } else {
+        (None, None)
+    };
+    let witness_state = Arc::new(Mutex::new(initial_log));
+    let call_seq = Arc::new(AtomicUsize::new(0));
+
+    let mut config = ifa_sandbox::SandboxConfig::new(ifa_sandbox::SecurityProfile::Standard);
+    config.capabilities = caps.clone();
+
+    let omnibox = ifa_sandbox::OmniBox::new(config)
+        .map_err(|e| color_eyre::eyre::eyre!("Failed to initialize OmniBox: {e}"))?;
+    let module = omnibox
+        .compile_module(GUEST_WASM)
+        .map_err(|e| color_eyre::eyre::eyre!("Failed to compile headless VM guest: {e}"))?;
+
+    let mut registry = ifa_std::vm_registry::StdRegistry::new();
+    registry.set_capabilities(caps);
+    let registry = Arc::new(registry);
+    let host_vm = Arc::new(Mutex::new(ifa_vm::IfaVM::new()));
+    let bc_arc = Arc::new(bytecode.clone());
+    let witness_handler_state = Arc::clone(&witness_state);
+    let seq_handler = Arc::clone(&call_seq);
+
+    let handler: ifa_sandbox::CrossroadsHandler = Arc::new(move |domain_id, method, args_bytes| {
+        if method == "__check_effect__" {
+            let res: std::result::Result<(), String> = if expected_replay_head.is_some() {
+                Ok(())
+            } else {
+                registry
+                    .check_effect(domain_id as u8)
+                    .map_err(|e| e.to_string())
+            };
+            return bincode::serialize(&res).map_err(|e| e.to_string());
+        }
+        if method == "__register_taboo__" {
+            if let Some(&target_domain) = args_bytes.first() {
+                registry.register_taboo(domain_id as u8, target_domain);
+            }
+            let res: std::result::Result<(), String> = Ok(());
+            return bincode::serialize(&res).map_err(|e| e.to_string());
+        }
+
+        let args: Vec<ifa_types::IfaValue> =
+            bincode::deserialize(args_bytes).map_err(|e| format!("Bad crossroads args: {e}"))?;
+        let tick = seq_handler.fetch_add(1, Ordering::Relaxed);
+
+        if expected_replay_head.is_some() {
+            let mut w_guard = witness_handler_state
+                .lock()
+                .map_err(|_| "Witness lock poisoned".to_string())?;
+            if let Some(ref mut log) = *w_guard {
+                let call_res = match log.next_replay_event(tick, domain_id as u8, method, &args) {
+                    Ok(ifa_types::IfaValue::Result(ref payload)) => match &**payload {
+                        ifa_types::value_union::ResultPayload::Ibi(ifa_types::IfaValue::Str(s))
+                            if s.starts_with("__ERR__:") =>
+                        {
+                            Err(s.trim_start_matches("__ERR__:").to_string())
+                        }
+                        _ => Ok(ifa_types::IfaValue::Result(payload.clone())),
+                    },
+                    Ok(v) => Ok(v),
+                    Err(e) => Err(e.to_string()),
+                };
+                return bincode::serialize(&call_res).map_err(|e| e.to_string());
+            }
+        }
+
+        let args_for_witness = if witness_handler_state
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|l| l.mode))
+            == Some(ifa_vm::witness::WitnessMode::Record)
+        {
+            Some(args.clone())
+        } else {
+            None
+        };
+
+        let mut vm_guard = host_vm
+            .lock()
+            .map_err(|_| "Host VM lock poisoned".to_string())?;
+        let mut ctx = VmContext {
+            vm: &mut vm_guard,
+            bytecode: &bc_arc,
+        };
+        let call_res: std::result::Result<ifa_types::IfaValue, String> = registry
+            .call(domain_id as u8, method, args, &mut ctx)
+            .map_err(|e| e.to_string());
+
+        if let Some(recorded_args) = args_for_witness {
+            let mut w_guard = witness_handler_state
+                .lock()
+                .map_err(|_| "Witness lock poisoned".to_string())?;
+            if let Some(ref mut log) = *w_guard {
+                match &call_res {
+                    Ok(val) => {
+                        log.record_event(tick, domain_id as u8, method, &recorded_args, val)
+                            .map_err(|e| e.to_string())?;
+                    }
+                    Err(err_msg) => {
+                        let err_val = ifa_types::IfaValue::ibi(ifa_types::IfaValue::str(format!(
+                            "__ERR__:{err_msg}"
+                        )));
+                        log.record_event(tick, domain_id as u8, method, &recorded_args, &err_val)
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+        }
+
+        bincode::serialize(&call_res).map_err(|e| e.to_string())
+    });
+
+    let bc_bytes = bincode::serialize(bytecode)
+        .map_err(|e| color_eyre::eyre::eyre!("Failed to serialize bytecode for OmniBox: {e}"))?;
+    let out_bytes = omnibox
+        .run_crossroads_module(&module, &bc_bytes, fuel, quantum, handler)
+        .map_err(|e| color_eyre::eyre::eyre!("OmniBox execution failed: {e}"))?;
+    let res: WasmGuestRunResult = serde_json::from_slice(&out_bytes)
+        .map_err(|e| color_eyre::eyre::eyre!("Invalid OmniBox guest output: {e}"))?;
+
+    if let Some(head) = res.witness_head {
+        eprintln!("OmniBox witness head: {head}");
+    }
+
+    let w_guard = witness_state
+        .lock()
+        .map_err(|_| color_eyre::eyre::eyre!("Witness lock poisoned"))?;
+    if let (Some(expected_head), Some(log)) = (expected_replay_head, w_guard.as_ref())
+        && !log.verify_head(&expected_head)
+    {
+        return Err(color_eyre::eyre::eyre!(
+            "OmniBox witness replay verification failed: chain_head mismatch"
+        ));
+    }
+    if let (Some(witness_path), Some(log)) = (witness, w_guard.as_ref()) {
+        persist_witness_file(log, witness_path, sign_witness, sign_key)?;
+    }
+
+    if let Some(err) = res.error {
+        return Err(color_eyre::eyre::eyre!("WASM VM error: {err}"));
+    }
+    Ok(res.ok)
+}
+
+#[cfg(not(has_wasm_guest))]
+fn execute_wasm_omnibox(
+    _bytecode: &ifa_vm::Bytecode,
+    _caps: ifa_sandbox::CapabilitySet,
+    _fuel: u64,
+    _quantum: u64,
+    _witness: Option<&Path>,
+    _replay: Option<&Path>,
+    _sign_witness: bool,
+    _sign_key: Option<&Path>,
+    _verify_key: Option<&Path>,
+) -> Result<Option<String>> {
+    Err(color_eyre::eyre::eyre!(
+        "WASM sandbox (`--sandbox wasm`) requires the headless guest artifact `ifa_wasm_guest.wasm` \
+         (install `wasm32-unknown-unknown` via `rustup target add wasm32-unknown-unknown` and build \
+         `ifa-wasm-guest --release`). Refusing to run untrusted code on the host VM."
+    ))
 }
 
 fn is_known_subcommand(arg: &str) -> bool {
@@ -533,6 +1021,13 @@ fn run_cli() -> Result<()> {
             allow_js,
             allow_python,
             sandbox,
+            fuel,
+            quantum,
+            witness,
+            sign_witness,
+            sign_key,
+            replay,
+            verify_key,
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
 
@@ -570,10 +1065,10 @@ fn run_cli() -> Result<()> {
                 if !allow_env.is_empty() {
                     caps.grant(Ofun::Environment { keys: allow_env });
                 }
-                if allow_time {
+                if allow_time || sandbox == "none" {
                     caps.grant(Ofun::Time);
                 }
-                if allow_random {
+                if allow_random || sandbox == "none" {
                     caps.grant(Ofun::Random);
                 }
                 if allow_js {
@@ -634,23 +1129,31 @@ fn run_cli() -> Result<()> {
                 compile_res.map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?;
 
             // Handle sandbox modes
-            let enforce_wasm_timeout = sandbox == "wasm";
             match sandbox.as_str() {
                 "wasm" => {
-                    use ifa_sandbox::{SandboxConfig, SecurityProfile};
-
-                    println!("Running in OmniBox (WASM) sandbox (30s timeout)...");
-
-                    // Create sandbox config from capabilities
-                    let mut config = SandboxConfig::new(SecurityProfile::Standard);
-                    config.capabilities = caps.clone();
-                    config.force_wasm = true;
-
-                    // Note: Full WASM execution would compile .ifa to .wasm first
-                    // For now, we run on VM with capability restrictions and a 30s timeout
-                    println!(
-                        "   (WASM compilation not yet implemented - using capability enforcement + 30s timeout)"
-                    );
+                    if !args.is_empty() {
+                        return Err(color_eyre::eyre::eyre!(
+                            "`--sandbox wasm` does not yet support script arguments."
+                        ));
+                    }
+                    let val = execute_wasm_omnibox(
+                        &bytecode,
+                        caps,
+                        fuel.unwrap_or(0),
+                        quantum.unwrap_or(0) as u64,
+                        witness.as_deref(),
+                        replay.as_deref(),
+                        sign_witness,
+                        sign_key.as_deref(),
+                        verify_key.as_deref(),
+                    )?;
+                    if let Some(s) = val {
+                        println!("{}", s);
+                    }
+                    println!();
+                    println!("---");
+                    println!("Program completed successfully");
+                    return Ok(());
                 }
                 "native" => {
                     println!("Running in Igbale (native OS) sandbox...");
@@ -664,52 +1167,18 @@ fn run_cli() -> Result<()> {
                 }
             }
 
-            let exec_outcome: Result<Option<String>, (Option<i32>, String)> = if enforce_wasm_timeout {
-                let (tx, rx) = std::sync::mpsc::channel();
-                std::thread::spawn(move || {
-                    let mut registry = ifa_std::vm_registry::StdRegistry::new();
-                    registry.set_capabilities(caps);
-                    let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
-                    vm.set_global("sys.args", cli_args_value(args));
-                    let outcome = match vm.execute_to_completion(&bytecode) {
-                        Ok(v) => {
-                            if !matches!(v, ifa_types::IfaValue::Null) {
-                                Ok(Some(v.to_string()))
-                            } else {
-                                Ok(None)
-                            }
-                        }
-                        Err(ifa_types::IfaError::Exit(code)) => Err((Some(code), String::new())),
-                        Err(e) => Err((None, e.to_string())),
-                    };
-                    let _ = tx.send(outcome);
-                });
-                match rx.recv_timeout(std::time::Duration::from_secs(30)) {
-                    Ok(res) => res,
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        Err((None, "OmniBox sandbox execution timed out after 30s".into()))
-                    }
-                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                        Err((None, "OmniBox sandbox worker panicked".into()))
-                    }
-                }
-            } else {
-                let mut registry = ifa_std::vm_registry::StdRegistry::new();
-                registry.set_capabilities(caps);
-                let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
-                vm.set_global("sys.args", cli_args_value(args));
-                match vm.execute_to_completion(&bytecode) {
-                    Ok(v) => {
-                        if !matches!(v, ifa_types::IfaValue::Null) {
-                            Ok(Some(v.to_string()))
-                        } else {
-                            Ok(None)
-                        }
-                    }
-                    Err(ifa_types::IfaError::Exit(code)) => Err((Some(code), String::new())),
-                    Err(e) => Err((None, e.to_string())),
-                }
-            };
+            let exec_outcome = execute_vm_with_options(
+                &bytecode,
+                caps,
+                args,
+                fuel,
+                quantum,
+                witness.as_deref(),
+                sign_witness,
+                sign_key.as_deref(),
+                replay.as_deref(),
+                verify_key.as_deref(),
+            )?;
 
             match exec_outcome {
                 Ok(val) => {
@@ -823,6 +1292,13 @@ fn run_cli() -> Result<()> {
             allow_random,
             allow_js,
             allow_python,
+            fuel,
+            quantum,
+            witness,
+            sign_witness,
+            sign_key,
+            replay,
+            verify_key,
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
             println!("⚡ Running bytecode: {}", file.display());
@@ -906,21 +1382,28 @@ fn run_cli() -> Result<()> {
             let bytecode = ifa_vm::Bytecode::from_bytes(&bytes)
                 .map_err(|e| color_eyre::eyre::eyre!("Invalid bytecode: {}", e))?;
 
-            // Execute in VM with standard library
-            let mut registry = ifa_std::vm_registry::StdRegistry::new();
-            registry.set_capabilities(caps);
-            let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
-            vm.set_global("sys.args", cli_args_value(args));
-            match vm.execute_to_completion(&bytecode) {
-                Ok(result) => {
-                    if !matches!(result, ifa_types::IfaValue::Null) {
-                        println!("{}", result);
-                    }
+            // Execute in VM with standard library (and optional fuel/quantum/witness/replay)
+            let exec_outcome = execute_vm_with_options(
+                &bytecode,
+                caps,
+                args,
+                fuel,
+                quantum,
+                witness.as_deref(),
+                sign_witness,
+                sign_key.as_deref(),
+                replay.as_deref(),
+                verify_key.as_deref(),
+            )?;
+            match exec_outcome {
+                Ok(Some(result)) => {
+                    println!("{}", result);
                 }
-                Err(ifa_types::IfaError::Exit(code)) => {
+                Ok(None) => {}
+                Err((Some(code), _)) => {
                     std::process::exit(code);
                 }
-                Err(e) => {
+                Err((None, e)) => {
                     println!("Runtime error: {}", e);
                     std::process::exit(1);
                 }
@@ -1623,13 +2106,8 @@ lto = true
         Commands::Fmt {
             file,
             check,
-            unstable,
+            unstable: _,
         } => {
-            if !unstable {
-                color_eyre::eyre::bail!(
-                    "`ifa fmt` is experimental and requires `--unstable`."
-                );
-            }
             let source = std::fs::read_to_string(&file).wrap_err("Failed to read file")?;
 
             use ifa_fmt::{FormatterConfig, format};
@@ -1950,7 +2428,11 @@ lto = true
             Ok(())
         }
 
-        Commands::Test { path, verbose } => {
+        Commands::Test {
+            path,
+            verbose,
+            coverage,
+        } => {
             use ifa_vm::parse;
 
             println!("idanwo: Running tests...");
@@ -1986,13 +2468,15 @@ lto = true
 
             let mut passed = 0;
             let mut failed = 0;
+            let mut total_lines_covered: usize = 0;
+            let mut total_lines_all: usize = 0;
             let start = std::time::Instant::now();
 
             for file in &test_files {
                 let name = file.display().to_string();
                 print!("  {} ... ", name);
 
-                if let Some(passed_cached) = cache_manager.check_cache("test", file) {
+                if !coverage && let Some(passed_cached) = cache_manager.check_cache("test", file) {
                     if passed_cached {
                         println!("ok (cached)");
                         passed += 1;
@@ -2044,7 +2528,19 @@ lto = true
                                     .collect();
 
                                 let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
-                                match vm.execute(&bytecode) {
+                                if coverage {
+                                    vm.enable_coverage();
+                                }
+                                let exec_res = vm.execute(&bytecode);
+                                if coverage && let Some(cov) = vm.coverage_lines() {
+                                    let file_lines = source.lines().count().max(1);
+                                    total_lines_covered += cov.len();
+                                    total_lines_all += file_lines;
+                                    if verbose {
+                                        print!("[{}/{} lines] ", cov.len(), file_lines);
+                                    }
+                                }
+                                match exec_res {
                                     Ok(_) => {
                                         if expects.is_empty() {
                                             println!("ok");
@@ -2130,6 +2626,13 @@ lto = true
                 println!("{} tests passed in {:.2?}", passed, duration);
             } else {
                 println!("✗ {} passed, {} failed in {:.2?}", passed, failed, duration);
+            }
+            if coverage && total_lines_all > 0 {
+                let pct = (total_lines_covered as f64 / total_lines_all as f64) * 100.0;
+                println!(
+                    "Coverage: {}/{} lines executed ({:.1}%)",
+                    total_lines_covered, total_lines_all, pct
+                );
             }
 
             if failed > 0 {

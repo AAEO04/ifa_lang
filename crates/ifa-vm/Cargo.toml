@@ -54,9 +54,7 @@ serde_json = "1.0"
 
 # Crypto for handlers (lightweight)
 sha2 = "0.10"
-getrandom = { version = "0.2", features = ["std", "js"] }
 base64 = "0.22"
-uuid = { workspace = true, optional = false }
 
 # Network for handlers (optional, blocking)
 ureq = { version = "2.9", optional = true }
@@ -81,6 +79,7 @@ proptest = "1.4"
 criterion = { version = "0.5", features = ["html_reports"] }
 ifa-compiler = { path = "../ifa-compiler" }
 ifa-parser = { path = "../ifa-parser" }
+ifa-babalawo = { path = "../ifa-babalawo" }
 ifa-std = { path = "../ifa-std", features = ["network", "database", "tui", "async_runtime", "parallel", "gpu", "persistence", "html", "crypto"] }
 
 [[bench]]

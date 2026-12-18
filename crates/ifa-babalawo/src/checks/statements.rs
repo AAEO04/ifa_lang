@@ -248,7 +248,7 @@ pub(crate) fn check_statement(
             visibility: _,
             effects,
             return_type: _,
-            is_iranti: _,
+            is_iranti,
         } => {
             // Register params as used (they are implicitly used by the caller)
             let mut seen_optional = false;
@@ -272,7 +272,11 @@ pub(crate) fn check_statement(
 
             let is_async = effects.contains(&ifa_types::ast::Effect::Async);
             ctx.enter_function(name, is_async);
-            ctx.effect_checker.enter_function(effects.clone());
+            let mut fn_effects = effects.clone();
+            if *is_iranti && !fn_effects.contains(&ifa_types::ast::Effect::Pure) {
+                fn_effects.push(ifa_types::ast::Effect::Pure);
+            }
+            ctx.effect_checker.enter_function(fn_effects);
 
             for s in body {
                 check_statement(s, ctx, baba, file);
@@ -307,12 +311,18 @@ pub(crate) fn check_statement(
             ctx.exit_function();
         }
 
-        Statement::OduDef { name, body, .. } => {
-            ctx.enter_domain(name);
-            for s in body {
-                check_statement(s, ctx, baba, file);
-            }
-            ctx.exit_domain();
+        Statement::EnumDef {
+            name,
+            variants,
+            visibility,
+            span,
+            ..
+        } => {
+            ctx.define_var(name, span.clone(), *visibility);
+            ctx.enum_defs.insert(
+                name.clone(),
+                variants.iter().map(|v| v.name.clone()).collect(),
+            );
         }
 
         Statement::IwaDef(def) => {
@@ -422,23 +432,143 @@ pub(crate) fn check_statement(
             check_expression(&condition, ctx, baba, file, span);
 
             let mut has_wildcard = false;
+            let mut has_ire = false;
+            let mut has_ibi = false;
+            let mut matched_variants: std::collections::HashMap<String, std::collections::HashSet<String>> =
+                std::collections::HashMap::new();
             for arm in arms {
-                if matches!(arm.pattern, ifa_types::ast::MatchPattern::Wildcard) {
-                    has_wildcard = true;
+                let mut bound_arm_vars: Vec<String> = Vec::new();
+                match &arm.pattern {
+                    ifa_types::ast::MatchPattern::Wildcard => {
+                        has_wildcard = true;
+                    }
+                    ifa_types::ast::MatchPattern::Ire(binding) => {
+                        has_ire = true;
+                        if let Some(var) = binding {
+                            if !ctx.defined_vars.contains_key(var) {
+                                bound_arm_vars.push(var.clone());
+                            }
+                            ctx.define_var(
+                                var,
+                                span.clone(),
+                                ifa_types::ast::Visibility::Private,
+                            );
+                        }
+                    }
+                    ifa_types::ast::MatchPattern::Ibi(binding) => {
+                        has_ibi = true;
+                        if let Some(var) = binding {
+                            if !ctx.defined_vars.contains_key(var) {
+                                bound_arm_vars.push(var.clone());
+                            }
+                            ctx.define_var(
+                                var,
+                                span.clone(),
+                                ifa_types::ast::Visibility::Private,
+                            );
+                        }
+                    }
+                    ifa_types::ast::MatchPattern::List(bindings) => {
+                        for var in bindings.iter().flatten() {
+                            if !ctx.defined_vars.contains_key(var) {
+                                bound_arm_vars.push(var.clone());
+                            }
+                            ctx.define_var(
+                                var,
+                                span.clone(),
+                                ifa_types::ast::Visibility::Private,
+                            );
+                        }
+                    }
+                    ifa_types::ast::MatchPattern::Variant {
+                        enum_name,
+                        variant_name,
+                        bindings,
+                    } => {
+                        if arm.guard.is_none() {
+                            matched_variants
+                                .entry(enum_name.clone())
+                                .or_default()
+                                .insert(variant_name.clone());
+                        }
+                        for var in bindings.iter().flatten() {
+                            if !ctx.defined_vars.contains_key(var) {
+                                bound_arm_vars.push(var.clone());
+                            }
+                            ctx.define_var(
+                                var,
+                                span.clone(),
+                                ifa_types::ast::Visibility::Private,
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+                if let Some(guard) = &arm.guard {
+                    check_expression(guard, ctx, baba, file, span);
                 }
                 for s in &arm.body {
                     check_statement(s, ctx, baba, file);
                 }
+                for var in bound_arm_vars {
+                    ctx.defined_vars.remove(&var);
+                    ctx.var_types.remove(&var);
+                    ctx.var_visibility.remove(&var);
+                    ctx.var_domain.remove(&var);
+                    ctx.used_vars.remove(&var);
+                }
             }
 
-            if !has_wildcard {
-                baba.warning(
-                    "NON_EXHAUSTIVE_MATCH",
-                    "Match block may not be exhaustive. Consider adding a '_' wildcard arm.",
-                    file,
-                    span.line,
-                    span.column,
-                );
+            let mut missing_variants: Vec<String> = Vec::new();
+            let mut all_enum_variants_covered = false;
+            if !has_wildcard && !matched_variants.is_empty() {
+                for (enum_name, covered) in &matched_variants {
+                    if let Some(all_variants) = ctx.enum_defs.get(enum_name) {
+                        let missing: Vec<String> = all_variants
+                            .iter()
+                            .filter(|v| !covered.contains(*v))
+                            .map(|v| format!("{enum_name}.{v}"))
+                            .collect();
+                        if missing.is_empty() {
+                            all_enum_variants_covered = true;
+                        } else {
+                            missing_variants.extend(missing);
+                        }
+                    }
+                }
+            }
+
+            let is_exhaustive =
+                has_wildcard || (has_ire && has_ibi) || (all_enum_variants_covered && missing_variants.is_empty());
+            if !is_exhaustive {
+                if has_ire || has_ibi {
+                    baba.error(
+                        "NON_EXHAUSTIVE_MATCH",
+                        "Match on Ire/Ibi must handle both Ire(...) and Ibi(...) (or include a '_' wildcard arm).",
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                } else if !missing_variants.is_empty() {
+                    baba.warning(
+                        "NON_EXHAUSTIVE_MATCH",
+                        &format!(
+                            "Match on enum is not exhaustive; missing variant(s): {}",
+                            missing_variants.join(", ")
+                        ),
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                } else {
+                    baba.warning(
+                        "NON_EXHAUSTIVE_MATCH",
+                        "Match block may not be exhaustive. Consider adding a '_' wildcard arm.",
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
             }
         }
 
@@ -691,6 +821,17 @@ pub(crate) fn check_assign_target(
                         "Cannot mutate captured variable '{}' inside parallel body",
                         name
                     ),
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+        }
+        AssignTarget::Field { object, .. } => {
+            if !ctx.defined_vars.contains_key(object.as_str()) {
+                baba.error(
+                    "UNDEFINED_VARIABLE",
+                    &format!("Variable '{}' used before declaration", object),
                     file,
                     span.line,
                     span.column,

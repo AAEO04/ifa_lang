@@ -368,72 +368,76 @@ impl Ika {
 
     #[cfg(feature = "html")]
     /// Strip all HTML tags and return the plain text content (mọ́ — to clean).
-    pub fn mo(&self, html: &str) -> String {
+    pub fn mo(&self, html: &str) -> IfaResult<String> {
         self.tumo_html(html)
     }
 
     #[cfg(feature = "html")]
     /// Parse and sanitize HTML — extract all text nodes (túmọ̀_html).
-    pub fn tumo_html(&self, html: &str) -> String {
-        let dom = tl::parse(html, tl::ParserOptions::default()).unwrap();
+    pub fn tumo_html(&self, html: &str) -> IfaResult<String> {
+        let dom = tl::parse(html, tl::ParserOptions::default())
+            .map_err(|e| IfaError::Custom(format!("HTML parse error: {e}")))?;
         let mut text = String::new();
         for node in dom.nodes() {
             if let Some(t) = node.as_raw() {
                 text.push_str(&t.as_utf8_str());
             }
         }
-        text
+        Ok(text)
     }
 
     #[cfg(feature = "html")]
     /// Query selector — returns text content of all matching nodes (wáà — to look for).
     ///
     /// `ika.wa(html, "p")` → `["Para 1", "Para 2"]`
-    pub fn wa_html(&self, html: &str, selector: &str) -> Vec<String> {
-        let dom = tl::parse(html, tl::ParserOptions::default()).unwrap();
+    pub fn wa_html(&self, html: &str, selector: &str) -> IfaResult<Vec<String>> {
+        let dom = tl::parse(html, tl::ParserOptions::default())
+            .map_err(|e| IfaError::Custom(format!("HTML parse error: {e}")))?;
         let parser = dom.parser();
         let mut results = Vec::new();
         if let Some(handle) = dom.query_selector(selector) {
             for node in handle {
-                let text = node.get(parser).unwrap().inner_text(parser);
-                results.push(text.to_string());
+                if let Some(n) = node.get(parser) {
+                    results.push(n.inner_text(parser).to_string());
+                }
             }
         }
-        results
+        Ok(results)
     }
 
     #[cfg(feature = "html")]
     /// Get title of an HTML document (orúkọ).
-    pub fn oruko_html(&self, html: &str) -> String {
-        self.wa_html(html, "title")
+    pub fn oruko_html(&self, html: &str) -> IfaResult<String> {
+        Ok(self
+            .wa_html(html, "title")?
             .into_iter()
             .next()
-            .unwrap_or_default()
+            .unwrap_or_default())
     }
 
     #[cfg(not(feature = "html"))]
     pub fn tumo(&self, _html: &str) -> IfaValue {
-        IfaValue::ibi(IfaValue::str("DOM parse handles are not implemented"))
+        IfaValue::ibi(IfaValue::str("HTML feature disabled"))
     }
 
     #[cfg(not(feature = "html"))]
-    pub fn mo(&self, _html: &str) -> String {
-        String::new()
+    pub fn mo(&self, _html: &str) -> IfaResult<String> {
+        Err(IfaError::NotImplemented("HTML feature disabled".into()))
     }
 
     #[cfg(not(feature = "html"))]
-    pub fn tumo_html(&self, _html: &str) -> String {
-        String::new()
+    pub fn tumo_html(&self, _html: &str) -> IfaResult<String> {
+        Err(IfaError::NotImplemented("HTML feature disabled".into()))
     }
 
     #[cfg(not(feature = "html"))]
-    pub fn wa_html(&self, _html: &str, _selector: &str) -> Vec<String> {
-        Vec::new()
+    pub fn wa_html(&self, _html: &str, _selector: &str) -> IfaResult<Vec<String>> {
+        Err(IfaError::NotImplemented("HTML feature disabled".into()))
     }
 
     #[cfg(not(feature = "html"))]
-    pub fn oruko_html(&self, _html: &str) -> String {
-        String::new()
+    pub fn oruko_html(&self, _html: &str) -> IfaResult<String> {
+        Err(IfaError::NotImplemented("HTML feature disabled".into()))
     }
 }
 

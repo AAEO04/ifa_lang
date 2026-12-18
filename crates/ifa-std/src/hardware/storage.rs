@@ -199,14 +199,14 @@ pub fn dispatch(worker: &StorageWorker, method: &str, args: Vec<IfaValue>) -> If
         ));
 
         let cmd = match method {
-            "open" => {
+            "open" | "si" => {
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
                 StorageCmd::Open {
                     path,
                     cell: cell.clone(),
                 }
             }
-            "get" => {
+            "get" | "gba" => {
                 let id = match args.first() {
                     Some(IfaValue::Int(i)) => *i as u64,
                     _ => {
@@ -222,7 +222,7 @@ pub fn dispatch(worker: &StorageWorker, method: &str, args: Vec<IfaValue>) -> If
                     cell: cell.clone(),
                 }
             }
-            "set" => {
+            "set" | "fi" => {
                 let id = match args.first() {
                     Some(IfaValue::Int(i)) => *i as u64,
                     _ => {
@@ -258,7 +258,7 @@ pub fn dispatch(worker: &StorageWorker, method: &str, args: Vec<IfaValue>) -> If
                     cell: cell.clone(),
                 }
             }
-            "compact" => {
+            "compact" | "di" => {
                 let id = match args.first() {
                     Some(IfaValue::Int(i)) => *i as u64,
                     _ => {

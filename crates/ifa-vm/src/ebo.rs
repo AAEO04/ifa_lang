@@ -5,11 +5,11 @@
 //!
 //! ## Features
 //! - `Ebo<F>` - Zero-cost RAII guard
-//! - `EboScope<T>` - Scoped resource with typed cleanup
 //! - No global registries - explicit is better
 
 use std::mem::ManuallyDrop;
-use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Zero-cost RAII guard that runs cleanup on drop.
 ///
@@ -68,87 +68,6 @@ impl<F: FnOnce()> Drop for Ebo<F> {
     }
 }
 
-/// Scoped resource with automatic cleanup.
-///
-/// Wraps a value and runs cleanup when dropped.
-///
-/// # Example
-/// ```rust,ignore
-/// let scoped_file = EboScope::new(
-///     std::fs::File::create("data.txt")?,
-///     |f| { f.sync_all().ok(); }
-/// );
-/// scoped_file.write_all(b"data")?;
-/// // sync_all called automatically on drop
-/// ```
-pub struct EboScope<T, F: FnOnce(&mut T)> {
-    value: T,
-    cleanup: Option<F>,
-}
-
-impl<T, F: FnOnce(&mut T)> EboScope<T, F> {
-    /// Create scoped resource with cleanup function
-    #[inline]
-    pub fn new(value: T, cleanup: F) -> Self {
-        EboScope {
-            value,
-            cleanup: Some(cleanup),
-        }
-    }
-
-    /// Get inner value, consuming the scope
-    #[inline]
-    pub fn into_inner(self) -> T
-    where
-        T: Default,
-    {
-        // Use ManuallyDrop to safely take ownership
-        let mut this = ManuallyDrop::new(self);
-        // Run cleanup before returning
-        if let Some(cleanup) = this.cleanup.take() {
-            cleanup(&mut this.value);
-        }
-        // Safely take the value using std::mem::take
-        std::mem::take(&mut this.value)
-    }
-
-    /// Release without running cleanup
-    #[inline]
-    pub fn leak(self) -> T
-    where
-        T: Default,
-    {
-        let mut this = ManuallyDrop::new(self);
-        this.cleanup = None;
-        std::mem::take(&mut this.value)
-    }
-}
-
-impl<T, F: FnOnce(&mut T)> Deref for EboScope<T, F> {
-    type Target = T;
-
-    #[inline]
-    fn deref(&self) -> &T {
-        &self.value
-    }
-}
-
-impl<T, F: FnOnce(&mut T)> DerefMut for EboScope<T, F> {
-    #[inline]
-    fn deref_mut(&mut self) -> &mut T {
-        &mut self.value
-    }
-}
-
-impl<T, F: FnOnce(&mut T)> Drop for EboScope<T, F> {
-    #[inline]
-    fn drop(&mut self) {
-        if let Some(cleanup) = self.cleanup.take() {
-            cleanup(&mut self.value);
-        }
-    }
-}
-
 /// Defer macro - Golang-style defer
 ///
 /// # Example
@@ -162,6 +81,102 @@ macro_rules! defer {
     ($cleanup:expr) => {
         let _ebo_guard = $crate::ebo::Ebo::new("defer", $cleanup);
     };
+}
+
+/// Ẹbọ Conserved Affine Fuel Budget.
+///
+/// Fuel is an affine resource: `split(amount)` atomically carves a slice out of
+/// the parent budget for a child actor, and `Drop` refunds any unspent fuel
+/// back to the parent's `refund_pool`. Total fuel across an entire actor tree
+/// can never exceed the root budget, preventing fork bombs by construction.
+#[derive(Debug)]
+pub struct FuelBudget {
+    remaining: u64,
+    initial: u64,
+    spent: u64,
+    parent_refund: Option<Arc<AtomicU64>>,
+    refund_pool: Arc<AtomicU64>,
+}
+
+impl FuelBudget {
+    /// Create a root fuel budget with `amount` units.
+    pub fn new(amount: u64) -> Self {
+        Self {
+            remaining: amount,
+            initial: amount,
+            spent: 0,
+            parent_refund: None,
+            refund_pool: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    #[inline]
+    fn reclaim_refunds(&mut self) {
+        let returned = self.refund_pool.swap(0, Ordering::AcqRel);
+        if returned > 0 {
+            self.remaining = self.remaining.saturating_add(returned);
+        }
+    }
+
+    /// Consume `cost` units of fuel. Returns `Err((initial_budget, spent))` if exhausted.
+    #[inline]
+    pub fn consume(&mut self, cost: u64) -> Result<(), (u64, u64)> {
+        if self.remaining < cost {
+            self.reclaim_refunds();
+        }
+        if self.remaining >= cost {
+            self.remaining -= cost;
+            self.spent = self.spent.saturating_add(cost);
+            Ok(())
+        } else {
+            Err((self.initial, self.spent))
+        }
+    }
+
+    /// Split `child_amount` units into an isolated child budget whose unspent
+    /// fuel will be refunded to `self` on drop.
+    pub fn split(&mut self, child_amount: u64) -> Option<Self> {
+        self.reclaim_refunds();
+        if self.remaining < child_amount {
+            return None;
+        }
+        self.remaining -= child_amount;
+        Some(Self {
+            remaining: child_amount,
+            initial: child_amount,
+            spent: 0,
+            parent_refund: Some(Arc::clone(&self.refund_pool)),
+            refund_pool: Arc::new(AtomicU64::new(0)),
+        })
+    }
+
+    /// Current available fuel (including pending child refunds).
+    pub fn remaining(&self) -> u64 {
+        self.remaining
+            .saturating_add(self.refund_pool.load(Ordering::Acquire))
+    }
+
+    /// Total fuel directly consumed by this budget.
+    pub fn spent(&self) -> u64 {
+        self.spent
+    }
+
+    /// Initial budget granted to this instance.
+    pub fn initial(&self) -> u64 {
+        self.initial
+    }
+}
+
+impl Drop for FuelBudget {
+    fn drop(&mut self) {
+        self.reclaim_refunds();
+        if let Some(parent) = &self.parent_refund {
+            if self.remaining > 0 {
+                parent.fetch_add(self.remaining, Ordering::Release);
+                self.remaining = 0;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -192,23 +207,22 @@ mod tests {
     }
 
     #[test]
-    fn test_ebo_scope() {
-        let cleaned = Rc::new(Cell::new(false));
-        let cleaned_clone = cleaned.clone();
-        {
-            let scope = EboScope::new(42i32, move |_| cleaned_clone.set(true));
-            assert_eq!(*scope, 42);
-        }
-        assert!(cleaned.get());
-    }
+    fn test_fuel_budget_conservation_and_refund() {
+        let mut root = FuelBudget::new(100);
+        assert!(root.consume(20).is_ok());
+        assert_eq!(root.remaining(), 80);
 
-    #[test]
-    fn test_ebo_scope_into_inner() {
-        let cleaned = Rc::new(Cell::new(false));
-        let cleaned_clone = cleaned.clone();
-        let scope = EboScope::new(42i32, move |_| cleaned_clone.set(true));
-        let value = scope.into_inner();
-        assert_eq!(value, 42);
-        assert!(cleaned.get()); // Cleanup ran
+        {
+            let mut child = root.split(50).expect("split 50");
+            assert_eq!(root.remaining(), 30);
+            assert!(child.consume(15).is_ok());
+            assert_eq!(child.remaining(), 35);
+            // child drops here -> 35 refunded to root
+        }
+
+        assert_eq!(root.remaining(), 65);
+        assert!(root.split(66).is_none(), "cannot create fuel from nothing");
+        assert!(root.consume(65).is_ok());
+        assert_eq!(root.consume(1), Err((100, 85)));
     }
 }

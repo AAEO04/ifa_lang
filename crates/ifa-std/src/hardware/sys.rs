@@ -14,9 +14,10 @@ pub fn dispatch(method: &str, _args: Vec<IfaValue>) -> IfaResult<IfaValue> {
             Ok(IfaValue::int(ifa_infra::kernel::available_memory() as i64))
         }
         #[cfg(feature = "sysinfo")]
-        "uptime" => Ok(IfaValue::int(ifa_infra::kernel::uptime() as i64)),
+        "uptime" | "igba" => Ok(IfaValue::int(ifa_infra::kernel::uptime() as i64)),
         #[cfg(not(feature = "sysinfo"))]
-        "total_memory" | "mem_total" | "available_memory" | "mem_available" | "uptime" => {
+        "total_memory" | "mem_total" | "available_memory" | "mem_available" | "uptime"
+        | "igba" => {
             Err(IfaError::Custom("Sys: sysinfo feature not enabled".into()))
         }
         _ => Err(IfaError::Custom(format!(
