@@ -61,7 +61,7 @@ pub enum IfaValue {{
     Bool(bool),
     List(Vec<IfaValue>),
     Map(BTreeMap<String, IfaValue>),
-    Ptr(std::sync::Arc<std::sync::Mutex<IfaValue>>),
+    Ptr {{ epoch_id: u32, offset: u32 }},
     Ire(Box<IfaValue>),
     Ibi(Box<IfaValue>),
     Nil,
@@ -76,7 +76,7 @@ impl PartialEq for IfaValue {{
             (IfaValue::Bool(a), IfaValue::Bool(b)) => a == b,
             (IfaValue::List(a), IfaValue::List(b)) => a == b,
             (IfaValue::Map(a), IfaValue::Map(b)) => a == b,
-            (IfaValue::Ptr(a), IfaValue::Ptr(b)) => std::sync::Arc::ptr_eq(a, b),
+            (IfaValue::Ptr {{ epoch_id: e1, offset: o1 }}, IfaValue::Ptr {{ epoch_id: e2, offset: o2 }}) => e1 == e2 && o1 == o2,
             (IfaValue::Ire(a), IfaValue::Ire(b)) => a == b,
             (IfaValue::Ibi(a), IfaValue::Ibi(b)) => a == b,
             (IfaValue::Nil, IfaValue::Nil) => true,
@@ -102,11 +102,11 @@ impl std::fmt::Display for IfaValue {{
             IfaValue::Int(n) => write!(f, "{{}}", n),
             IfaValue::Float(n) => write!(f, "{{}}", n),
             IfaValue::Str(s) => write!(f, "{{}}", s),
-            IfaValue::Bool(b) => write!(f, "{{}}", if *b {{ "òtítọ́" }} else {{ "èké" }}),
+            IfaValue::Bool(b) => write!(f, "{{}}", if *b {{ "true" }} else {{ "false" }}),
             IfaValue::Nil => write!(f, "àìsí"),
             IfaValue::List(l) => write!(f, "{{:?}}", l),
             IfaValue::Map(m) => write!(f, "{{:?}}", m),
-            IfaValue::Ptr(_) => write!(f, "<ptr>"),
+            IfaValue::Ptr {{ epoch_id, offset }} => write!(f, "<ptr:{{}}:{{}}>", epoch_id, offset),
             IfaValue::Ire(v) => write!(f, "Ire({{}})", v),
             IfaValue::Ibi(v) => write!(f, "Ibi({{}})", v),
         }}
@@ -123,7 +123,7 @@ impl IfaValue {{
             IfaValue::Str(s) => !s.is_empty(),
             IfaValue::List(l) => !l.is_empty(),
             IfaValue::Map(m) => !m.is_empty(),
-            IfaValue::Ptr(_) => true,
+            IfaValue::Ptr {{ .. }} => true,
             IfaValue::Ire(_) => true,
             IfaValue::Ibi(_) => false,
             IfaValue::Nil => false,
@@ -185,6 +185,12 @@ impl std::ops::Add for IfaValue {{
             (IfaValue::Int(a), IfaValue::Float(b)) => IfaValue::Float(a as f64 + b),
             (IfaValue::Float(a), IfaValue::Int(b)) => IfaValue::Float(a + b as f64),
             (IfaValue::Str(a), IfaValue::Str(b)) => IfaValue::Str(format!("{{}}{{}}", a, b)),
+            (IfaValue::Ptr {{ epoch_id, offset }}, IfaValue::Int(d))
+            | (IfaValue::Int(d), IfaValue::Ptr {{ epoch_id, offset }}) => {{
+                let delta = i32::try_from(d).expect("Pointer offset out of range");
+                let new_off = offset.checked_add_signed(delta).expect("Pointer offset overflow");
+                IfaValue::Ptr {{ epoch_id, offset: new_off }}
+            }}
             _ => IfaValue::Nil,
         }}
     }}
@@ -198,6 +204,11 @@ impl std::ops::Sub for IfaValue {{
             (IfaValue::Float(a), IfaValue::Float(b)) => IfaValue::Float(a - b),
             (IfaValue::Int(a), IfaValue::Float(b)) => IfaValue::Float(a as f64 - b),
             (IfaValue::Float(a), IfaValue::Int(b)) => IfaValue::Float(a - b as f64),
+            (IfaValue::Ptr {{ epoch_id, offset }}, IfaValue::Int(d)) => {{
+                let delta = i32::try_from(d).ok().and_then(|v| v.checked_neg()).expect("Pointer offset out of range");
+                let new_off = offset.checked_add_signed(delta).expect("Pointer offset underflow");
+                IfaValue::Ptr {{ epoch_id, offset: new_off }}
+            }}
             _ => IfaValue::Nil,
         }}
     }}
@@ -252,6 +263,98 @@ impl std::ops::Not for IfaValue {{
     type Output = Self;
     fn not(self) -> Self {{
         IfaValue::Bool(!self.is_truthy())
+    }}
+}}
+
+struct __OponEpochsState {{
+    next_id: u32,
+    stack: Vec<u32>,
+    chunks: BTreeMap<u32, Vec<IfaValue>>,
+    static_mem: Vec<IfaValue>,
+}}
+
+impl __OponEpochsState {{
+    fn new() -> Self {{
+        Self {{
+            next_id: 1,
+            stack: Vec::new(),
+            chunks: BTreeMap::new(),
+            static_mem: Vec::new(),
+        }}
+    }}
+}}
+
+thread_local! {{
+    static __OPON_EPOCHS: std::cell::RefCell<__OponEpochsState> = std::cell::RefCell::new(__OponEpochsState::new());
+}}
+
+struct __EpochGuard(u32);
+
+impl Drop for __EpochGuard {{
+    fn drop(&mut self) {{
+        __OPON_EPOCHS.with(|cell| {{
+            let mut st = cell.borrow_mut();
+            if let Some(pos) = st.stack.iter().rposition(|&id| id == self.0) {{
+                st.stack.remove(pos);
+            }}
+            st.chunks.remove(&self.0);
+        }});
+    }}
+}}
+
+fn __ebo_begin() -> __EpochGuard {{
+    __OPON_EPOCHS.with(|cell| {{
+        let mut st = cell.borrow_mut();
+        let id = st.next_id;
+        st.next_id = id.checked_add(1).expect("Ẹbọ epoch ID overflow");
+        st.chunks.insert(id, Vec::new());
+        st.stack.push(id);
+        __EpochGuard(id)
+    }})
+}}
+
+fn __opon_alloc(val: IfaValue) -> IfaValue {{
+    if matches!(val, IfaValue::Ptr {{ .. }}) {{
+        panic!("Cannot store Ptr into Opon memory (second-class pointer rule)");
+    }}
+    __OPON_EPOCHS.with(|cell| {{
+        let mut st = cell.borrow_mut();
+        if let Some(&epoch_id) = st.stack.last() {{
+            let chunk = st.chunks.get_mut(&epoch_id).expect("Inactive epoch");
+            let offset = u32::try_from(chunk.len()).expect("Epoch chunk overflow");
+            chunk.push(val);
+            IfaValue::Ptr {{ epoch_id, offset }}
+        }} else {{
+            let offset = u32::try_from(st.static_mem.len()).expect("Static Opon overflow");
+            st.static_mem.push(val);
+            IfaValue::Ptr {{ epoch_id: 0, offset }}
+        }}
+    }})
+}}
+
+fn __opon_load(ptr: IfaValue) -> IfaValue {{
+    match ptr {{
+        IfaValue::Ptr {{ epoch_id, offset }} => {{
+            if epoch_id == 0 && offset >= 0x4000_0000 {{
+                return IfaValue::Int(0);
+            }}
+            __OPON_EPOCHS.with(|cell| {{
+                let st = cell.borrow();
+                if epoch_id == 0 {{
+                    st.static_mem
+                        .get(offset as usize)
+                        .cloned()
+                        .unwrap_or_else(|| panic!("Dangling or out-of-bounds pointer <ptr:0:{{}}>", offset))
+                }} else {{
+                    st.chunks
+                        .get(&epoch_id)
+                        .and_then(|c| c.get(offset as usize))
+                        .cloned()
+                        .unwrap_or_else(|| panic!("Dangling or out-of-bounds pointer <ptr:{{}}:{{}}>", epoch_id, offset))
+                }}
+            }})
+        }}
+        _ => panic!("Expected Ptr for dereference"),
     }}
 }}
 
@@ -513,7 +616,11 @@ impl std::ops::Not for IfaValue {{
                     };
 
                     let full_cond = if let Some(guard_expr) = &arm.guard {
-                        format!("({}) && ({})", condition, self.transpile_expression(guard_expr))
+                        format!(
+                            "({}) && ({})",
+                            condition,
+                            self.transpile_expression(guard_expr)
+                        )
                     } else {
                         condition
                     };
@@ -631,7 +738,10 @@ impl std::ops::Not for IfaValue {{
                         "{}if let Some(__cached) = __MEMO.with(|m| m.borrow().get(&__memo_key).cloned()) {{ return __cached; }}\n",
                         inner_indent
                     ));
-                    result.push_str(&format!("{}let __memo_res: IfaValue = (|| -> IfaValue {{\n", inner_indent));
+                    result.push_str(&format!(
+                        "{}let __memo_res: IfaValue = (|| -> IfaValue {{\n",
+                        inner_indent
+                    ));
                     self.indent += 1;
                     for s in body {
                         result.push_str(&self.transpile_statement(s));
@@ -713,26 +823,14 @@ impl std::ops::Not for IfaValue {{
             }
 
             Statement::Ori { limit_ms, .. } => {
-                format!("{}/* Ori (Time Limit): {}ms */", indent, limit_ms)
+                format!(
+                    "{indent}compile_error!(\"ifa-transpiler: #ori {limit_ms}ms is VM-only (use `ifa run` instead of `ifa build`)\");"
+                )
             }
 
             Statement::Opon { size, .. } => {
-                // Emit Rust constants from the #opon directive
-                let (stack_limit, frame_limit) = match size.as_str() {
-                    "kekere" => ("256", "64"),
-                    "arinrin" => ("4_096", "512"),
-                    "nla" => ("65_536", "4_096"),
-                    "ailopin" => ("usize::MAX", "usize::MAX"),
-                    _ => ("4_096", "512"), // default = arinrin
-                };
                 format!(
-                    r#"{indent}// #opon {size} — memory constraints
-{indent}const IFA_OPON_STACK_LIMIT: usize = {stack_limit};
-{indent}const IFA_OPON_FRAME_LIMIT: usize = {frame_limit};"#,
-                    indent = indent,
-                    size = size,
-                    stack_limit = stack_limit,
-                    frame_limit = frame_limit,
+                    "{indent}compile_error!(\"ifa-transpiler: #opon {size} is VM-only (use `ifa run` instead of `ifa build`)\");"
                 )
             }
 
@@ -760,19 +858,21 @@ impl std::ops::Not for IfaValue {{
                 body: Some(body_stmts),
                 ..
             } => {
-                let _name = self.transpile_expression(offering);
-                let mut result = format!("{}// Ẹbọ epoch: {{}};\n", indent);
+                let name_expr = self.transpile_expression(offering);
+                let mut result = format!("{}{{\n", indent);
                 self.indent += 1;
+                let inner_indent = "    ".repeat(self.indent);
+                result.push_str(&format!("{}let _ = {};\n", inner_indent, name_expr));
                 result.push_str(&format!(
-                    "{}// Epoch begin: allocations scoped to this block\n",
-                    indent
+                    "{}let _ebo_guard = __ebo_begin();\n",
+                    inner_indent
                 ));
                 for s in body_stmts {
                     result.push_str(&self.transpile_statement(s));
                     result.push('\n');
                 }
-                result.push_str(&format!("{}// Epoch end: memory released\n", indent));
                 self.indent -= 1;
+                result.push_str(&format!("{}}}", indent));
                 result
             }
 
@@ -789,17 +889,16 @@ impl std::ops::Not for IfaValue {{
             }
 
             Statement::Ailewu { body, .. } => {
-                let mut result = format!("{}unsafe {{\n", indent);
-                result.push_str(&format!(
-                    "{}    // Àìléwu: Dangerous operations ahead\n",
-                    indent
-                ));
+                let was_in_ailewu = self.in_ailewu;
+                self.in_ailewu = true;
+                let mut result = format!("{}{{\n", indent);
                 self.indent += 1;
                 for s in body {
                     result.push_str(&self.transpile_statement(s));
                     result.push('\n');
                 }
                 self.indent -= 1;
+                self.in_ailewu = was_in_ailewu;
                 result.push_str(&format!("{}}}", indent));
                 result
             }
@@ -1027,13 +1126,19 @@ impl std::ops::Not for IfaValue {{
             return true;
         }
 
-        // Custom module resolution
+        // Custom module resolution (matches ModuleResolver: `<parts>.ifa`, then `<parts>/mod.ifa`)
         if let Some(base_path) = &self.base_path {
-            let mut file_path = base_path.clone();
+            let mut dir_path = base_path.clone();
             for part in path {
-                file_path.push(part);
+                dir_path.push(part);
             }
-            file_path.set_extension("ifa");
+            let file_candidate = dir_path.with_extension("ifa");
+            let mod_candidate = dir_path.join("mod.ifa");
+            let file_path = if file_candidate.exists() {
+                file_candidate
+            } else {
+                mod_candidate
+            };
 
             let module_name = path.last().cloned().unwrap_or_else(|| "module".into());
             if self.parsed_modules.contains(&module_name) {

@@ -57,8 +57,7 @@
         ],
         "extensions": [
           ".ifa",
-          ".ifá",
-          ".ifab"
+          ".ifá"
         ],
         "configuration": "./language-configuration.json"
       }
@@ -101,6 +100,18 @@
         "title": "Ifa: Format Document"
       },
       {
+        "command": "ifa.check",
+        "title": "Ifa: Check File & Effects"
+      },
+      {
+        "command": "ifa.test",
+        "title": "Ifa: Run Tests"
+      },
+      {
+        "command": "ifa.build",
+        "title": "Ifa: Build Native Binary"
+      },
+      {
         "command": "ifa.restartServer",
         "title": "Ifa: Restart Language Server"
       }
@@ -133,21 +144,6 @@
           ],
           "default": "off",
           "description": "Trace communication with the language server"
-        },
-        "ifa.linter.enabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "Enable the Babalawo static analysis linter"
-        },
-        "ifa.linter.strict": {
-          "type": "boolean",
-          "default": false,
-          "description": "Strict mode — warnings become errors"
-        },
-        "ifa.format.onSave": {
-          "type": "boolean",
-          "default": true,
-          "description": "Format Ifa files on save"
         }
       }
     },
@@ -194,24 +190,6 @@
                 "type": "boolean",
                 "description": "Enable logging of the Debug Adapter Protocol.",
                 "default": true
-              },
-              "sandbox": {
-                "type": "string",
-                "enum": [
-                  "none",
-                  "wasm",
-                  "native"
-                ],
-                "description": "Sandbox mode: none (default), wasm (WASM sandbox), native (OS sandbox)",
-                "default": "none"
-              },
-              "capabilities": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Permissions to grant (e.g., ['read', 'write', 'net'])",
-                "default": []
               }
             }
           }
@@ -223,26 +201,6 @@
             "name": "Launch Ifa Program",
             "program": "${workspaceFolder}/examples/demo.ifa",
             "stopOnEntry": true
-          },
-          {
-            "type": "ifa",
-            "request": "launch",
-            "name": "Launch (WASM Sandbox)",
-            "program": "${workspaceFolder}/examples/demo.ifa",
-            "stopOnEntry": true,
-            "sandbox": "wasm"
-          },
-          {
-            "type": "ifa",
-            "request": "launch",
-            "name": "Launch (Native Sandbox)",
-            "program": "${workspaceFolder}/examples/demo.ifa",
-            "stopOnEntry": true,
-            "sandbox": "native",
-            "capabilities": [
-              "read",
-              "write"
-            ]
           }
         ]
       }

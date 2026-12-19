@@ -131,7 +131,7 @@ impl OponSize {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OponEvent {
     /// Epoch ID during which this event occurred
-    pub epoch_id: Option<usize>,
+    pub epoch_id: Option<u32>,
     /// Which Odù domain (e.g., "Ìrosù")
     pub spirit: String,
     /// What action (e.g., "fọ̀ (spoke)")
@@ -140,17 +140,17 @@ pub struct OponEvent {
     pub value: String,
 }
 
-/// An Ẹbọ Epoch - a scoped allocation region
+/// An Ẹbọ Epoch - a scoped allocation chunk
 /// All allocations within an epoch are released together when the epoch ends.
 /// This provides deterministic memory management without garbage collection.
 #[derive(Serialize, Deserialize)]
 pub struct EboEpoch {
-    /// Epoch ID (monotonically increasing)
-    pub id: usize,
+    /// Epoch ID (monotonically increasing, 1..=u32::MAX; 0 is reserved for static/global)
+    pub id: u32,
     /// Name of the epoch (e.g., "request_handler", "frame", "transaction")
     pub name: String,
-    /// First address allocated in this epoch
-    pub start_addr: usize,
+    /// Chunk-local allocation slots
+    pub slots: Vec<IfaValue>,
     /// Number of allocations in this epoch
     pub alloc_count: usize,
     /// Whether this epoch is still active
@@ -169,7 +169,7 @@ impl Clone for EboEpoch {
         EboEpoch {
             id: self.id,
             name: self.name.clone(),
-            start_addr: self.start_addr,
+            slots: self.slots.clone(),
             alloc_count: self.alloc_count,
             active: self.active,
             cleanups: Arc::new(Mutex::new(Vec::new())),
@@ -182,7 +182,7 @@ impl fmt::Debug for EboEpoch {
         f.debug_struct("EboEpoch")
             .field("id", &self.id)
             .field("name", &self.name)
-            .field("start_addr", &self.start_addr)
+            .field("slot_len", &self.slots.len())
             .field("alloc_count", &self.alloc_count)
             .field("active", &self.active)
             .finish()
@@ -190,11 +190,11 @@ impl fmt::Debug for EboEpoch {
 }
 
 impl EboEpoch {
-    pub fn new(id: usize, name: &str, start_addr: usize) -> Self {
+    pub fn new(id: u32, name: &str) -> Self {
         EboEpoch {
             id,
             name: name.to_string(),
-            start_addr,
+            slots: Vec::new(),
             alloc_count: 0,
             active: true,
             cleanups: Arc::new(Mutex::new(Vec::new())),
@@ -203,12 +203,12 @@ impl EboEpoch {
 }
 
 /// The Opon - Central State Machine with Flight Recorder
-/// Extended with Ẹbọ Epochs for scoped allocation
+/// Extended with Ẹbọ Epoch chunks for task-safe scoped allocation
 #[derive(Serialize, Deserialize)]
 pub struct Opon {
-    /// Memory slots
+    /// Static / non-epoch memory slots (epoch_id = 0)
     memory: Vec<IfaValue>,
-    /// Maximum slots (0 = unlimited)
+    /// Maximum slots (usize::MAX = unlimited)
     max_slots: usize,
 
     /// Circular buffer for flight recorder
@@ -222,13 +222,17 @@ pub struct Opon {
     history_capacity: usize,
 
     // ═══════════════════════════════════════════════════════════════════
-    // Ẹbọ Epoch System
+    // Ẹbọ Epoch System (Chunk Pool)
     // ═══════════════════════════════════════════════════════════════════
-    /// Stack of active epochs (innermost is last)
-    epochs: Vec<EboEpoch>,
-    /// Next epoch ID
-    next_epoch_id: usize,
-    /// High water mark (highest address ever allocated)
+    /// Shared pool of active epoch chunks indexed by epoch_id
+    epoch_chunks: std::collections::BTreeMap<u32, EboEpoch>,
+    /// Fallback stack for direct Opon::begin_epoch/end_epoch callers
+    default_epoch_stack: Vec<u32>,
+    /// Total slots currently held across all live epoch chunks
+    allocated_chunk_slots: usize,
+    /// Next epoch ID (starts at 1; 0 is reserved for static/global)
+    next_epoch_id: u32,
+    /// High water mark (highest total slots ever allocated)
     high_water: usize,
 }
 
@@ -256,8 +260,10 @@ impl Opon {
             history: Vec::with_capacity(256),
             cursor: 0,
             history_capacity: 256,
-            epochs: Vec::new(),
-            next_epoch_id: 0,
+            epoch_chunks: std::collections::BTreeMap::new(),
+            default_epoch_stack: Vec::new(),
+            allocated_chunk_slots: 0,
+            next_epoch_id: 1,
             high_water: 0,
         }
     }
@@ -319,58 +325,169 @@ impl Opon {
         Ok(())
     }
 
-    /// Allocate next available slot (returns address or error)
-    pub fn allocate(&mut self, value: IfaValue) -> OponResult<usize> {
-        let addr = self.memory.len();
+    /// Total slots currently occupied across static memory and live epoch chunks
+    fn total_slots_used(&self) -> usize {
+        self.memory.len().saturating_add(self.allocated_chunk_slots)
+    }
 
-        // Check if we'd exceed the limit
-        if self.max_slots != usize::MAX && addr >= self.max_slots {
+    /// Allocate next available slot (returns offset or error)
+    pub fn allocate(&mut self, value: IfaValue) -> OponResult<usize> {
+        let active_epoch = self.default_epoch_stack.last().copied();
+        let (_, offset) = self.allocate_in_epoch(active_epoch, value)?;
+        Ok(offset as usize)
+    }
+
+    /// Allocate a value inside an explicit epoch chunk (or static memory when `None`)
+    pub fn allocate_in_epoch(
+        &mut self,
+        epoch_id: Option<u32>,
+        value: IfaValue,
+    ) -> OponResult<(u32, u32)> {
+        let used = self.total_slots_used();
+        let limit = if self.max_slots == usize::MAX {
+            AILOPIN_HARD_LIMIT
+        } else {
+            self.max_slots
+        };
+        if used >= limit {
             return Err(OponError {
                 kind: OponErrorKind::MemoryLimitExceeded,
-                limit: self.max_slots,
-                requested: addr + 1,
+                limit,
+                requested: used + 1,
                 current_usage: self.memory_used(),
             });
         }
 
-        self.memory.push(value);
+        let current_usage = self.memory_used();
+        let max_slots = self.max_slots;
+        let (id, offset) = match epoch_id {
+            Some(id) => {
+                let chunk = self.epoch_chunks.get_mut(&id).ok_or(OponError {
+                    kind: OponErrorKind::InvalidAddress,
+                    limit: max_slots,
+                    requested: 0,
+                    current_usage,
+                })?;
+                if !chunk.active || chunk.slots.len() >= u32::MAX as usize {
+                    return Err(OponError {
+                        kind: OponErrorKind::InvalidAddress,
+                        limit: max_slots,
+                        requested: chunk.slots.len(),
+                        current_usage,
+                    });
+                }
+                let offset = chunk.slots.len() as u32;
+                chunk.slots.push(value);
+                chunk.alloc_count += 1;
+                self.allocated_chunk_slots += 1;
+                (id, offset)
+            }
+            None => {
+                if self.memory.len() >= u32::MAX as usize {
+                    return Err(OponError {
+                        kind: OponErrorKind::MemoryLimitExceeded,
+                        limit: u32::MAX as usize,
+                        requested: self.memory.len() + 1,
+                        current_usage: self.memory_used(),
+                    });
+                }
+                let offset = self.memory.len() as u32;
+                self.memory.push(value);
+                (0, offset)
+            }
+        };
 
-        // Update high water mark
-        if self.memory.len() > self.high_water {
-            self.high_water = self.memory.len();
+        let total = self.total_slots_used();
+        if total > self.high_water {
+            self.high_water = total;
         }
 
-        // Track allocation in current epoch
-        if let Some(epoch) = self.epochs.last_mut() {
-            epoch.alloc_count += 1;
-        }
+        Ok((id, offset))
+    }
 
-        Ok(addr)
+    /// Read a slot from a specific epoch (0 = static/global memory)
+    pub fn get_in_epoch(&self, epoch_id: u32, offset: u32) -> Option<&IfaValue> {
+        if epoch_id == 0 {
+            self.memory.get(offset as usize)
+        } else {
+            let chunk = self.epoch_chunks.get(&epoch_id)?;
+            if !chunk.active {
+                return None;
+            }
+            chunk.slots.get(offset as usize)
+        }
+    }
+
+    /// Write a slot in a specific epoch (0 = static/global memory)
+    pub fn try_set_in_epoch(
+        &mut self,
+        epoch_id: u32,
+        offset: u32,
+        value: IfaValue,
+    ) -> OponResult<()> {
+        if epoch_id == 0 {
+            return self.try_set(offset as usize, value);
+        }
+        let current_usage = self.memory_used();
+        let max_slots = self.max_slots;
+        let chunk = self.epoch_chunks.get_mut(&epoch_id).ok_or(OponError {
+            kind: OponErrorKind::InvalidAddress,
+            limit: max_slots,
+            requested: offset as usize,
+            current_usage,
+        })?;
+        let idx = offset as usize;
+        if !chunk.active || idx >= chunk.slots.len() {
+            return Err(OponError {
+                kind: OponErrorKind::InvalidAddress,
+                limit: chunk.slots.len(),
+                requested: idx,
+                current_usage,
+            });
+        }
+        chunk.slots[idx] = value;
+        Ok(())
     }
 
     // =========================================================================
     // Ẹbọ EPOCHS (SCOPED ALLOCATION)
     // =========================================================================
 
-    /// Begin a new scoped allocation epoch.
-    ///
-    /// All allocations performed while the epoch is active are released together
-    /// when the epoch ends.
-    pub fn begin_epoch(&mut self, name: &str) {
+    /// Begin a new scoped allocation epoch and return its monotonic ID.
+    pub fn begin_epoch_id(&mut self, name: &str) -> OponResult<u32> {
         let id = self.next_epoch_id;
-        self.next_epoch_id = self.next_epoch_id.saturating_add(1);
-        let start_addr = self.memory.len();
-        self.epochs.push(EboEpoch::new(id, name, start_addr));
+        self.next_epoch_id = id.checked_add(1).ok_or(OponError {
+            kind: OponErrorKind::MemoryLimitExceeded,
+            limit: u32::MAX as usize,
+            requested: u32::MAX as usize,
+            current_usage: self.memory_used(),
+        })?;
+        self.epoch_chunks.insert(id, EboEpoch::new(id, name));
+        Ok(id)
     }
 
-    /// Return the current epoch (innermost), if any.
+    /// Begin a new scoped allocation epoch on the default stack.
+    pub fn begin_epoch(&mut self, name: &str) {
+        if let Ok(id) = self.begin_epoch_id(name) {
+            self.default_epoch_stack.push(id);
+        }
+    }
+
+    /// Look up an active epoch by ID.
+    pub fn get_epoch(&self, epoch_id: u32) -> Option<&EboEpoch> {
+        self.epoch_chunks.get(&epoch_id)
+    }
+
+    /// Return the current epoch on the default stack, if any.
     pub fn current_epoch(&self) -> Option<&EboEpoch> {
-        self.epochs.last()
+        self.default_epoch_stack
+            .last()
+            .and_then(|id| self.epoch_chunks.get(id))
     }
 
-    /// End the current epoch and release all allocations made within it.
-    pub fn end_epoch(&mut self) -> OponResult<()> {
-        let mut epoch = self.epochs.pop().ok_or(OponError {
+    /// End a specific epoch by ID and release its chunk.
+    pub fn end_epoch_id(&mut self, epoch_id: u32) -> OponResult<()> {
+        let mut epoch = self.epoch_chunks.remove(&epoch_id).ok_or(OponError {
             kind: OponErrorKind::InvalidAddress,
             limit: self.max_slots,
             requested: 0,
@@ -378,6 +495,7 @@ impl Opon {
         })?;
 
         epoch.active = false;
+        self.allocated_chunk_slots = self.allocated_chunk_slots.saturating_sub(epoch.slots.len());
 
         // Execute and drain all cleanups associated with this epoch
         if let Ok(mut cleanups) = epoch.cleanups.lock() {
@@ -388,8 +506,18 @@ impl Opon {
             }
         }
 
-        self.memory.truncate(epoch.start_addr);
         Ok(())
+    }
+
+    /// End the current epoch on the default stack and release its chunk.
+    pub fn end_epoch(&mut self) -> OponResult<()> {
+        let epoch_id = self.default_epoch_stack.pop().ok_or(OponError {
+            kind: OponErrorKind::InvalidAddress,
+            limit: self.max_slots,
+            requested: 0,
+            current_usage: self.memory_used(),
+        })?;
+        self.end_epoch_id(epoch_id)
     }
 
     /// Get current memory usage
@@ -398,6 +526,7 @@ impl Opon {
             .iter()
             .filter(|v| !matches!(v, IfaValue::Null))
             .count()
+            + self.allocated_chunk_slots
     }
 
     // ... (rest of implementation) ...
@@ -536,14 +665,39 @@ mod tests {
         opon.allocate(IfaValue::int(2)).unwrap();
 
         // Check total usage
-        assert_eq!(opon.memory.len(), 2);
+        assert_eq!(opon.memory_used(), 2);
 
         // End inner epoch
         opon.end_epoch().unwrap();
-        assert_eq!(opon.memory.len(), 1); // Inner released, outer remains
+        assert_eq!(opon.memory_used(), 1); // Inner released, outer remains
 
         // End outer epoch
         opon.end_epoch().unwrap();
-        assert_eq!(opon.memory.len(), 0); // All released
+        assert_eq!(opon.memory_used(), 0); // All released
+    }
+
+    #[test]
+    fn test_interleaved_epoch_chunks_isolated() {
+        let mut opon = Opon::default();
+
+        let epoch_a = opon.begin_epoch_id("task_a").unwrap();
+        let (ea, oa) = opon
+            .allocate_in_epoch(Some(epoch_a), IfaValue::int(10))
+            .unwrap();
+
+        let epoch_b = opon.begin_epoch_id("task_b").unwrap();
+        let (eb, ob) = opon
+            .allocate_in_epoch(Some(epoch_b), IfaValue::int(20))
+            .unwrap();
+
+        // Ending epoch_a must NOT free or corrupt epoch_b's chunk
+        opon.end_epoch_id(epoch_a).unwrap();
+        assert!(opon.get_in_epoch(ea, oa).is_none());
+        assert_eq!(opon.get_in_epoch(eb, ob), Some(&IfaValue::Int(20)));
+        assert_eq!(opon.memory_used(), 1);
+
+        opon.end_epoch_id(epoch_b).unwrap();
+        assert!(opon.get_in_epoch(eb, ob).is_none());
+        assert_eq!(opon.memory_used(), 0);
     }
 }

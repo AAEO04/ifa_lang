@@ -57,4 +57,3 @@ fn many_jumps_validate_fast() {
     code.push(OpCode::Return as u8);
     assert_eq!(validate_bytecode(&code), Ok(()));
 }
-

@@ -95,12 +95,10 @@ impl RawMmio {
             }
             // Second pass: claim empty slot via CAS
             for slot in &SIM_MMIO_BUS {
-                match slot.addr.compare_exchange(
-                    0,
-                    aligned,
-                    Ordering::AcqRel,
-                    Ordering::Acquire,
-                ) {
+                match slot
+                    .addr
+                    .compare_exchange(0, aligned, Ordering::AcqRel, Ordering::Acquire)
+                {
                     Ok(_) => {
                         slot.val.store(val, Ordering::Release);
                         return;

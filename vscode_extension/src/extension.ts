@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { workspace, ExtensionContext } from 'vscode';
@@ -7,7 +8,7 @@ import {
     ServerOptions,
     TransportKind
 } from 'vscode-languageclient/node';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 
 let client: LanguageClient | undefined;
 let outputChannel: vscode.OutputChannel;
@@ -22,10 +23,7 @@ export function activate(context: ExtensionContext) {
     // Register commands
     registerCommands(context);
 
-    // Register document formatting provider
-    registerFormattingProvider(context);
-
-    // Start LSP if enabled
+    // Start LSP if enabled (provides diagnostics, completions, hover, symbols, and formatting)
     if (lspEnabled) {
         startLanguageServer(context);
     }
@@ -110,22 +108,71 @@ function registerCommands(context: ExtensionContext) {
         })
     );
 
-    // Format document (manual command, kept for reference)
+    // Format document (delegates to LSP when enabled, falls back to CLI)
     context.subscriptions.push(
         vscode.commands.registerCommand('ifa.format', async () => {
             const editor = vscode.window.activeTextEditor;
             if (!editor || editor.document.languageId !== 'ifa') return;
+
+            if (client) {
+                await vscode.commands.executeCommand('editor.action.formatDocument');
+                return;
+            }
 
             await editor.document.save();
             const filePath = editor.document.fileName;
             const ifaPath = workspace.getConfiguration('ifa').get<string>('path', 'ifa');
 
             try {
-                execSync(`${ifaPath} fmt "${filePath}" --unstable`, { timeout: 10000 });
+                execFileSync(ifaPath, ['fmt', filePath], { timeout: 10000 });
                 vscode.window.showInformationMessage('Syntactic harmony restored!');
             } catch (error: any) {
                 vscode.window.showErrorMessage(`Format failed: ${error.stderr?.toString() || error.message}`);
             }
+        })
+    );
+
+    // Check file & inferred effects
+    context.subscriptions.push(
+        vscode.commands.registerCommand('ifa.check', async () => {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor || editor.document.languageId !== 'ifa') {
+                vscode.window.showErrorMessage('Open an .ifa file first');
+                return;
+            }
+            await editor.document.save();
+            const filePath = editor.document.fileName;
+            const ifaPath = workspace.getConfiguration('ifa').get<string>('path', 'ifa');
+            const terminal = vscode.window.createTerminal('Ifa Check');
+            terminal.show();
+            terminal.sendText(`${ifaPath} check --effects "${filePath}"`);
+        })
+    );
+
+    // Run tests
+    context.subscriptions.push(
+        vscode.commands.registerCommand('ifa.test', () => {
+            const ifaPath = workspace.getConfiguration('ifa').get<string>('path', 'ifa');
+            const terminal = vscode.window.createTerminal('Ifa Test');
+            terminal.show();
+            terminal.sendText(`${ifaPath} test`);
+        })
+    );
+
+    // Build native binary
+    context.subscriptions.push(
+        vscode.commands.registerCommand('ifa.build', async () => {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor || editor.document.languageId !== 'ifa') {
+                vscode.window.showErrorMessage('Open an .ifa file first');
+                return;
+            }
+            await editor.document.save();
+            const filePath = editor.document.fileName;
+            const ifaPath = workspace.getConfiguration('ifa').get<string>('path', 'ifa');
+            const terminal = vscode.window.createTerminal('Ifa Build');
+            terminal.show();
+            terminal.sendText(`${ifaPath} build "${filePath}"`);
         })
     );
 
@@ -141,56 +188,12 @@ function registerCommands(context: ExtensionContext) {
     );
 }
 
-function registerFormattingProvider(context: ExtensionContext) {
-    context.subscriptions.push(
-        vscode.languages.registerDocumentFormattingEditProvider('ifa', {
-            async provideDocumentFormattingEdits(document: vscode.TextDocument): Promise<vscode.TextEdit[]> {
-                const ifaPath = workspace.getConfiguration('ifa').get<string>('path', 'ifa');
-
-                // Write unsaved changes to disk so the CLI formatter can read them
-                await document.save();
-
-                const filePath = document.fileName;
-                try {
-                    execSync(`${ifaPath} fmt "${filePath}" --unstable`, {
-                        timeout: 15000,
-                        cwd: path.dirname(filePath),
-                        encoding: 'utf-8'
-                    });
-
-                    // Re-read the formatted file from disk
-                    const uri = vscode.Uri.file(filePath);
-                    const contentBuffer = await vscode.workspace.fs.readFile(uri);
-                    const formattedText = Buffer.from(contentBuffer).toString('utf-8');
-
-                    const fullRange = new vscode.Range(
-                        document.positionAt(0),
-                        document.positionAt(document.getText().length)
-                    );
-
-                    return [vscode.TextEdit.replace(fullRange, formattedText)];
-                } catch (error: any) {
-                    const msg = error.stderr?.toString() || error.message;
-                    outputChannel.appendLine(`Format error: ${msg}`);
-                    vscode.window.showErrorMessage(`Ifa format failed: ${msg}`);
-                    return [];
-                }
-            }
-        })
-    );
-}
-
 function startLanguageServer(context: ExtensionContext) {
     const config = workspace.getConfiguration('ifa');
     const serverPath = config.get<string>('languageServer.path');
 
     // Find ifa executable
     const ifaPath = serverPath || findIfaExecutable();
-
-    if (!ifaPath) {
-        outputChannel.appendLine('Ifa language server not found - syntax highlighting only');
-        return;
-    }
 
     try {
         const traceLevel = config.get<string>('trace.server', 'off');
@@ -203,7 +206,7 @@ function startLanguageServer(context: ExtensionContext) {
             },
             debug: {
                 command: ifaPath,
-                args: ['lsp', '--debug'],
+                args: ['lsp'],
                 transport: TransportKind.stdio
             }
         };
@@ -245,19 +248,21 @@ function startLanguageServer(context: ExtensionContext) {
     }
 }
 
-function findIfaExecutable(): string | undefined {
-    // Check common locations for ifa binary
+function findIfaExecutable(): string {
+    // Check common locations for ifa binary before falling back to PATH
     const possiblePaths = [
-        'ifa',  // In PATH
         'C:\\Program Files\\ifa-lang\\bin\\ifa.exe',
         'C:\\ifa-lang\\bin\\ifa.exe',
         '/usr/local/bin/ifa',
         '/usr/bin/ifa',
-        path.join(process.env.HOME || '', '.ifa', 'bin', 'ifa')
+        path.join(process.env.HOME || process.env.USERPROFILE || '', '.ifa', 'bin', process.platform === 'win32' ? 'ifa.exe' : 'ifa')
     ];
 
-    // Return first path that might work (actual check happens at runtime)
-    // In practice, the 'ifa' in PATH is the most common case
+    for (const candidate of possiblePaths) {
+        if (candidate && fs.existsSync(candidate)) {
+            return candidate;
+        }
+    }
     return 'ifa';
 }
 

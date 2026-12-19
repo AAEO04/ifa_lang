@@ -137,8 +137,7 @@ impl Igbale {
             SetInformationJobObject,
         };
         use windows_sys::Win32::System::Threading::{
-            CREATE_SUSPENDED, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
-            WaitForSingleObject,
+            CREATE_SUSPENDED, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME, WaitForSingleObject,
         };
 
         struct AutoHandle(HANDLE);
@@ -155,16 +154,14 @@ impl Igbale {
         let start = Instant::now();
 
         // Create Job Object with RAII guard
-        let raw_job_handle =
-            unsafe { CreateJobObjectW(std::ptr::null_mut(), std::ptr::null()) };
+        let raw_job_handle = unsafe { CreateJobObjectW(std::ptr::null_mut(), std::ptr::null()) };
         if raw_job_handle == 0 || raw_job_handle as isize == -1 {
             return Err(eyre::eyre!("Failed to create Job Object"));
         }
         let job_handle = AutoHandle(raw_job_handle);
 
         // Map limits to Job Object Extended Limit Information
-        let mut limit_info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION =
-            unsafe { std::mem::zeroed() };
+        let mut limit_info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
         limit_info.BasicLimitInformation.LimitFlags =
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
         if self.config.limits.max_memory_bytes > 0 {
@@ -187,8 +184,7 @@ impl Igbale {
         }
 
         // Set UI Restrictions
-        let mut ui_restrictions: JOBOBJECT_BASIC_UI_RESTRICTIONS =
-            unsafe { std::mem::zeroed() };
+        let mut ui_restrictions: JOBOBJECT_BASIC_UI_RESTRICTIONS = unsafe { std::mem::zeroed() };
         ui_restrictions.UIRestrictionsClass = JOB_OBJECT_UILIMIT_DESKTOP
             | JOB_OBJECT_UILIMIT_DISPLAYSETTINGS
             | JOB_OBJECT_UILIMIT_EXITWINDOWS

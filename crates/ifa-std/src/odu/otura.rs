@@ -13,6 +13,13 @@ use std::net::IpAddr;
 #[cfg(feature = "network")]
 use tokio::net::{TcpListener, TcpStream};
 
+/// Default HTTP / socket timeout (prevents hanging VM threads)
+#[cfg(feature = "network")]
+pub const DEFAULT_HTTP_TIMEOUT_SECS: u64 = 30;
+/// Maximum HTTP response / socket read size (10 MiB, prevents memory exhaustion)
+#[cfg(feature = "network")]
+pub const MAX_RESPONSE_BYTES: usize = 10 * 1024 * 1024;
+
 /// Blocked hosts for SSRF protection
 const BLOCKED_HOSTS: &[&str] = &[
     "localhost",
@@ -41,6 +48,8 @@ impl Default for Otura {
             #[cfg(feature = "network")]
             client: reqwest::Client::builder()
                 .user_agent("IfaLang/1.3")
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(DEFAULT_HTTP_TIMEOUT_SECS))
                 .build()
                 .expect("reqwest::Client::build failed"),
         }
@@ -56,6 +65,8 @@ impl Otura {
             #[cfg(feature = "network")]
             client: reqwest::Client::builder()
                 .user_agent("IfaLang/1.3")
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(DEFAULT_HTTP_TIMEOUT_SECS))
                 .build()
                 .expect("reqwest::Client::build failed"),
         }
@@ -154,19 +165,45 @@ impl Otura {
         Ok(())
     }
 
+    async fn read_bounded_body(mut resp: reqwest::Response) -> IfaResult<String> {
+        if let Some(len) = resp.content_length()
+            && len as usize > MAX_RESPONSE_BYTES
+        {
+            return Err(IfaError::Custom(format!(
+                "Response body exceeds {} byte limit",
+                MAX_RESPONSE_BYTES
+            )));
+        }
+        let mut buf = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| IfaError::Custom(format!("Response error: {}", e)))?
+        {
+            if buf.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+                return Err(IfaError::Custom(format!(
+                    "Response body exceeds {} byte limit",
+                    MAX_RESPONSE_BYTES
+                )));
+            }
+            buf.extend_from_slice(&chunk);
+        }
+        String::from_utf8(buf)
+            .map_err(|e| IfaError::Custom(format!("Invalid UTF-8 response: {}", e)))
+    }
+
     /// HTTP GET request (gbà)
     /// Uses the shared `reqwest::Client` for connection pooling and keep-alive.
     pub async fn gba(&self, url: &str) -> IfaResult<String> {
         self.check_url_ssrf(url).await?;
 
-        self.client
+        let resp = self
+            .client
             .get(url)
             .send()
             .await
-            .map_err(|e| IfaError::ConnectionFailed(e.to_string()))?
-            .text()
-            .await
-            .map_err(|e| IfaError::Custom(format!("Response error: {}", e)))
+            .map_err(|e| IfaError::ConnectionFailed(e.to_string()))?;
+        Self::read_bounded_body(resp).await
     }
 
     /// HTTP POST request (rán)
@@ -174,29 +211,29 @@ impl Otura {
     pub async fn ran(&self, url: &str, body: &str) -> IfaResult<String> {
         self.check_url_ssrf(url).await?;
 
-        self.client
+        let resp = self
+            .client
             .post(url)
             .body(body.to_string())
             .send()
             .await
-            .map_err(|e| IfaError::ConnectionFailed(e.to_string()))?
-            .text()
-            .await
-            .map_err(|e| IfaError::Custom(format!("Response error: {}", e)))
+            .map_err(|e| IfaError::ConnectionFailed(e.to_string()))?;
+        Self::read_bounded_body(resp).await
     }
 
-    /// Full HTTP request (ìbéèrè): supports method, headers, body, and returns status/headers/body.
+    /// Full HTTP request (ìbéèrè): supports method, headers, body, and returns status/ordered headers/body.
     pub async fn request(
         &self,
         method: &str,
         url: &str,
         headers: &[(String, String)],
         body: Option<&str>,
-    ) -> IfaResult<(u16, std::collections::HashMap<String, String>, String)> {
+    ) -> IfaResult<(u16, Vec<(String, String)>, String)> {
         self.check_url_ssrf(url).await?;
 
-        let parsed_method = reqwest::Method::from_bytes(method.trim().to_ascii_uppercase().as_bytes())
-            .map_err(|_| IfaError::ArgumentError(format!("Invalid HTTP method: '{method}'")))?;
+        let parsed_method =
+            reqwest::Method::from_bytes(method.trim().to_ascii_uppercase().as_bytes())
+                .map_err(|_| IfaError::ArgumentError(format!("Invalid HTTP method: '{method}'")))?;
 
         let mut req = self.client.request(parsed_method, url);
         for (k, v) in headers {
@@ -211,16 +248,17 @@ impl Otura {
             .await
             .map_err(|e| IfaError::ConnectionFailed(e.to_string()))?;
         let status = resp.status().as_u16();
-        let mut resp_headers = std::collections::HashMap::new();
-        for (k, v) in resp.headers() {
-            if let Ok(val_str) = v.to_str() {
-                resp_headers.insert(k.as_str().to_string(), val_str.to_string());
-            }
-        }
-        let text = resp
-            .text()
-            .await
-            .map_err(|e| IfaError::Custom(format!("Response error: {}", e)))?;
+        let mut resp_headers: Vec<(String, String)> = resp
+            .headers()
+            .iter()
+            .filter_map(|(k, v)| {
+                v.to_str()
+                    .ok()
+                    .map(|val_str| (k.as_str().to_string(), val_str.to_string()))
+            })
+            .collect();
+        resp_headers.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        let text = Self::read_bounded_body(resp).await?;
         Ok((status, resp_headers, text))
     }
 
@@ -252,9 +290,13 @@ impl Otura {
             return Err(IfaError::SsrfBlocked(host.to_string()));
         }
 
-        TcpStream::connect(addr)
-            .await
-            .map_err(|e| IfaError::ConnectionFailed(e.to_string()))
+        tokio::time::timeout(
+            std::time::Duration::from_secs(DEFAULT_HTTP_TIMEOUT_SECS),
+            TcpStream::connect(addr),
+        )
+        .await
+        .map_err(|_| IfaError::ConnectionFailed(format!("Connect timed out: {addr}")))?
+        .map_err(|e| IfaError::ConnectionFailed(e.to_string()))
     }
 }
 
@@ -265,7 +307,7 @@ pub struct TcpListenerResource {
 
 #[cfg(feature = "network")]
 pub struct TcpStreamResource {
-    pub stream: std::sync::Mutex<tokio::net::TcpStream>,
+    pub stream: std::sync::Arc<tokio::sync::Mutex<tokio::net::TcpStream>>,
 }
 
 #[cfg(test)]

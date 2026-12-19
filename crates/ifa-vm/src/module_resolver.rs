@@ -51,6 +51,7 @@ impl ModuleResolver {
     pub fn from_entry_file(entry: &Path) -> Self {
         let base = entry
             .parent()
+            .filter(|p| !p.as_os_str().is_empty())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
         Self {

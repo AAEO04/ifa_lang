@@ -75,87 +75,37 @@ fn test_iwa_pele_lifecycle_tracking_balanced() {
 }
 
 #[test]
-fn test_reference_syntax_parsing() {
+fn test_hosted_borrow_rejected() {
     let src = r#"
-    ayanmo x: Int = 10;
-    ayanmo ref_x: &Int = &x;
-    ayanmo y: Int = 20;
-    ayanmo mut_ref_y: &mut Int = &mut y;
+    ayanmo x = 42;
+    ayanmo r1 = &x;
+    ayanmo r2 = &mut x;
+    "#;
+    let baba = check(src);
+    let unsupported: Vec<_> = baba
+        .diagnostics
+        .iter()
+        .filter(|d| d.error.code == "UNSUPPORTED_BORROW")
+        .collect();
+    assert_eq!(
+        unsupported.len(),
+        2,
+        "Expected 2 UNSUPPORTED_BORROW errors, got {:?}",
+        baba.diagnostics
+    );
+}
+
+#[test]
+fn test_literal_address_of_allowed() {
+    let src = r#"
+    ayanmo mmio = &0x4000;
     "#;
     let baba = check(src);
     assert!(
         !baba.has_errors(),
-        "Reference syntax parsing and typing should pass"
+        "Literal address-of should pass in hosted mode, got {:?}",
+        baba.diagnostics
     );
-}
-
-#[test]
-fn test_borrow_checker_double_mutable() {
-    let src = r#"
-    ayanmo x = 42;
-    ayanmo r1 = &mut x;
-    ayanmo r2 = &mut x;
-    "#;
-    let baba = check(src);
-    assert!(baba.has_errors(), "Should flag double mutable borrow");
-    let errors = &baba.diagnostics;
-    assert!(errors.iter().any(|d| d.error.code == "BORROW_ERROR"));
-
-    let err_msg = errors
-        .iter()
-        .find(|d| d.error.code == "BORROW_ERROR")
-        .unwrap()
-        .error
-        .message
-        .clone();
-    println!("ERR MSG IS: {}", err_msg);
-    assert!(
-        err_msg.contains("State transition history:"),
-        "Should contain state transition history"
-    );
-    assert!(
-        err_msg.contains("Borrowed (Mutable)"),
-        "Should log mutable borrow event"
-    );
-}
-
-#[test]
-fn test_borrow_checker_read_while_mutably_borrowed() {
-    let src = r#"
-    ayanmo x = 42;
-    ayanmo r = &mut x;
-    ayanmo y = x;
-    "#;
-    let baba = check(src);
-    assert!(baba.has_errors(), "Should flag read during mutable borrow");
-    let errors = &baba.diagnostics;
-    assert!(errors.iter().any(|d| d.error.code == "BORROW_ERROR"));
-}
-
-#[test]
-fn test_borrow_checker_mutation_while_borrowed() {
-    let src = r#"
-    ayanmo x = 42;
-    ayanmo r = &x;
-    x = 100;
-    "#;
-    let baba = check(src);
-    assert!(baba.has_errors(), "Should flag mutation during borrow");
-    let errors = &baba.diagnostics;
-    assert!(errors.iter().any(|d| d.error.code == "BORROW_ERROR"));
-}
-
-#[test]
-fn test_borrow_checker_move_while_borrowed() {
-    let src = r#"
-    ayanmo x = 42;
-    ayanmo r = &x;
-    ayanmo y = yanda x;
-    "#;
-    let baba = check(src);
-    assert!(baba.has_errors(), "Should flag move during borrow");
-    let errors = &baba.diagnostics;
-    assert!(errors.iter().any(|d| d.error.code == "MOVE_WHILE_BORROWED"));
 }
 
 #[test]
@@ -167,5 +117,129 @@ fn test_iso_expr_parsing_and_checking() {
     assert!(
         !baba.has_errors(),
         "Isolated graph parsing should pass checks"
+    );
+}
+
+#[test]
+fn test_region_escape_rules_enforced_in_ailewu() {
+    let src = r#"
+    ese bad_return() {
+        ailewu {
+            ebo "r" {
+                ayanmo p = alloc(8);
+                pada p + 1;
+            }
+        }
+    }
+
+    ailewu {
+        ayanmo outer = 0;
+        ebo "w" {
+            ayanmo p = alloc(8);
+            outer = p;
+            ayanmo xs = [p];
+            ayanmo f = ese() { ayanmo q = p; };
+            Osa.ise(p);
+            ta p;
+        }
+    }
+    "#;
+    let baba = check(src);
+    let escapes: Vec<_> = baba
+        .diagnostics
+        .iter()
+        .filter(|d| d.error.code == "REGION_ESCAPE")
+        .collect();
+    assert_eq!(
+        escapes.len(),
+        6,
+        "Expected 6 REGION_ESCAPE diagnostics (return, outer assign, list, closure, Osa.ise, throw), got {:?}",
+        baba.diagnostics
+    );
+}
+
+#[test]
+fn test_region_flow_sensitive_clear_and_branch_merge() {
+    let src = r#"
+    ailewu {
+        ebo "ok" {
+            ayanmo p = alloc(8);
+            p = 42;
+            ayanmo xs = [p];
+        }
+    }
+    "#;
+    let baba = check(src);
+    assert!(
+        !baba
+            .diagnostics
+            .iter()
+            .any(|d| d.error.code == "REGION_ESCAPE"),
+        "Plain reassignment should clear pointer origin, got {:?}",
+        baba.diagnostics
+    );
+}
+
+#[test]
+fn test_view_debt_aliasing_gpu_sync_and_release() {
+    let src = r#"
+    ailewu {
+        ayanmo buf = [1, 2, 3];
+        ayanmo r1 = read_view(buf);
+        ayanmo r2 = read_view(buf);
+        ayanmo w_conflict = write_view(buf);
+        release(r1);
+        release(r2);
+        gpu_launch(buf);
+        ayanmo x = buf[0];
+        gpu_sync();
+        ayanmo y = buf[0];
+    }
+    "#;
+    let baba = check(src);
+    let conflicts: Vec<_> = baba
+        .diagnostics
+        .iter()
+        .filter(|d| d.error.code == "VIEW_CONFLICT")
+        .collect();
+    assert_eq!(
+        conflicts.len(),
+        2,
+        "Expected 2 VIEW_CONFLICT errors (write_view while read_views active, and buf[0] before gpu_sync), got {:?}",
+        baba.diagnostics
+    );
+}
+
+#[test]
+fn test_view_debt_rejects_await_and_second_class_escape() {
+    let src = r#"
+    daro ese bad_view() {
+        ailewu {
+            ayanmo buf = [1, 2];
+            ayanmo v = read_view(buf);
+            ayanmo xs = [v];
+            ayanmo f = ese() { ayanmo q = v; };
+            reti v;
+        }
+    }
+    "#;
+    let baba = check(src);
+    assert!(
+        baba.diagnostics
+            .iter()
+            .any(|d| d.error.code == "VIEW_CONFLICT"),
+        "Expected VIEW_CONFLICT across await, got {:?}",
+        baba.diagnostics
+    );
+    let escapes: Vec<_> = baba
+        .diagnostics
+        .iter()
+        .filter(|d| d.error.code == "VIEW_ESCAPE")
+        .collect();
+    assert_eq!(
+        escapes.len(),
+        2,
+        "Expected 2 VIEW_ESCAPE errors (List + closure capture), got {:?}",
+        baba.diagnostics
     );
 }

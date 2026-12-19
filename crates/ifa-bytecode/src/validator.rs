@@ -86,6 +86,35 @@ pub fn validate_bytecode(bytecode: &[u8]) -> Result<(), ErrorCode> {
     Ok(())
 }
 
+/// Walk instruction boundaries and return every decoded `OpCode` in `bytecode`.
+pub fn collect_opcodes(bytecode: &[u8]) -> Result<Vec<OpCode>, ErrorCode> {
+    let mut ip = 0;
+    let len = bytecode.len();
+    let mut out = Vec::new();
+    while ip < len {
+        let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+        out.push(opcode);
+        if opcode == OpCode::MakeClosure {
+            ip += 1;
+            if ip >= len {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            let upvalues = bytecode[ip] as usize;
+            ip += 1 + upvalues * 3;
+            continue;
+        }
+        if let Some(operand_len) = opcode.operand_bytes() {
+            ip += 1 + operand_len;
+        } else {
+            return Err(ErrorCode::InvalidOpCode);
+        }
+    }
+    if ip != len {
+        return Err(ErrorCode::InvalidBytecode);
+    }
+    Ok(out)
+}
+
 /// Walk instruction boundaries and report whether any opcode satisfies `predicate`.
 ///
 /// Uses the same traversal rules as [`validate_bytecode`] but needs no

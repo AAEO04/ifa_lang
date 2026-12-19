@@ -14,7 +14,7 @@ use tokio::sync::Mutex as AsyncMutex;
 pub struct SysRuntime {
     #[cfg(feature = "tokio")]
     inner: tokio::runtime::Runtime,
-    
+
     #[cfg(all(feature = "persistence", feature = "tokio"))]
     iranti_store: Option<Arc<AsyncMutex<OduStore>>>,
 }
@@ -28,7 +28,7 @@ impl SysRuntime {
                 .enable_all()
                 .build()
                 .map_err(|e| IfaError::Runtime(format!("Failed to create runtime: {}", e)))?;
-            Ok(Self { 
+            Ok(Self {
                 inner: rt,
                 #[cfg(feature = "persistence")]
                 iranti_store: None,
@@ -72,7 +72,10 @@ impl SysRuntime {
     }
 
     #[cfg(all(feature = "persistence", feature = "tokio"))]
-    pub fn memoize_get<V: serde::de::DeserializeOwned + Send + 'static>(&self, key: &str) -> IfaResult<Option<V>> {
+    pub fn memoize_get<V: serde::de::DeserializeOwned + Send + 'static>(
+        &self,
+        key: &str,
+    ) -> IfaResult<Option<V>> {
         if let Some(store_arc) = &self.iranti_store {
             let store_arc_clone = Arc::clone(store_arc);
             let key_str = key.to_string();
@@ -94,7 +97,11 @@ impl SysRuntime {
     }
 
     #[cfg(all(feature = "persistence", feature = "tokio"))]
-    pub fn memoize_set<V: serde::Serialize + Send + 'static>(&self, key: String, value: V) -> IfaResult<()> {
+    pub fn memoize_set<V: serde::Serialize + Send + 'static>(
+        &self,
+        key: String,
+        value: V,
+    ) -> IfaResult<()> {
         if let Some(store_arc) = &self.iranti_store {
             let store_arc_clone = Arc::clone(store_arc);
             self.block_on(async move {

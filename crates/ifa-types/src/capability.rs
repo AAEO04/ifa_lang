@@ -24,8 +24,8 @@ pub enum Ofun {
     Stdio,
     /// Cryptographic operations (hashing, encryption, etc.)
     Crypto,
-    /// Polyglot bridge access (js, python, etc.)
-    Bridge { language: String },
+    /// Polyglot bridge access (e.g. wasm:math.wasm, python:numpy)
+    Bridge { language: String, target: String },
 }
 
 impl Ofun {
@@ -63,7 +63,13 @@ impl std::fmt::Display for Ofun {
             Ofun::Random => write!(f, "random"),
             Ofun::Stdio => write!(f, "stdio"),
             Ofun::Crypto => write!(f, "crypto"),
-            Ofun::Bridge { language } => write!(f, "bridge({language})"),
+            Ofun::Bridge { language, target } => {
+                if target == "*" {
+                    write!(f, "bridge({language})")
+                } else {
+                    write!(f, "bridge({language}:{target})")
+                }
+            }
         }
     }
 }
@@ -102,7 +108,44 @@ fn covers(granted: &Ofun, required: &Ofun) -> bool {
         (Ofun::Random, Ofun::Random) => true,
         (Ofun::Stdio, Ofun::Stdio) => true,
         (Ofun::Crypto, Ofun::Crypto) => true,
-        (Ofun::Bridge { language: g }, Ofun::Bridge { language: r }) => g == r || g == "*",
+        (
+            Ofun::Bridge {
+                language: g_lang,
+                target: g_tgt,
+            },
+            Ofun::Bridge {
+                language: r_lang,
+                target: r_tgt,
+            },
+        ) => {
+            let lang_ok = g_lang == r_lang || g_lang == "*";
+            if !lang_ok {
+                return false;
+            }
+            if g_tgt == "*" || g_tgt == r_tgt || r_tgt.starts_with(&format!("{g_tgt}:")) {
+                return true;
+            }
+            // If the granted target is a bare filename (no path separator), allow matching
+            // the filename portion of a path target (e.g. `math.wasm` covers `./plugins/math.wasm`
+            // and `./plugins/math.wasm:add`), while path-qualified grants stay path-exact.
+            if !g_tgt.contains('/') && !g_tgt.contains('\\') {
+                let (r_mod, r_fn) = match r_tgt.rsplit_once(':') {
+                    Some((m, f)) if !f.contains('/') && !f.contains('\\') => (m, f),
+                    _ => (r_tgt.as_str(), ""),
+                };
+                let r_name = std::path::Path::new(r_mod)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(r_mod);
+                if let Some((g_mod, g_fn)) = g_tgt.split_once(':') {
+                    r_name == g_mod && r_fn == g_fn
+                } else {
+                    r_name == g_tgt
+                }
+            } else {
+                false
+            }
+        }
         _ => false,
     }
 }
@@ -177,6 +220,18 @@ impl OduGrid {
         }
     }
 
+    /// O(1) check whether all bits in `required_mask` are permitted in `domain_id`'s 16-bit lane.
+    #[inline]
+    pub const fn allows_mask(&self, domain_id: u8, required_mask: u16) -> bool {
+        if required_mask == 0 || domain_id >= 16 {
+            return true;
+        }
+        let word = (domain_id as usize) / 4;
+        let shift = ((domain_id as usize) % 4) * 16;
+        let lane = ((self.0[word] >> shift) & 0xFFFF) as u16;
+        (lane & required_mask) == required_mask
+    }
+
     /// O(1) check whether any method in `domain_id` is permitted.
     #[inline]
     pub const fn allows_domain(&self, domain_id: u8) -> bool {
@@ -228,9 +283,8 @@ impl OduGrid {
         let w2 = self.0[2].to_le_bytes();
         let w3 = self.0[3].to_le_bytes();
         [
-            w0[0], w0[1], w0[2], w0[3], w0[4], w0[5], w0[6], w0[7],
-            w1[0], w1[1], w1[2], w1[3], w1[4], w1[5], w1[6], w1[7],
-            w2[0], w2[1], w2[2], w2[3], w2[4], w2[5], w2[6], w2[7],
+            w0[0], w0[1], w0[2], w0[3], w0[4], w0[5], w0[6], w0[7], w1[0], w1[1], w1[2], w1[3],
+            w1[4], w1[5], w1[6], w1[7], w2[0], w2[1], w2[2], w2[3], w2[4], w2[5], w2[6], w2[7],
             w3[0], w3[1], w3[2], w3[3], w3[4], w3[5], w3[6], w3[7],
         ]
     }
@@ -383,6 +437,42 @@ impl CapabilitySet {
         self.deny = self.deny.union(parent.deny);
     }
 
+    /// Return the intersection (`self ∩ ceiling`) of two capability sets.
+    ///
+    /// Used when a manifest (`ifa.toml`) acts as a ceiling over CLI `--allow-*` grants:
+    /// neither side can grant authority the other forbids.
+    pub fn intersect(&self, ceiling: &CapabilitySet) -> CapabilitySet {
+        let mut out = CapabilitySet {
+            capabilities: Vec::new(),
+            violations: Vec::new(),
+            sacrificed: Vec::new(),
+            odu_grid: self.odu_grid.attenuate(ceiling.odu_grid),
+            deny: self.deny.union(ceiling.deny),
+        };
+
+        for cap in &self.sacrificed {
+            out.sacrificed.push(cap.clone());
+        }
+        for cap in &ceiling.sacrificed {
+            if !out.sacrificed.contains(cap) {
+                out.sacrificed.push(cap.clone());
+            }
+        }
+
+        for cap in &self.capabilities {
+            if ceiling.check(cap) {
+                out.grant(cap.clone());
+            }
+        }
+        for cap in &ceiling.capabilities {
+            if self.check(cap) {
+                out.grant(cap.clone());
+            }
+        }
+
+        out
+    }
+
     /// Return the 256-bit L1 Odù capability grid.
     #[inline]
     pub fn odu_grid(&self) -> OduGrid {
@@ -435,6 +525,18 @@ impl CapabilitySet {
         } else {
             true
         }
+    }
+
+    /// O(1) L1 check whether all effect-class bits in `required_mask` are permitted in `domain_id`'s lane.
+    #[inline]
+    pub fn allows_odu_mask(&self, domain_id: u8, required_mask: u16) -> bool {
+        if required_mask == 0 || domain_id >= 16 {
+            return true;
+        }
+        let word = (domain_id as usize) / 4;
+        let shift = ((domain_id as usize) % 4) * 16;
+        let effective = (((self.odu_grid.0[word] & !self.deny.0[word]) >> shift) & 0xFFFF) as u16;
+        (effective & required_mask) == required_mask
     }
 
     /// O(1) L1 check whether any method in `domain_id` is allowed (`allowed & !denied`).
@@ -521,48 +623,98 @@ mod tests {
     fn test_capability_wildcards_across_all_variants() {
         // ReadFiles wildcard
         assert!(covers(
-            &Ofun::ReadFiles { root: PathBuf::from("*") },
-            &Ofun::ReadFiles { root: PathBuf::from("/etc/passwd") }
+            &Ofun::ReadFiles {
+                root: PathBuf::from("*")
+            },
+            &Ofun::ReadFiles {
+                root: PathBuf::from("/etc/passwd")
+            }
         ));
 
         // WriteFiles wildcard
         assert!(covers(
-            &Ofun::WriteFiles { root: PathBuf::from("*") },
-            &Ofun::WriteFiles { root: PathBuf::from("/var/log/syslog") }
+            &Ofun::WriteFiles {
+                root: PathBuf::from("*")
+            },
+            &Ofun::WriteFiles {
+                root: PathBuf::from("/var/log/syslog")
+            }
         ));
 
         // Network wildcard
         assert!(covers(
-            &Ofun::Network { domains: vec!["*".to_string()] },
-            &Ofun::Network { domains: vec!["api.github.com".to_string(), "crates.io".to_string()] }
+            &Ofun::Network {
+                domains: vec!["*".to_string()]
+            },
+            &Ofun::Network {
+                domains: vec!["api.github.com".to_string(), "crates.io".to_string()]
+            }
         ));
 
         // Environment wildcard
         assert!(covers(
-            &Ofun::Environment { keys: vec!["*".to_string()] },
-            &Ofun::Environment { keys: vec!["PATH".to_string(), "HOME".to_string()] }
+            &Ofun::Environment {
+                keys: vec!["*".to_string()]
+            },
+            &Ofun::Environment {
+                keys: vec!["PATH".to_string(), "HOME".to_string()]
+            }
         ));
 
         // Execute wildcard
         assert!(covers(
-            &Ofun::Execute { programs: vec!["*".to_string()] },
-            &Ofun::Execute { programs: vec!["git".to_string(), "cargo".to_string()] }
+            &Ofun::Execute {
+                programs: vec!["*".to_string()]
+            },
+            &Ofun::Execute {
+                programs: vec!["git".to_string(), "cargo".to_string()]
+            }
         ));
 
-        // Bridge wildcard
+        // Bridge wildcard and target scoping
         assert!(covers(
-            &Ofun::Bridge { language: "*".to_string() },
-            &Ofun::Bridge { language: "python".to_string() }
+            &Ofun::Bridge {
+                language: "*".to_string(),
+                target: "*".to_string(),
+            },
+            &Ofun::Bridge {
+                language: "python".to_string(),
+                target: "numpy".to_string(),
+            }
+        ));
+        assert!(covers(
+            &Ofun::Bridge {
+                language: "wasm".to_string(),
+                target: "math.wasm".to_string(),
+            },
+            &Ofun::Bridge {
+                language: "wasm".to_string(),
+                target: "math.wasm:add".to_string(),
+            }
+        ));
+        assert!(!covers(
+            &Ofun::Bridge {
+                language: "wasm".to_string(),
+                target: "math.wasm".to_string(),
+            },
+            &Ofun::Bridge {
+                language: "wasm".to_string(),
+                target: "other.wasm".to_string(),
+            }
         ));
 
         // Typed superuser capability
         assert!(covers(
             &Ofun::All,
-            &Ofun::ReadFiles { root: PathBuf::from("/etc/shadow") }
+            &Ofun::ReadFiles {
+                root: PathBuf::from("/etc/shadow")
+            }
         ));
         assert!(covers(
             &Ofun::All,
-            &Ofun::Execute { programs: vec!["reboot".to_string()] }
+            &Ofun::Execute {
+                programs: vec!["reboot".to_string()]
+            }
         ));
     }
 
@@ -598,5 +750,45 @@ mod tests {
         assert!(child_caps.odu_grid().is_subset_of(parent_caps.odu_grid()));
         assert!(!child_caps.allows_odu(4, 2));
         assert!(child_caps.allows_odu(4, 1));
+    }
+
+    #[test]
+    fn test_capability_set_intersect_acts_as_ceiling() {
+        let mut cli = CapabilitySet::new();
+        cli.grant(Ofun::Stdio);
+        cli.grant(Ofun::Time);
+        cli.grant(Ofun::ReadFiles {
+            root: PathBuf::from("/workspace"),
+        });
+
+        let mut manifest = CapabilitySet::new();
+        manifest.grant(Ofun::Stdio);
+        manifest.grant(Ofun::ReadFiles {
+            root: PathBuf::from("/workspace/sub"),
+        });
+        manifest.grant(Ofun::Network {
+            domains: vec!["example.com".to_string()],
+        });
+
+        let effective = cli.intersect(&manifest);
+        assert!(effective.check(&Ofun::Stdio));
+        assert!(!effective.check(&Ofun::Time));
+        assert!(!effective.check(&Ofun::Network {
+            domains: vec!["example.com".to_string()],
+        }));
+        assert!(effective.check(&Ofun::ReadFiles {
+            root: PathBuf::from("/workspace/sub/a.txt"),
+        }));
+        assert!(!effective.check(&Ofun::ReadFiles {
+            root: PathBuf::from("/workspace/other.txt"),
+        }));
+
+        let mut all = CapabilitySet::new();
+        all.grant_all();
+        let capped = all.intersect(&manifest);
+        assert!(!capped.check(&Ofun::Time));
+        assert!(capped.check(&Ofun::Network {
+            domains: vec!["example.com".to_string()],
+        }));
     }
 }

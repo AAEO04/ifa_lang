@@ -338,7 +338,11 @@ impl Rp2040Serial {
         Self {
             baud,
             bus,
-            #[cfg(not(any(target_arch = "arm", target_arch = "riscv32", target_arch = "xtensa")))]
+            #[cfg(not(any(
+                target_arch = "arm",
+                target_arch = "riscv32",
+                target_arch = "xtensa"
+            )))]
             tx_log: heapless::Vec::new(),
         }
     }

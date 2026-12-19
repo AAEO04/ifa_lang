@@ -203,10 +203,7 @@ pub enum Statement {
     },
 
     /// Ori (Spiritual Exhaustion limit) directive: #ori 500;
-    Ori {
-        limit_ms: u64,
-        span: Span,
-    },
+    Ori { limit_ms: u64, span: Span },
 
     /// Ebo (offering/initiation): ebo "server"; or ebo "region" { ... }
     /// Body creates a scoped memory epoch — allocations are released at scope exit

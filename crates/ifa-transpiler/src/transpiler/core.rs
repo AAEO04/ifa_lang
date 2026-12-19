@@ -31,6 +31,7 @@ pub struct RustTranspiler {
     pub external_modules: std::collections::HashMap<String, String>,
     pub fn_signatures: std::collections::HashMap<String, Vec<Param>>,
     pub aliases: std::collections::HashMap<String, Box<Expression>>,
+    pub(crate) in_ailewu: bool,
 }
 
 impl Default for RustTranspiler {
@@ -60,6 +61,7 @@ impl RustTranspiler {
             external_modules: std::collections::HashMap::new(),
             fn_signatures: std::collections::HashMap::new(),
             aliases: std::collections::HashMap::new(),
+            in_ailewu: false,
         }
     }
 

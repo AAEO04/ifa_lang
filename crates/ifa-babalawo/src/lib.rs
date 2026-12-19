@@ -5,12 +5,12 @@
 
 #![forbid(unsafe_code)]
 
-mod checks;
 pub mod capability_check;
+mod checks;
 mod diagnose;
 pub mod effects;
 mod history;
-mod infer;
+pub mod infer;
 mod inference;
 mod iwa;
 mod metadata;

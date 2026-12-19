@@ -93,16 +93,31 @@ fn scan_odu_call(call: &OduCall, base: &Path, out: &mut Vec<CapabilityRequiremen
 
     match format!("{:?}", call.domain).to_lowercase().as_str() {
         "irosu" => push(out, span, (Ofun::Stdio, false)),
-        "coop" => push(
-            out,
-            span,
-            (
-                Ofun::Bridge {
-                    language: call.method.clone(),
-                },
-                false,
-            ),
-        ),
+        "coop" => {
+            let target = if matches!(method, "load" | "load_wasm") {
+                literal_path(&call.args)
+                    .map(|p| {
+                        p.file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or(&p.to_string_lossy())
+                            .to_string()
+                    })
+                    .unwrap_or_else(|| "*".to_string())
+            } else {
+                "*".to_string()
+            };
+            push(
+                out,
+                span,
+                (
+                    Ofun::Bridge {
+                        language: "wasm".to_string(),
+                        target,
+                    },
+                    false,
+                ),
+            );
+        }
         "odi" => match method {
             "ka" | "ka_bytes" | "ka_mmap" | "ka_ila" | "read" | "wa" | "exists" | "akojo"
             | "ls" | "list" | "iwon" | "size" => {
@@ -171,8 +186,8 @@ fn scan_odu_call(call: &OduCall, base: &Path, out: &mut Vec<CapabilityRequiremen
         }
         "irete" => push(out, span, (Ofun::Crypto, false)),
         "storage" => match method {
-            "write8" | "write16" | "write32" | "poke32" | "set" | "delete" | "del"
-            | "compact" | "open" => {
+            "write8" | "write16" | "write32" | "poke32" | "set" | "delete" | "del" | "compact"
+            | "open" => {
                 push(out, span, write_requirement(literal_path(&call.args)));
             }
             "read8" | "read16" | "read32" | "peek32" | "addr" | "ref" | "get" => {
@@ -262,7 +277,9 @@ fn scan_statement(stmt: &Statement, base: &Path, out: &mut Vec<CapabilityRequire
                 scan_expression(v, base, out);
             }
         }
-        Statement::Match { condition, arms, .. } => {
+        Statement::Match {
+            condition, arms, ..
+        } => {
             scan_expression(condition, base, out);
             for arm in arms {
                 scan_match_arm(arm, base, out);
@@ -315,11 +332,7 @@ fn scan_match_arm(arm: &MatchArm, base: &Path, out: &mut Vec<CapabilityRequireme
     }
 }
 
-fn scan_assign_target(
-    target: &AssignTarget,
-    base: &Path,
-    out: &mut Vec<CapabilityRequirement>,
-) {
+fn scan_assign_target(target: &AssignTarget, base: &Path, out: &mut Vec<CapabilityRequirement>) {
     match target {
         AssignTarget::Index { index, .. } => scan_expression(index, base, out),
         AssignTarget::Dereference(expr) => scan_expression(expr, base, out),
@@ -440,7 +453,12 @@ fn env_requirement(key: Option<String>) -> (Ofun, bool) {
 
 fn execute_requirement(program: Option<String>) -> (Ofun, bool) {
     match program {
-        Some(program) => (Ofun::Execute { programs: vec![program] }, false),
+        Some(program) => (
+            Ofun::Execute {
+                programs: vec![program],
+            },
+            false,
+        ),
         None => (
             Ofun::Execute {
                 programs: vec!["*".to_string()],

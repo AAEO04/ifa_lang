@@ -365,7 +365,9 @@ pub fn dispatch(
         "alloc_buffer" | "pinapo" => handle_alloc_buffer(args, ctx),
         "read_buffer" | "kaapo" => handle_read_buffer(args, ctx),
         "write_buffer" | "koapo" => handle_write_buffer(args, ctx),
-        _ => Err(IfaError::Custom(format!("Gpu: unknown method '{}'", method))),
+        _ => Err(IfaError::Custom(format!(
+            "Gpu: unknown method '{}'",
+            method
+        ))),
     }
 }
-

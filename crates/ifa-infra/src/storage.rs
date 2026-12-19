@@ -332,9 +332,7 @@ impl OduStore {
             self.stale_count += 1;
         }
 
-        let offset = self
-            .write_record(RecordType::Put, key, Some(bytes))
-            .await?;
+        let offset = self.write_record(RecordType::Put, key, Some(bytes)).await?;
         self.tombstones.remove(key);
         self.index.insert(key.to_string(), offset);
 
@@ -377,7 +375,9 @@ impl OduStore {
         let mut buffer = vec![0u8; val_len as usize];
         file.read_exact(&mut buffer).await?;
 
-        let opts = bincode::DefaultOptions::new().with_limit(MAX_STORED_BYTES);
+        let opts = bincode::DefaultOptions::new()
+            .with_fixint_encoding()
+            .with_limit(MAX_STORED_BYTES);
         let value = opts.deserialize(&buffer)?;
         Ok(value)
     }

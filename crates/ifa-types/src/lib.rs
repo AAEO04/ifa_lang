@@ -29,6 +29,7 @@ pub mod methods;
 pub mod odu_metadata;
 pub mod registry;
 pub mod shared;
+pub mod slab;
 pub mod target;
 pub mod token;
 pub mod traits;
@@ -43,11 +44,11 @@ pub mod bytecode;
 pub use compact_str::CompactString;
 pub use domain::OduDomain;
 pub use error::{IfaError, IfaResult, SpannedError, format_error};
+pub use gc::{Color, CycleHeader, CycleNode, IfaGc};
 pub use registry::{ResourceRegistry, get_current_actor_id, set_current_actor_id};
 pub use shared::IfaShared;
 pub use token::ResourceToken;
 pub use traits::*;
-pub use gc::{Color, CycleHeader, CycleNode, IfaGc};
 pub use value_union::IfaValue; // New Tagged Union
 
 #[cfg(feature = "vm")]

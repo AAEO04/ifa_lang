@@ -51,8 +51,7 @@ impl DebugServer {
     fn load_program(&mut self, file: PathBuf) -> Result<(), String> {
         let source_code = std::fs::read_to_string(&file)
             .map_err(|e| format!("Failed to read {}: {}", file.display(), e))?;
-        let program =
-            ifa_parser::parse(&source_code).map_err(|e| format!("Parse error: {}", e))?;
+        let program = ifa_parser::parse(&source_code).map_err(|e| format!("Parse error: {}", e))?;
 
         let display_name = file.display().to_string();
         let bytecode = ifa_vm::Compiler::new(&display_name)
@@ -445,12 +444,7 @@ fn handle_request(
                     .unwrap_or(&source_path)
                     .to_string();
 
-                for (id, frame) in trace
-                    .iter()
-                    .enumerate()
-                    .skip(start_frame)
-                    .take(levels)
-                {
+                for (id, frame) in trace.iter().enumerate().skip(start_frame).take(levels) {
                     frames_json.push(json!({
                         "id": id,
                         "name": frame.name,
@@ -760,11 +754,7 @@ fn collect_variables(server: &mut DebugServer, ref_id: u64) -> Vec<Value> {
     Vec::new()
 }
 
-fn lookup_variable_by_name(
-    server: &DebugServer,
-    frame_id: usize,
-    name: &str,
-) -> Option<IfaValue> {
+fn lookup_variable_by_name(server: &DebugServer, frame_id: usize, name: &str) -> Option<IfaValue> {
     let (vm, bytecode) = (server.vm.as_ref()?, server.bytecode.as_ref()?);
     let trace = vm.stack_trace(bytecode);
     if let Some(frame) = trace.get(frame_id) {
@@ -802,8 +792,7 @@ fn lookup_variable_by_name(
 }
 
 fn is_terminal_halt(vm: &IfaVM, bytecode: &Bytecode) -> bool {
-    vm.ctx.frames.is_empty()
-        && bytecode.code.get(vm.ctx.ip) == Some(&(OpCode::Halt as u8))
+    vm.ctx.frames.is_empty() && bytecode.code.get(vm.ctx.ip) == Some(&(OpCode::Halt as u8))
 }
 
 fn run_vm(server: &mut DebugServer, writer: &mut dyn Write) -> color_eyre::Result<()> {
@@ -843,11 +832,7 @@ fn run_vm(server: &mut DebugServer, writer: &mut dyn Write) -> color_eyre::Resul
 
         let step_ip = vm.ctx.ip;
         if let Err(e) = vm.step_with_recovery(bytecode) {
-            let error_msg = format!(
-                "Runtime Error: {}\n{}\n",
-                e,
-                vm.format_backtrace(bytecode)
-            );
+            let error_msg = format!("Runtime Error: {}\n{}\n", e, vm.format_backtrace(bytecode));
             let out_ev = json!({
                 "type": "event",
                 "event": "output",
@@ -897,9 +882,7 @@ fn run_vm(server: &mut DebugServer, writer: &mut dyn Write) -> color_eyre::Resul
                         || (cur_depth == server.target_depth
                             && (cur_line != start_line || jumped_backward)))
             }
-            StepMode::StepOut => {
-                start_depth > 0 && cur_line.is_some() && cur_depth < start_depth
-            }
+            StepMode::StepOut => start_depth > 0 && cur_line.is_some() && cur_depth < start_depth,
             StepMode::Continue | StepMode::None => false,
         };
 
@@ -1061,7 +1044,12 @@ ayanmo after = ans + 1;
         assert_eq!(frames[1]["line"], 7);
 
         // 5. Inspect Locals of frame 0 (variablesReference = 2): a=10, b=5, sum=15 (`doubled` not declared yet!)
-        let var_msgs = send_req(&mut server, 6, "variables", json!({ "variablesReference": 2 }));
+        let var_msgs = send_req(
+            &mut server,
+            6,
+            "variables",
+            json!({ "variablesReference": 2 }),
+        );
         let locals = var_msgs[0]["body"]["variables"].as_array().unwrap();
         let local_map: HashMap<String, String> = locals
             .iter()
@@ -1078,7 +1066,12 @@ ayanmo after = ans + 1;
         assert!(!local_map.contains_key("doubled"));
 
         // 6. Inspect Globals (variablesReference = 1): base = 10
-        let glob_msgs = send_req(&mut server, 7, "variables", json!({ "variablesReference": 1 }));
+        let glob_msgs = send_req(
+            &mut server,
+            7,
+            "variables",
+            json!({ "variablesReference": 1 }),
+        );
         let globals = glob_msgs[0]["body"]["variables"].as_array().unwrap();
         assert!(
             globals
@@ -1091,10 +1084,7 @@ ayanmo after = ans + 1;
         assert!(next_msgs.iter().any(|m| m["event"] == "stopped"));
 
         let st_after_next = send_req(&mut server, 9, "stackTrace", json!({ "threadId": 1 }));
-        assert_eq!(
-            st_after_next[0]["body"]["stackFrames"][0]["line"],
-            4
-        );
+        assert_eq!(st_after_next[0]["body"]["stackFrames"][0]["line"], 4);
 
         let eval_msgs = send_req(
             &mut server,
@@ -1215,7 +1205,12 @@ ayanmo total = outer(5);
 
         // Inside `inner` (frame 0, variablesReference = 2):
         // local `v` = 4, local `prod` = 28, AND captured upvalue `factor` = 7!
-        let inner_vars = send_req(&mut server, 5, "variables", json!({ "variablesReference": 2 }));
+        let inner_vars = send_req(
+            &mut server,
+            5,
+            "variables",
+            json!({ "variablesReference": 2 }),
+        );
         let inner_map: HashMap<String, String> = inner_vars[0]["body"]["variables"]
             .as_array()
             .unwrap()
@@ -1237,7 +1232,12 @@ ayanmo total = outer(5);
 
         // In caller `outer` (frame 1, variablesReference = 4):
         // `factor` was boxed into IfaValue::Upvalue on stack — must unwrap cleanly to `"7"`!
-        let outer_vars = send_req(&mut server, 6, "variables", json!({ "variablesReference": 4 }));
+        let outer_vars = send_req(
+            &mut server,
+            6,
+            "variables",
+            json!({ "variablesReference": 4 }),
+        );
         let outer_map: HashMap<String, String> = outer_vars[0]["body"]["variables"]
             .as_array()
             .unwrap()

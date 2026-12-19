@@ -54,7 +54,7 @@ pub mod iot;
 #[cfg(feature = "storage")]
 pub mod storage;
 
-pub mod slab;
+pub use ifa_types::slab;
 
 // =============================================================================
 // ERRORS
@@ -550,8 +550,8 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
 
         while self.running && self.ip < code.len() {
             let opcode_byte = self.read_u8(code)?;
-            let opcode = OpCode::from_u8(opcode_byte)
-                .ok_or(EmbeddedError::UnknownOpcode(opcode_byte))?;
+            let opcode =
+                OpCode::from_u8(opcode_byte).ok_or(EmbeddedError::UnknownOpcode(opcode_byte))?;
 
             // Poll Iroke only on potentially long-running boundaries (jumps/loops)
             match opcode {

@@ -17,11 +17,62 @@ fn parse_expected(content: &str) -> Vec<String> {
         .collect()
 }
 
-fn run_test_file(path: &Path, engine: &str) {
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct EngineResult {
+    engine: String,
+    success: bool,
+    compile_error: bool,
+    program_stdout: String,
+}
+
+fn extract_vm_program_stdout(raw_stdout: &str) -> String {
+    let lines: Vec<&str> = raw_stdout.lines().collect();
+    let end = lines
+        .iter()
+        .position(|l| l.trim() == "---")
+        .unwrap_or(lines.len());
+    let is_banner = |l: &str| {
+        let t = l.trim();
+        t.is_empty()
+            || t.starts_with("Running")
+            || t.starts_with("Parsed ")
+            || t.starts_with('⚡')
+            || t.starts_with('⚠')
+    };
+    let start = lines[..end]
+        .iter()
+        .position(|l| {
+            l.starts_with("Running") || l.starts_with("Parsed ") || l.trim().starts_with('⚡')
+        })
+        .map(|i| i + 1)
+        .unwrap_or(0);
+    // Skip any leading banner lines like "Running bytecode...", "⚡ Running bytecode...", or empty separator
+    let body: Vec<&str> = lines[start..end]
+        .iter()
+        .copied()
+        .skip_while(|l| is_banner(l))
+        .collect();
+    body.join("\n").trim().to_string()
+}
+
+fn extract_build_program_stdout(raw_stdout: &str) -> String {
+    let mut lines: Vec<&str> = raw_stdout.lines().collect();
+    while let Some(last) = lines.last() {
+        let t = last.trim();
+        if t.is_empty() || t == "Àṣẹ! (Success)" {
+            lines.pop();
+        } else {
+            break;
+        }
+    }
+    lines.join("\n").trim().to_string()
+}
+
+fn run_test_file(path: &Path, engine: &str) -> Option<EngineResult> {
     let content = fs::read_to_string(path).unwrap();
     let expected = parse_expected(&content);
     if expected.is_empty() {
-        return; // Skip files without an expect header
+        return None; // Skip helper files without an expect header
     }
 
     let bin = get_ifa_binary();
@@ -40,8 +91,12 @@ fn run_test_file(path: &Path, engine: &str) {
                 .arg(&bytecode_path);
             let compile_output = compile_cmd.output().expect("Failed to compile to bytecode");
             if !compile_output.status.success() {
-                let stdout = String::from_utf8_lossy(&compile_output.stdout).trim().to_string();
-                let stderr = String::from_utf8_lossy(&compile_output.stderr).trim().to_string();
+                let stdout = String::from_utf8_lossy(&compile_output.stdout)
+                    .trim()
+                    .to_string();
+                let stderr = String::from_utf8_lossy(&compile_output.stderr)
+                    .trim()
+                    .to_string();
                 let combined_lines: Vec<&str> = stdout
                     .lines()
                     .chain(stderr.lines())
@@ -66,7 +121,13 @@ fn run_test_file(path: &Path, engine: &str) {
                     }
                 }
                 if matched_all {
-                    return; // Test successfully produced the expected compile-time error
+                    let _ = fs::remove_file(&bytecode_path);
+                    return Some(EngineResult {
+                        engine: engine.to_string(),
+                        success: false,
+                        compile_error: true,
+                        program_stdout: String::new(),
+                    }); // Test successfully produced the expected compile-time error
                 }
                 panic!(
                     "Failed to compile bytecode for {}.\nSTDOUT:\n{}\nSTDERR:\n{}",
@@ -155,6 +216,19 @@ fn run_test_file(path: &Path, engine: &str) {
         };
         let _ = fs::remove_file(path.parent().unwrap().join(exe_name));
     }
+
+    let program_stdout = if engine == "vm" {
+        extract_vm_program_stdout(&stdout)
+    } else {
+        extract_build_program_stdout(&stdout)
+    };
+
+    Some(EngineResult {
+        engine: engine.to_string(),
+        success: output.status.success(),
+        compile_error: false,
+        program_stdout,
+    })
 }
 
 fn discover_and_run(dir: &str, engines: Vec<&str>) {
@@ -167,18 +241,56 @@ fn discover_and_run(dir: &str, engines: Vec<&str>) {
         .to_path_buf();
 
     let base_path = base_path.join("tests").join("conformance").join(dir);
-    if !base_path.exists() {
-        return;
-    }
+    assert!(
+        base_path.exists(),
+        "conformance directory missing: {}",
+        base_path.display()
+    );
     let entries = fs::read_dir(base_path).unwrap();
     for entry in entries {
         let entry = entry.unwrap();
         let path = entry.path();
         if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("ifa") {
             println!("Running file: {}", path.display());
+            let mut results = Vec::new();
             for engine in &engines {
                 println!("  Engine: {}", engine);
-                run_test_file(&path, engine);
+                if let Some(res) = run_test_file(&path, engine) {
+                    results.push(res);
+                }
+            }
+            if results.len() >= 2 {
+                let baseline = &results[0];
+                for other in &results[1..] {
+                    assert_eq!(
+                        baseline.success,
+                        other.success,
+                        "Differential exit status mismatch on {}: {} (success={}) vs {} (success={})",
+                        path.display(),
+                        baseline.engine,
+                        baseline.success,
+                        other.engine,
+                        other.success
+                    );
+                    assert_eq!(
+                        baseline.compile_error,
+                        other.compile_error,
+                        "Differential compile-error mismatch on {}: {} vs {}",
+                        path.display(),
+                        baseline.engine,
+                        other.engine
+                    );
+                    if baseline.success && other.success {
+                        assert_eq!(
+                            baseline.program_stdout,
+                            other.program_stdout,
+                            "Differential stdout mismatch on {} between {} and {}",
+                            path.display(),
+                            baseline.engine,
+                            other.engine
+                        );
+                    }
+                }
             }
         }
     }
@@ -193,4 +305,10 @@ fn test_conformance_shared() {
 #[test]
 fn test_tier1_vm() {
     discover_and_run("vm", vec!["vm"]);
+}
+
+#[test]
+#[ignore = "slow: runs all vm/ conformance fixtures through native rustc AOT build"]
+fn test_tier1_vm_differential_build() {
+    discover_and_run("vm", vec!["vm", "build"]);
 }

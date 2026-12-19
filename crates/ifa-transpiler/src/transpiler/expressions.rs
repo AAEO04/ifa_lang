@@ -140,18 +140,21 @@ impl RustTranspiler {
                 match op {
                     UnaryOperator::Neg => format!("(-{})", o),
                     UnaryOperator::Not => format!("(!{})", o),
-                    UnaryOperator::AddressOfMut => unimplemented!("AddressOfMut not supported"),
+                    UnaryOperator::AddressOfMut => {
+                        "compile_error!(\"Mutable address-of (&mut) is not supported in hosted mode\")".to_string()
+                    }
                     UnaryOperator::AddressOf => {
-                        format!(
-                            "IfaValue::Ptr(std::sync::Arc::new(std::sync::Mutex::new({})))",
-                            o
-                        )
+                        if matches!(&expr.kind, ExprKind::Int(_)) {
+                            format!(
+                                "(if let IfaValue::Int(__addr) = {} {{ IfaValue::Ptr {{ epoch_id: 0, offset: __addr as u32 }} }} else {{ unreachable!() }})",
+                                o
+                            )
+                        } else {
+                            "compile_error!(\"Only literal addresses are supported for AddressOf (&) in hosted mode\")".to_string()
+                        }
                     }
                     UnaryOperator::Dereference => {
-                        format!(
-                            "(if let IfaValue::Ptr(p) = {} {{ p.lock().unwrap().clone() }} else {{ IfaValue::Nil }})",
-                            o
-                        )
+                        format!("__opon_load({})", o)
                     }
                 }
             }
@@ -189,6 +192,13 @@ impl RustTranspiler {
                 if (name == "ibi" || name == "Ibi") && args.len() == 1 {
                     let inner = self.transpile_expression(&args[0]);
                     return format!("IfaValue::Ibi(Box::new({}))", inner);
+                }
+                if name == "alloc" && args.len() == 1 {
+                    if !self.in_ailewu {
+                        return "compile_error!(\"'alloc' is only allowed inside an 'ailewu' block\")".to_string();
+                    }
+                    let inner = self.transpile_expression(&args[0]);
+                    return format!("__opon_alloc({})", inner);
                 }
                 if let Some(domain) = self.std_named.get(name) {
                     let call = OduCall {
@@ -247,10 +257,10 @@ impl RustTranspiler {
                 name,
                 is_optional,
             } => {
-                if let ExprKind::Identifier(obj_name) = &object.kind {
-                    if obj_name == "RoundingMode" {
-                        return format!("ifa_std::odu::oturupon::RoundingMode::{}", name);
-                    }
+                if let ExprKind::Identifier(obj_name) = &object.kind
+                    && obj_name == "RoundingMode"
+                {
+                    return format!("ifa_std::odu::oturupon::RoundingMode::{}", name);
                 }
                 let obj = self.transpile_expression(object);
                 if *is_optional {

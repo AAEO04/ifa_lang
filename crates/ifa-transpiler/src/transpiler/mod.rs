@@ -74,4 +74,65 @@ mod tests {
         assert!(rust_code.contains("IfaValue::Int(1i64 + 2i64)"));
         assert!(rust_code.contains("IfaValue::Float(3.5f64 * 2f64)"));
     }
+
+    #[test]
+    fn test_ailewu_ebo_alloc_and_ptr_parity_transpile() {
+        let source = r#"
+        ailewu {
+            ebo "e" {
+                ayanmo p = alloc(42);
+                Irosu.fo(*p);
+            }
+        }
+        "#;
+        let program = parse(source).unwrap();
+        let rust_code = transpile_to_rust(&program);
+        assert!(rust_code.contains("Ptr { epoch_id: u32, offset: u32 }"));
+        assert!(rust_code.contains("let _ebo_guard = __ebo_begin();"));
+        assert!(rust_code.contains("__opon_alloc("));
+        assert!(rust_code.contains("__opon_load("));
+        assert!(!rust_code.contains("unsafe {"));
+        assert!(!rust_code.contains("Arc<std::sync::Mutex"));
+    }
+
+    #[test]
+    fn test_alloc_outside_ailewu_emits_compile_error() {
+        let source = r#"
+        ebo "e" {
+            ayanmo p = alloc(42);
+        }
+        "#;
+        let program = parse(source).unwrap();
+        let rust_code = transpile_to_rust(&program);
+        assert!(rust_code.contains("compile_error!"));
+    }
+
+    #[test]
+    fn test_ori_and_opon_directives_emit_compile_error() {
+        let ori_prog = parse("#ori 500;\nayanmo x = 1;").unwrap();
+        let ori_rust = transpile_to_rust(&ori_prog);
+        assert!(ori_rust.contains("compile_error!"));
+        assert!(ori_rust.contains("#ori 500ms is VM-only"));
+
+        let opon_prog = parse("#opon kekere;\nayanmo x = 1;").unwrap();
+        let opon_rust = transpile_to_rust(&opon_prog);
+        assert!(opon_rust.contains("compile_error!"));
+        assert!(opon_rust.contains("#opon kekere is VM-only"));
+    }
+
+    #[test]
+    fn test_transpiler_resolves_mod_ifa_fallback() {
+        let dir = std::env::temp_dir().join("ifa_transpiler_mod_fallback_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("pkg")).unwrap();
+        std::fs::write(dir.join("pkg/mod.ifa"), "gbangba ese greet() { pada 7; }\n").unwrap();
+
+        let prog = parse("iba pkg;\nayanmo x = pkg.greet();\n").unwrap();
+        let mut transpiler = RustTranspiler::new().with_base_path(dir.clone());
+        let rust_code = transpiler.transpile_program(&prog);
+        assert!(rust_code.contains("pub mod pkg;"));
+        assert!(transpiler.external_modules.contains_key("pkg.rs"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

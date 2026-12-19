@@ -73,6 +73,10 @@ enum Commands {
         #[arg(long)]
         allow_python: bool,
 
+        /// Allow Wasm/Coop bridge target (e.g. --allow-wasm math.wasm or --allow-wasm *)
+        #[arg(long = "allow-wasm")]
+        allow_wasm: Vec<String>,
+
         /// Sandbox mode: wasm (OmniBox WASM sandbox), native (Igbale OS sandbox), none (no sandbox)
         #[arg(long, default_value = "none")]
         sandbox: String,
@@ -166,6 +170,10 @@ enum Commands {
         #[arg(long)]
         allow_python: bool,
 
+        /// Allow Wasm/Coop bridge target (e.g. --allow-wasm math.wasm or --allow-wasm *)
+        #[arg(long = "allow-wasm")]
+        allow_wasm: Vec<String>,
+
         /// Execution fuel budget (Ẹbọ conserved ticks; halts with FuelExhausted when spent)
         #[arg(long)]
         fuel: Option<u64>,
@@ -215,6 +223,51 @@ enum Commands {
         offline: bool,
     },
 
+    /// Pack .ifa into a self-contained governed executable (runtime + .ifab + baked policy)
+    Pack {
+        /// Path to .ifa source file
+        file: PathBuf,
+        /// Output executable path
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Allow all permissions (still capped by ifa.toml if present)
+        #[arg(long)]
+        allow_all: bool,
+        /// Allow read access to specific paths
+        #[arg(long)]
+        allow_read: Vec<PathBuf>,
+        /// Allow write access to specific paths
+        #[arg(long)]
+        allow_write: Vec<PathBuf>,
+        /// Allow network access to specific domains
+        #[arg(long)]
+        allow_net: Vec<String>,
+        /// Allow environment variable access
+        #[arg(long)]
+        allow_env: Vec<String>,
+        /// Allow execution of time functions
+        #[arg(long)]
+        allow_time: bool,
+        /// Allow random number generation (on by default)
+        #[arg(long, default_value = "true")]
+        allow_random: bool,
+        /// Allow Polyglot FFI for JavaScript
+        #[arg(long)]
+        allow_js: bool,
+        /// Allow Polyglot FFI for Python
+        #[arg(long)]
+        allow_python: bool,
+        /// Allow Wasm/Coop bridge target
+        #[arg(long = "allow-wasm")]
+        allow_wasm: Vec<String>,
+        /// Execution fuel budget (Ẹbọ conserved ticks)
+        #[arg(long)]
+        fuel: Option<u64>,
+        /// Deterministic cooperative scheduler task quantum (ticks per slice)
+        #[arg(long)]
+        quantum: Option<usize>,
+    },
+
     /// Flash to embedded device
     Flash {
         /// Path to .ifa source file
@@ -251,6 +304,20 @@ enum Commands {
         /// defect.
         #[arg(long, default_value = "native", value_parser = ["native", "embedded"])]
         target: String,
+        /// Print inferred static capability/effect manifest
+        #[arg(long)]
+        effects: bool,
+    },
+
+    /// Verify a witness log against an .ifa source file (signature + deterministic replay)
+    Verify {
+        /// Path to witness JSON file
+        witness: PathBuf,
+        /// Path to .ifa source file
+        file: PathBuf,
+        /// Trusted external Ed25519 public key file (DER)
+        #[arg(long)]
+        verify_key: Option<PathBuf>,
     },
 
     /// Format source code
@@ -399,6 +466,12 @@ enum OjaCommands {
     },
     /// Audit installed dependencies for vulnerabilities
     Audit,
+    /// Sign `oja.lock` packages with an Ed25519 key
+    Sign {
+        /// Optional path to PKCS#8 Ed25519 private key (generates one if omitted)
+        #[arg(long)]
+        key: Option<PathBuf>,
+    },
     /// Upgrade Ifá-Lang CLI to latest version
     Upgrade,
     /// Publish package to registry (Git Tag)
@@ -435,6 +508,87 @@ fn run_babalawo_with(
     )
 }
 
+fn analyze_imported_modules(
+    imports: &std::collections::HashSet<String>,
+    resolver: &ifa_vm::module_resolver::ModuleResolver,
+    declared: Option<&ifa_types::capability::CapabilitySet>,
+    capability_severity: ifa_babalawo::Severity,
+    config: &ifa_babalawo::BabalawoConfig,
+    visited: &mut std::collections::HashSet<std::path::PathBuf>,
+) -> bool {
+    let mut ok = true;
+    for imp in imports {
+        if ifa_vm::module_resolver::ModuleResolver::is_std(imp) {
+            continue;
+        }
+        let Ok(resolved) = resolver.resolve(imp) else {
+            continue;
+        };
+        if resolved.is_binary {
+            continue;
+        }
+        let canonical = resolved
+            .path
+            .canonicalize()
+            .unwrap_or_else(|_| resolved.path.clone());
+        if !visited.insert(canonical) {
+            continue;
+        }
+        let Ok(src) = std::fs::read_to_string(&resolved.path) else {
+            continue;
+        };
+        let sub_name = resolved.path.display().to_string();
+        let sub_prog = match parse(&src) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("❌ Parse error in imported module {}: {}", sub_name, e);
+                ok = false;
+                continue;
+            }
+        };
+        let (mut sub_baba, sub_ctx) =
+            ifa_babalawo::analyze_program(&sub_prog, &sub_name, config.clone());
+        if let Some(declared) = declared {
+            let sub_dir = resolved
+                .path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| std::path::Path::new("."));
+            let reqs = ifa_babalawo::infer_requirements_in(&sub_prog, sub_dir);
+            ifa_babalawo::report_undeclared(
+                &mut sub_baba,
+                &reqs,
+                declared,
+                &sub_name,
+                capability_severity,
+            );
+        }
+        if sub_baba.error_count() > 0 || sub_baba.warning_count() > 0 {
+            eprintln!("{}", sub_baba.format());
+        }
+        if sub_baba.error_count() > 0 {
+            eprintln!(
+                "❌ Babalawo rejected {}: {} error(s) found. Ìdájọ́ (Judgment) invoked. Àṣẹ!",
+                sub_name,
+                sub_baba.error_count()
+            );
+            ok = false;
+        }
+        let sub_resolver = ifa_vm::module_resolver::ModuleResolver::from_entry_file(&resolved.path);
+        if !analyze_imported_modules(
+            &sub_ctx.imports,
+            &sub_resolver,
+            declared,
+            capability_severity,
+            config,
+            visited,
+        ) {
+            ok = false;
+        }
+    }
+    ok
+}
+
 fn run_babalawo_with_target(
     program: &Program,
     filepath: &std::path::Path,
@@ -448,7 +602,7 @@ fn run_babalawo_with_target(
         include_wisdom: true,
         taboos: Vec::new(),
     };
-    let (mut baba, ctx) = ifa_babalawo::analyze_program(program, &filename, config);
+    let (mut baba, ctx) = ifa_babalawo::analyze_program(program, &filename, config.clone());
 
     if let Some(declared) = declared {
         let base_dir = filepath
@@ -476,6 +630,25 @@ fn run_babalawo_with_target(
         );
         return None;
     }
+
+    let mut visited = std::collections::HashSet::new();
+    visited.insert(
+        filepath
+            .canonicalize()
+            .unwrap_or_else(|_| filepath.to_path_buf()),
+    );
+    let resolver = ifa_vm::module_resolver::ModuleResolver::from_entry_file(filepath);
+    if !analyze_imported_modules(
+        &ctx.imports,
+        &resolver,
+        declared,
+        capability_severity,
+        &config,
+        &mut visited,
+    ) {
+        return None;
+    }
+
     Some(ctx)
 }
 
@@ -514,8 +687,11 @@ pub(crate) fn declared_capabilities(
     let Some(manifest) = find_manifest(filepath)? else {
         return Ok(None);
     };
+    let Some(ref declared) = manifest.capabilities else {
+        return Ok(None);
+    };
 
-    let mut caps = manifest.capabilities.to_capability_set();
+    let mut caps = declared.to_capability_set();
     // `ifa run` grants stdio unconditionally, so it can never be the reason a
     // program is refused. Treating it as declared keeps the diagnostic about
     // authority the runtime would actually deny.
@@ -533,6 +709,8 @@ struct WitnessFile {
     chain_head: [u8; 32],
     events_bincode: Vec<u8>,
     #[serde(default)]
+    algorithm: Option<String>,
+    #[serde(default)]
     public_key: Option<Vec<u8>>,
     #[serde(default)]
     signature: Option<Vec<u8>>,
@@ -544,27 +722,6 @@ fn witness_signing_payload(bytecode_hash: u64, chain_head: &[u8; 32]) -> Vec<u8>
     msg.extend_from_slice(chain_head);
     msg
 }
-
-#[allow(clippy::too_many_arguments)]
-fn execute_vm_with_options(
-    bytecode: &ifa_vm::Bytecode,
-    caps: ifa_sandbox::CapabilitySet,
-    args: Vec<String>,
-    fuel: Option<u64>,
-    quantum: Option<usize>,
-    witness: Option<&std::path::Path>,
-    sign_witness: bool,
-    sign_key: Option<&std::path::Path>,
-    replay: Option<&std::path::Path>,
-    verify_key: Option<&std::path::Path>,
-) -> Result<std::result::Result<Option<String>, (Option<i32>, String)>> {
-    let mut vm = ifa_vm::IfaVM::new();
-    if let Some(f) = fuel {
-        vm.set_fuel(f);
-    }
-    if let Some(q) = quantum {
-        vm = vm.with_task_quantum(q);
-    }
 
 fn load_verified_witness(
     bytecode: &ifa_vm::Bytecode,
@@ -579,11 +736,7 @@ fn load_verified_witness(
         )
     })?;
     let wf: WitnessFile = serde_json::from_str(&raw).map_err(|e| {
-        color_eyre::eyre::eyre!(
-            "Invalid witness file '{}': {}",
-            replay_path.display(),
-            e
-        )
+        color_eyre::eyre::eyre!("Invalid witness file '{}': {}", replay_path.display(), e)
     })?;
     let actual_hash = bytecode.hash();
     if wf.bytecode_hash != actual_hash {
@@ -607,6 +760,14 @@ fn load_verified_witness(
                 replay_path.display()
             )
         })?;
+        if let Some(ref alg) = wf.algorithm
+            && alg != "ed25519"
+        {
+            return Err(color_eyre::eyre::eyre!(
+                "Unsupported witness signature algorithm '{}'",
+                alg
+            ));
+        }
         let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
         crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
         let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
@@ -649,11 +810,7 @@ fn persist_witness_file(
 ) -> Result<()> {
     let (public_key, signature) = if let Some(key_path) = sign_key {
         let priv_key = std::fs::read(key_path).map_err(|e| {
-            color_eyre::eyre::eyre!(
-                "Failed to read signing key '{}': {}",
-                key_path.display(),
-                e
-            )
+            color_eyre::eyre::eyre!("Failed to read signing key '{}': {}", key_path.display(), e)
         })?;
         let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
         crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
@@ -682,10 +839,16 @@ fn persist_witness_file(
     let events_bincode = log
         .encode_events()
         .map_err(|e| color_eyre::eyre::eyre!("Failed to encode witness events: {}", e))?;
+    let algorithm = if signature.is_some() {
+        Some("ed25519".to_string())
+    } else {
+        None
+    };
     let wf = WitnessFile {
         bytecode_hash: log.bytecode_hash,
         chain_head: log.chain_head,
         events_bincode,
+        algorithm,
         public_key,
         signature,
     };
@@ -699,6 +862,31 @@ fn persist_witness_file(
     })?;
     Ok(())
 }
+
+#[allow(clippy::too_many_arguments)]
+fn execute_vm_with_options(
+    bytecode: &ifa_vm::Bytecode,
+    entry_file: Option<&std::path::Path>,
+    caps: ifa_sandbox::CapabilitySet,
+    args: Vec<String>,
+    fuel: Option<u64>,
+    quantum: Option<usize>,
+    witness: Option<&std::path::Path>,
+    sign_witness: bool,
+    sign_key: Option<&std::path::Path>,
+    replay: Option<&std::path::Path>,
+    verify_key: Option<&std::path::Path>,
+) -> Result<std::result::Result<Option<String>, (Option<i32>, String)>> {
+    let mut vm = match entry_file {
+        Some(path) => ifa_vm::IfaVM::with_file(path),
+        None => ifa_vm::IfaVM::new(),
+    };
+    if let Some(f) = fuel {
+        vm.set_fuel(f);
+    }
+    if let Some(q) = quantum {
+        vm = vm.with_task_quantum(q);
+    }
 
     let expected_replay_head = if let Some(replay_path) = replay {
         let (log, head) = load_verified_witness(bytecode, replay_path, verify_key)?;
@@ -800,7 +988,6 @@ fn execute_wasm_omnibox(
     verify_key: Option<&Path>,
 ) -> Result<Option<String>> {
     use ifa_vm::native::{OduRegistry, VmContext};
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     #[derive(serde::Deserialize)]
@@ -824,7 +1011,6 @@ fn execute_wasm_omnibox(
         (None, None)
     };
     let witness_state = Arc::new(Mutex::new(initial_log));
-    let call_seq = Arc::new(AtomicUsize::new(0));
 
     let mut config = ifa_sandbox::SandboxConfig::new(ifa_sandbox::SecurityProfile::Standard);
     config.capabilities = caps.clone();
@@ -838,10 +1024,15 @@ fn execute_wasm_omnibox(
     let mut registry = ifa_std::vm_registry::StdRegistry::new();
     registry.set_capabilities(caps);
     let registry = Arc::new(registry);
-    let host_vm = Arc::new(Mutex::new(ifa_vm::IfaVM::new()));
+    struct SendSyncHostVm(Mutex<ifa_vm::IfaVM>);
+    // SAFETY: `host_vm` is confined behind `Mutex` and only accessed during synchronous
+    // `run_crossroads_module` host callbacks.
+    unsafe impl Send for SendSyncHostVm {}
+    unsafe impl Sync for SendSyncHostVm {}
+
+    let host_vm = Arc::new(SendSyncHostVm(Mutex::new(ifa_vm::IfaVM::new())));
     let bc_arc = Arc::new(bytecode.clone());
     let witness_handler_state = Arc::clone(&witness_state);
-    let seq_handler = Arc::clone(&call_seq);
 
     let handler: ifa_sandbox::CrossroadsHandler = Arc::new(move |domain_id, method, args_bytes| {
         if method == "__check_effect__" {
@@ -862,9 +1053,9 @@ fn execute_wasm_omnibox(
             return bincode::serialize(&res).map_err(|e| e.to_string());
         }
 
-        let args: Vec<ifa_types::IfaValue> =
+        let (tick_u64, args): (u64, Vec<ifa_types::IfaValue>) =
             bincode::deserialize(args_bytes).map_err(|e| format!("Bad crossroads args: {e}"))?;
-        let tick = seq_handler.fetch_add(1, Ordering::Relaxed);
+        let tick = tick_u64 as usize;
 
         if expected_replay_head.is_some() {
             let mut w_guard = witness_handler_state
@@ -899,6 +1090,7 @@ fn execute_wasm_omnibox(
         };
 
         let mut vm_guard = host_vm
+            .0
             .lock()
             .map_err(|_| "Host VM lock poisoned".to_string())?;
         let mut ctx = VmContext {
@@ -940,10 +1132,6 @@ fn execute_wasm_omnibox(
         .map_err(|e| color_eyre::eyre::eyre!("OmniBox execution failed: {e}"))?;
     let res: WasmGuestRunResult = serde_json::from_slice(&out_bytes)
         .map_err(|e| color_eyre::eyre::eyre!("Invalid OmniBox guest output: {e}"))?;
-
-    if let Some(head) = res.witness_head {
-        eprintln!("OmniBox witness head: {head}");
-    }
 
     let w_guard = witness_state
         .lock()
@@ -993,8 +1181,120 @@ fn is_known_subcommand(arg: &str) -> bool {
         .any(|sub| sub.get_name() == arg || sub.get_all_aliases().any(|alias| alias == arg))
 }
 
+const PACK_MAGIC: &[u8; 8] = b"IFAPACK\0";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PackManifest {
+    vm_version: String,
+    source_hash: [u8; 32],
+    bytecode_bytes: Vec<u8>,
+    capabilities: Vec<ifa_sandbox::Ofun>,
+    odu_grid: [u8; 32],
+    deny_grid: [u8; 32],
+    fuel: Option<u64>,
+    quantum: Option<usize>,
+}
+
+fn sha256_bytes(data: &[u8]) -> [u8; 32] {
+    use ring::digest::{Context, SHA256};
+    let mut ctx = Context::new(&SHA256);
+    ctx.update(data);
+    let digest = ctx.finish();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(digest.as_ref());
+    out
+}
+
+fn try_run_packed_binary() -> Result<bool> {
+    use std::io::{Read, Seek, SeekFrom};
+    let exe_path = std::env::current_exe()?;
+    let mut f = std::fs::File::open(&exe_path)?;
+    let file_len = f.metadata()?.len();
+    if file_len < 16 {
+        return Ok(false);
+    }
+    f.seek(SeekFrom::End(-16))?;
+    let mut tail = [0u8; 16];
+    f.read_exact(&mut tail)?;
+    if &tail[8..16] != PACK_MAGIC {
+        return Ok(false);
+    }
+    let manifest_len = u64::from_le_bytes(tail[0..8].try_into().unwrap());
+    if manifest_len == 0 || manifest_len + 16 > file_len {
+        return Err(color_eyre::eyre::eyre!("Corrupt IFAPACK bundle trailer"));
+    }
+    f.seek(SeekFrom::End(-(16 + manifest_len as i64)))?;
+    let mut buf = vec![0u8; manifest_len as usize];
+    f.read_exact(&mut buf)?;
+
+    let manifest: PackManifest = bincode::deserialize(&buf)
+        .map_err(|e| color_eyre::eyre::eyre!("Invalid IFAPACK manifest: {}", e))?;
+
+    if manifest.vm_version != env!("CARGO_PKG_VERSION") {
+        return Err(color_eyre::eyre::eyre!(
+            "IFAPACK VM version mismatch: bundle built for {}, runtime is {}",
+            manifest.vm_version,
+            env!("CARGO_PKG_VERSION")
+        ));
+    }
+
+    let bytecode = ifa_vm::Bytecode::from_bytes(&manifest.bytecode_bytes)
+        .map_err(|e| color_eyre::eyre::eyre!("Invalid bundled bytecode: {}", e))?;
+
+    if bytecode.source_hash != Some(manifest.source_hash) {
+        return Err(color_eyre::eyre::eyre!(
+            "IFAPACK integrity error: bundled bytecode source_hash mismatch"
+        ));
+    }
+
+    let mut caps = ifa_sandbox::CapabilitySet::new();
+    for c in manifest.capabilities {
+        caps.grant(c);
+    }
+    let baked_grid = ifa_types::capability::OduGrid::from_bytes(manifest.odu_grid);
+    caps.attenuate_odu(baked_grid);
+    let deny_grid = ifa_types::capability::OduGrid::from_bytes(manifest.deny_grid);
+    for dom in 0..16u8 {
+        for m in 0..16u8 {
+            if deny_grid.allows(dom, m) {
+                caps.deny_odu(dom, m);
+            }
+        }
+    }
+
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match execute_vm_with_options(
+        &bytecode,
+        None,
+        caps,
+        args,
+        manifest.fuel,
+        manifest.quantum,
+        None,
+        false,
+        None,
+        None,
+        None,
+    )? {
+        Ok(Some(s)) => {
+            println!("{s}");
+            Ok(true)
+        }
+        Ok(None) => Ok(true),
+        Err((Some(code), _)) => std::process::exit(code),
+        Err((None, e)) => {
+            eprintln!("Runtime error: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
 fn run_cli() -> Result<()> {
     color_eyre::install()?;
+
+    if try_run_packed_binary()? {
+        return Ok(());
+    }
 
     // Intercept arguments to support implicit 'run' subcommand for `ifa <file>`
     let mut args: Vec<String> = std::env::args().collect();
@@ -1020,6 +1320,7 @@ fn run_cli() -> Result<()> {
             allow_random,
             allow_js,
             allow_python,
+            allow_wasm,
             sandbox,
             fuel,
             quantum,
@@ -1074,11 +1375,19 @@ fn run_cli() -> Result<()> {
                 if allow_js {
                     caps.grant(Ofun::Bridge {
                         language: "js".into(),
+                        target: "*".into(),
                     });
                 }
                 if allow_python {
                     caps.grant(Ofun::Bridge {
                         language: "python".into(),
+                        target: "*".into(),
+                    });
+                }
+                for target in allow_wasm {
+                    caps.grant(Ofun::Bridge {
+                        language: "wasm".into(),
+                        target,
                     });
                 }
 
@@ -1091,6 +1400,10 @@ fn run_cli() -> Result<()> {
                         caps.grant(Ofun::ReadFiles { root: abs_parent });
                     }
                 }
+            }
+
+            if let Some(manifest_caps) = declared_capabilities(&file)? {
+                caps = caps.intersect(&manifest_caps);
             }
 
             println!();
@@ -1169,6 +1482,7 @@ fn run_cli() -> Result<()> {
 
             let exec_outcome = execute_vm_with_options(
                 &bytecode,
+                Some(&file),
                 caps,
                 args,
                 fuel,
@@ -1203,13 +1517,21 @@ fn run_cli() -> Result<()> {
             Ok(())
         }
 
-        Commands::Bytecode { file, output, target } => {
+        Commands::Bytecode {
+            file,
+            output,
+            target,
+        } => {
             let is_embedded = target.eq_ignore_ascii_case("embedded");
             let default_ext = if is_embedded { "bin" } else { "ifab" };
             let out = output.unwrap_or_else(|| file.with_extension(default_ext));
             println!(
                 "📦 Compiling to bytecode ({} profile): {} -> {}",
-                if is_embedded { "embedded 32-bit" } else { "native 64-bit" },
+                if is_embedded {
+                    "embedded 32-bit"
+                } else {
+                    "native 64-bit"
+                },
                 file.display(),
                 out.display()
             );
@@ -1226,16 +1548,27 @@ fn run_cli() -> Result<()> {
                 // Static analysis under embedded target profile
                 let target_kind = ifa_types::target::Target::EmbeddedTier0;
                 let declared = declared_capabilities(&file)?;
-                if run_babalawo_with_target(&program, &file, declared.as_ref(), ifa_babalawo::Severity::Error, target_kind.clone()).is_none() {
+                if run_babalawo_with_target(
+                    &program,
+                    &file,
+                    declared.as_ref(),
+                    ifa_babalawo::Severity::Error,
+                    target_kind.clone(),
+                )
+                .is_none()
+                {
                     std::process::exit(1);
                 }
 
                 // Compile using EmbeddedCodegen
                 let codegen = ifa_compiler::embedded::EmbeddedCodegen::new(target_kind);
-                let raw_bytes = codegen.compile(&program).map_err(|e| color_eyre::eyre::eyre!("Embedded codegen error: {}", e))?;
+                let raw_bytes = codegen
+                    .compile(&program)
+                    .map_err(|e| color_eyre::eyre::eyre!("Embedded codegen error: {}", e))?;
 
-                std::fs::write(&out, &raw_bytes)
-                    .map_err(|e| color_eyre::eyre::eyre!("Failed to write embedded bytecode: {}", e))?;
+                std::fs::write(&out, &raw_bytes).map_err(|e| {
+                    color_eyre::eyre::eyre!("Failed to write embedded bytecode: {}", e)
+                })?;
 
                 println!(
                     "Compiled {} bytes of embedded bytecode to {}",
@@ -1263,8 +1596,10 @@ fn run_cli() -> Result<()> {
                 std::process::exit(1);
             }
 
-            let bytecode =
+            let mut bytecode =
                 compile_res.map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?;
+            bytecode.source_hash = Some(sha256_bytes(source.as_bytes()));
+            bytecode.vm_version = Some(env!("CARGO_PKG_VERSION").to_string());
 
             // Write .ifab file
             let bytes = bytecode.to_bytes();
@@ -1292,6 +1627,7 @@ fn run_cli() -> Result<()> {
             allow_random,
             allow_js,
             allow_python,
+            allow_wasm,
             fuel,
             quantum,
             witness,
@@ -1302,6 +1638,8 @@ fn run_cli() -> Result<()> {
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
             println!("⚡ Running bytecode: {}", file.display());
+
+            let mut verified_source_hash: Option<[u8; 32]> = None;
 
             // Security gate: bytecode must remain coupled to a verifiable source file unless forced.
             if !force {
@@ -1317,6 +1655,7 @@ fn run_cli() -> Result<()> {
                 let source = std::fs::read_to_string(&source_candidate).map_err(|e| {
                     color_eyre::eyre::eyre!("Failed to read source for verification: {}", e)
                 })?;
+                verified_source_hash = Some(sha256_bytes(source.as_bytes()));
                 let program = ifa_vm::parse(&source).map_err(|e| {
                     color_eyre::eyre::eyre!("Failed to parse source for verification: {}", e)
                 })?;
@@ -1365,13 +1704,25 @@ fn run_cli() -> Result<()> {
                 if allow_js {
                     caps.grant(Ofun::Bridge {
                         language: "js".into(),
+                        target: "*".into(),
                     });
                 }
                 if allow_python {
                     caps.grant(Ofun::Bridge {
                         language: "python".into(),
+                        target: "*".into(),
                     });
                 }
+                for target in allow_wasm {
+                    caps.grant(Ofun::Bridge {
+                        language: "wasm".into(),
+                        target,
+                    });
+                }
+            }
+
+            if let Some(manifest_caps) = declared_capabilities(&file)? {
+                caps = caps.intersect(&manifest_caps);
             }
 
             // Read bytecode
@@ -1382,9 +1733,33 @@ fn run_cli() -> Result<()> {
             let bytecode = ifa_vm::Bytecode::from_bytes(&bytes)
                 .map_err(|e| color_eyre::eyre::eyre!("Invalid bytecode: {}", e))?;
 
+            if !force {
+                if let Some(ref ver) = bytecode.vm_version
+                    && ver != env!("CARGO_PKG_VERSION")
+                {
+                    return Err(color_eyre::eyre::eyre!(
+                        "Refusing to run bytecode '{}': built for VM {}, current VM is {}. Recompile or pass --force.",
+                        file.display(),
+                        ver,
+                        env!("CARGO_PKG_VERSION")
+                    ));
+                }
+                if let (Some(expected_hash), Some(actual_hash)) =
+                    (bytecode.source_hash, verified_source_hash)
+                    && expected_hash != actual_hash
+                {
+                    return Err(color_eyre::eyre::eyre!(
+                        "Refusing to run stale bytecode '{}': source_hash mismatch against '{}'. Recompile with `ifa bytecode` or pass --force.",
+                        file.display(),
+                        file.with_extension("ifa").display()
+                    ));
+                }
+            }
+
             // Execute in VM with standard library (and optional fuel/quantum/witness/replay)
             let exec_outcome = execute_vm_with_options(
                 &bytecode,
+                Some(&file),
                 caps,
                 args,
                 fuel,
@@ -1409,6 +1784,121 @@ fn run_cli() -> Result<()> {
                 }
             }
 
+            Ok(())
+        }
+
+        Commands::Pack {
+            file,
+            output,
+            allow_all,
+            allow_read,
+            allow_write,
+            allow_net,
+            allow_env,
+            allow_time,
+            allow_random,
+            allow_js,
+            allow_python,
+            allow_wasm,
+            fuel,
+            quantum,
+        } => {
+            use ifa_sandbox::{CapabilitySet, Ofun};
+            use std::io::Write;
+
+            let source = std::fs::read_to_string(&file)
+                .map_err(|e| color_eyre::eyre::eyre!("Failed to read source: {}", e))?;
+            let program =
+                parse(&source).map_err(|e| color_eyre::eyre::eyre!("Parse error: {}", e))?;
+
+            if run_babalawo(&program, &file).is_none() {
+                std::process::exit(1);
+            }
+
+            let mut caps = CapabilitySet::new();
+            if allow_all {
+                caps.grant_all();
+            } else {
+                caps.grant(Ofun::Stdio);
+                for path in allow_read {
+                    caps.grant(Ofun::ReadFiles { root: path });
+                }
+                for path in allow_write {
+                    caps.grant(Ofun::WriteFiles { root: path });
+                }
+                if !allow_net.is_empty() {
+                    caps.grant(Ofun::Network { domains: allow_net });
+                }
+                if !allow_env.is_empty() {
+                    caps.grant(Ofun::Environment { keys: allow_env });
+                }
+                if allow_time {
+                    caps.grant(Ofun::Time);
+                }
+                if allow_random {
+                    caps.grant(Ofun::Random);
+                }
+                if allow_js {
+                    caps.grant(Ofun::Bridge {
+                        language: "js".into(),
+                        target: "*".into(),
+                    });
+                }
+                if allow_python {
+                    caps.grant(Ofun::Bridge {
+                        language: "python".into(),
+                        target: "*".into(),
+                    });
+                }
+                for target in allow_wasm {
+                    caps.grant(Ofun::Bridge {
+                        language: "wasm".into(),
+                        target,
+                    });
+                }
+            }
+            if let Some(manifest_caps) = declared_capabilities(&file)? {
+                caps = caps.intersect(&manifest_caps);
+            }
+
+            let compiler = ifa_vm::Compiler::new(&file.display().to_string());
+            let mut bytecode = compiler
+                .compile(&program)
+                .map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?;
+            let source_hash = sha256_bytes(source.as_bytes());
+            let vm_version = env!("CARGO_PKG_VERSION").to_string();
+            bytecode.source_hash = Some(source_hash);
+            bytecode.vm_version = Some(vm_version.clone());
+
+            let manifest = PackManifest {
+                vm_version,
+                source_hash,
+                bytecode_bytes: bytecode.to_bytes(),
+                capabilities: caps.all().to_vec(),
+                odu_grid: caps.odu_grid().as_bytes(),
+                deny_grid: caps.denied_grid().as_bytes(),
+                fuel,
+                quantum,
+            };
+            let manifest_bytes = bincode::serialize(&manifest)
+                .map_err(|e| color_eyre::eyre::eyre!("Failed to serialize pack manifest: {}", e))?;
+
+            let mut out = output.unwrap_or_else(|| {
+                let stem = file.file_stem().unwrap_or_default();
+                PathBuf::from(stem)
+            });
+            if cfg!(windows) && out.extension().is_none() {
+                out.set_extension("exe");
+            }
+
+            let exe_path = std::env::current_exe()?;
+            std::fs::copy(&exe_path, &out)?;
+            let mut f = std::fs::OpenOptions::new().append(true).open(&out)?;
+            f.write_all(&manifest_bytes)?;
+            f.write_all(&(manifest_bytes.len() as u64).to_le_bytes())?;
+            f.write_all(PACK_MAGIC)?;
+
+            println!("📦 Packed governed executable: {}", out.display());
             Ok(())
         }
 
@@ -1811,7 +2301,10 @@ lto = true
                 .output()
                 .map_err(|e| {
                     let _ = std::fs::remove_dir_all(&temp_dir);
-                    color_eyre::eyre::eyre!("Failed to invoke cargo to build firmware container: {}", e)
+                    color_eyre::eyre::eyre!(
+                        "Failed to invoke cargo to build firmware container: {}",
+                        e
+                    )
                 })?;
 
             if !cargo_out.status.success() {
@@ -1865,11 +2358,11 @@ lto = true
                             "probe-rs exited with failure status: {}",
                             s
                         )),
-                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(
-                            color_eyre::eyre::eyre!(
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                            Err(color_eyre::eyre::eyre!(
                                 "Vendor flashing tool 'probe-rs' not found in PATH (install via `cargo install probe-rs-tools`)."
-                            ),
-                        ),
+                            ))
+                        }
                         Err(e) => Err(color_eyre::eyre::eyre!("Failed to execute probe-rs: {}", e)),
                     }
                 }
@@ -1888,11 +2381,11 @@ lto = true
                             "picotool exited with failure status: {}",
                             s
                         )),
-                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(
-                            color_eyre::eyre::eyre!(
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                            Err(color_eyre::eyre::eyre!(
                                 "Vendor flashing tool 'picotool' not found in PATH (install via Raspberry Pi Pico SDK)."
-                            ),
-                        ),
+                            ))
+                        }
                         Err(e) => Err(color_eyre::eyre::eyre!("Failed to execute picotool: {}", e)),
                     }
                 }
@@ -1938,11 +2431,11 @@ lto = true
                             "esptool.py elf2image exited with failure status: {}",
                             s
                         )),
-                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(
-                            color_eyre::eyre::eyre!(
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                            Err(color_eyre::eyre::eyre!(
                                 "Vendor flashing tool 'esptool.py' not found in PATH (install via `pip install esptool`)."
-                            ),
-                        ),
+                            ))
+                        }
                         Err(e) => Err(color_eyre::eyre::eyre!(
                             "Failed to execute esptool.py: {}",
                             e
@@ -2028,6 +2521,9 @@ lto = true
                 OjaCommands::Audit => {
                     oja_manager.audit()?;
                 }
+                OjaCommands::Sign { key } => {
+                    oja_manager.sign_lockfile(key.as_deref())?;
+                }
                 OjaCommands::Upgrade => {
                     oja::update_cli()?;
                 }
@@ -2038,7 +2534,11 @@ lto = true
             Ok(())
         }
 
-        Commands::Check { file, target } => {
+        Commands::Check {
+            file,
+            target,
+            effects,
+        } => {
             println!("🔍 Checking syntax of {}...", file.display());
             let cache_manager = cache::CacheManager::new();
             let embedded = target.eq_ignore_ascii_case("embedded");
@@ -2049,15 +2549,9 @@ lto = true
             // cache is consulted, and (b) only cache the hosted tier with no
             // manifest to consult.
             let declared = declared_capabilities(&file)?;
-            if embedded && declared.is_none() {
-                color_eyre::eyre::bail!(
-                    "`--target embedded` needs a manifest (`ifa.toml` or `Iwe.toml`): \
-                     that tier enforces capabilities at compile time only, so an \
-                     undeclared program cannot run"
-                );
-            }
 
             if !embedded
+                && !effects
                 && declared.is_none()
                 && let Some(true) = cache_manager.check_cache("check", &file)
             {
@@ -2083,7 +2577,35 @@ lto = true
             let source = std::fs::read_to_string(&file).wrap_err("Failed to read file")?;
             match ifa_vm::parse(&source) {
                 Ok(program) => {
-                    if run_babalawo_with_target(&program, &file, declared.as_ref(), severity, target_kind).is_some() {
+                    if effects {
+                        let base_dir = file.parent().unwrap_or_else(|| Path::new("."));
+                        let reqs = ifa_babalawo::infer::infer_requirements_in(&program, base_dir);
+                        println!("Inferred effects/capabilities:");
+                        if reqs.is_empty() {
+                            println!("  (none — pure)");
+                        } else {
+                            let mut seen = std::collections::BTreeSet::new();
+                            for req in &reqs {
+                                let label = if req.over_approximated {
+                                    format!("{} (over-approximated)", req.capability)
+                                } else {
+                                    req.capability.to_string()
+                                };
+                                if seen.insert(label.clone()) {
+                                    println!("  - {}", label);
+                                }
+                            }
+                        }
+                    }
+                    if run_babalawo_with_target(
+                        &program,
+                        &file,
+                        declared.as_ref(),
+                        severity,
+                        target_kind,
+                    )
+                    .is_some()
+                    {
                         println!(
                             "✅ No syntax or static analysis errors found in {}",
                             file.display()
@@ -2100,6 +2622,40 @@ lto = true
                     std::process::exit(1);
                 }
             }
+            Ok(())
+        }
+
+        Commands::Verify {
+            witness,
+            file,
+            verify_key,
+        } => {
+            let source = std::fs::read_to_string(&file).wrap_err("Failed to read file")?;
+            let program = ifa_vm::parse(&source)
+                .map_err(|e| color_eyre::eyre::eyre!("Parse error: {}", e))?;
+            let bytecode = ifa_vm::Compiler::new(&file.display().to_string())
+                .compile(&program)
+                .map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?;
+            let (log, expected_head) =
+                load_verified_witness(&bytecode, &witness, verify_key.as_deref())?;
+            let mut vm = ifa_vm::IfaVM::new().with_witness_replay(log);
+            let _ = vm
+                .execute_to_completion(&bytecode)
+                .map_err(|e| color_eyre::eyre::eyre!("Witness replay error: {}", e))?;
+            let verified = vm
+                .witness_log()
+                .map(|w| w.verify_head(&expected_head))
+                .unwrap_or(false);
+            if !verified {
+                color_eyre::eyre::bail!("Witness verification failed: chain_head mismatch");
+            }
+            let head_hex: String = expected_head.iter().map(|b| format!("{b:02x}")).collect();
+            println!(
+                "Verified witness '{}' against '{}' (chain_head={})",
+                witness.display(),
+                file.display(),
+                head_hex
+            );
             Ok(())
         }
 

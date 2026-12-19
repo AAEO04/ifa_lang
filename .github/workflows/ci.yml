@@ -11,6 +11,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_BACKTRACE: 1
+  RUST_MIN_STACK: 33554432
 
 permissions:
   contents: read
@@ -119,4 +120,4 @@ jobs:
       
       # Ensure benchmarks compile (don't run full suite)
       - name: Check Benchmarks
-        run: cargo bench --no-run
+        run: cargo bench -p ifa-vm --no-run

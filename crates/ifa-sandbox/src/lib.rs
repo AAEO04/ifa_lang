@@ -22,5 +22,5 @@ pub mod omnibox;
 pub use capability::{CapabilitySet, Ofun};
 pub use config::{SandboxConfig, SecurityProfile};
 pub use igbale::{Igbale, SandboxResult, demo as igbale_demo};
-pub use omnibox::{CrossroadsHandler, OmniBox, OmniBoxVal};
+pub use omnibox::{CrossroadsHandler, OmniBox, OmniBoxInstance, OmniBoxVal};
 pub use wasmtime::Module as CompiledModule;

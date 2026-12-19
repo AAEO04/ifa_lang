@@ -24,9 +24,7 @@ fn canonicalize_shared(val: &IfaShared) -> IfaShared {
                 IfaShared::Float(*f)
             }
         }
-        IfaShared::List(items) => {
-            IfaShared::List(items.iter().map(canonicalize_shared).collect())
-        }
+        IfaShared::List(items) => IfaShared::List(items.iter().map(canonicalize_shared).collect()),
         IfaShared::Map(map) => {
             let mut out = std::collections::HashMap::with_capacity(map.len());
             for (k, v) in map {
@@ -75,7 +73,7 @@ fn hash_shared_into(hasher: &mut Sha256, val: &IfaShared) {
             hasher.update([6u8]);
             hasher.update((map.len() as u64).to_le_bytes());
             let mut entries: Vec<(&std::sync::Arc<str>, &IfaShared)> = map.iter().collect();
-            entries.sort_by(|(a, _), (b, _)| a.cmp(b));
+            entries.sort_by_key(|(a, _)| *a);
             for (k, v) in entries {
                 hasher.update((k.len() as u64).to_le_bytes());
                 hasher.update(k.as_bytes());
@@ -89,16 +87,6 @@ fn hash_shared_into(hasher: &mut Sha256, val: &IfaShared) {
             hasher.update(&bytes);
         }
     }
-}
-
-fn digest_args(args: &[IfaValue]) -> IfaResult<[u8; 32]> {
-    let mut hasher = Sha256::new();
-    hasher.update((args.len() as u64).to_le_bytes());
-    for arg in args {
-        let frozen = canonicalize_shared(&arg.freeze()?);
-        hash_shared_into(&mut hasher, &frozen);
-    }
-    Ok(hasher.finalize().into())
 }
 
 fn step_chain_head(prev: &[u8; 32], event: &CrossroadsEvent) -> [u8; 32] {
@@ -137,6 +125,9 @@ pub struct WitnessLog {
     pub events: Vec<CrossroadsEvent>,
     pub chain_head: [u8; 32],
     pub mode: WitnessMode,
+    /// Maps live/replay `ResourceToken` IDs to deterministic witness-local IDs (1, 2, ...).
+    resource_map: std::collections::HashMap<u64, u64>,
+    next_resource_id: u64,
 }
 
 impl WitnessLog {
@@ -150,6 +141,8 @@ impl WitnessLog {
             events: Vec::new(),
             chain_head: hasher.finalize().into(),
             mode: WitnessMode::Record,
+            resource_map: std::collections::HashMap::new(),
+            next_resource_id: 1,
         }
     }
 
@@ -164,7 +157,95 @@ impl WitnessLog {
         base
     }
 
+    fn map_resource_for_record(&mut self, raw_id: u64) -> u64 {
+        if let Some(&mapped) = self.resource_map.get(&raw_id) {
+            mapped
+        } else {
+            let mapped = self.next_resource_id;
+            self.next_resource_id = self.next_resource_id.saturating_add(1);
+            self.resource_map.insert(raw_id, mapped);
+            mapped
+        }
+    }
+
+    fn normalize_shared_resources(
+        &mut self,
+        val: &IfaShared,
+        is_replay_arg: bool,
+    ) -> IfaResult<IfaShared> {
+        match val {
+            IfaShared::Resource(tok) => {
+                let id = if is_replay_arg {
+                    *self.resource_map.get(&tok.0).ok_or_else(|| {
+                        IfaError::Runtime(format!(
+                            "Witness replay error: unwitnessed ResourceToken({}) passed to crossroads",
+                            tok.0
+                        ))
+                    })?
+                } else {
+                    self.map_resource_for_record(tok.0)
+                };
+                Ok(IfaShared::Resource(ifa_types::ResourceToken(id)))
+            }
+            IfaShared::List(items) => {
+                let mut out = Vec::with_capacity(items.len());
+                for item in items {
+                    out.push(self.normalize_shared_resources(item, is_replay_arg)?);
+                }
+                Ok(IfaShared::List(out))
+            }
+            IfaShared::Map(map) => {
+                let mut out = std::collections::HashMap::with_capacity(map.len());
+                for (k, v) in map {
+                    out.insert(
+                        k.clone(),
+                        self.normalize_shared_resources(v, is_replay_arg)?,
+                    );
+                }
+                Ok(IfaShared::Map(out))
+            }
+            other => Ok(other.clone()),
+        }
+    }
+
+    fn register_replay_resources(&mut self, val: &IfaShared) {
+        match val {
+            IfaShared::Resource(tok) => {
+                self.resource_map.insert(tok.0, tok.0);
+            }
+            IfaShared::List(items) => {
+                for item in items {
+                    self.register_replay_resources(item);
+                }
+            }
+            IfaShared::Map(map) => {
+                for v in map.values() {
+                    self.register_replay_resources(v);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn digest_args_normalized(
+        &mut self,
+        args: &[IfaValue],
+        is_replay: bool,
+    ) -> IfaResult<[u8; 32]> {
+        let mut hasher = Sha256::new();
+        hasher.update((args.len() as u64).to_le_bytes());
+        for arg in args {
+            let frozen = canonicalize_shared(&arg.freeze()?);
+            let normalized = self.normalize_shared_resources(&frozen, is_replay)?;
+            hash_shared_into(&mut hasher, &normalized);
+        }
+        Ok(hasher.finalize().into())
+    }
+
     /// Record a host `crossroads` call and advance `chain_head`.
+    ///
+    /// Secret-producing calls (`Irete` keygen/signing/HMAC/encryption, `Owonrin` random bytes)
+    /// record a cryptographic commitment (`__REDACTED__:<sha256>`) rather than plaintext secret bytes.
     pub fn record_event(
         &mut self,
         tick: usize,
@@ -173,8 +254,28 @@ impl WitnessLog {
         args: &[IfaValue],
         result: &IfaValue,
     ) -> IfaResult<()> {
-        let args_digest = digest_args(args)?;
-        let frozen_result = canonicalize_shared(&result.freeze()?);
+        self.record_event_with_redaction(tick, domain_id, method, args, result, false)
+    }
+
+    /// Record a host `crossroads` call, forcing secret redaction when `force_redact` is `true`
+    /// (e.g. for host bridge functions registered with `is_secret = true`).
+    pub fn record_event_with_redaction(
+        &mut self,
+        tick: usize,
+        domain_id: u8,
+        method: &str,
+        args: &[IfaValue],
+        result: &IfaValue,
+        force_redact: bool,
+    ) -> IfaResult<()> {
+        let args_digest = self.digest_args_normalized(args, false)?;
+        let raw_frozen = canonicalize_shared(&result.freeze()?);
+        let normalized_result = self.normalize_shared_resources(&raw_frozen, false)?;
+        let frozen_result = if force_redact || is_sensitive_crossroads_call(domain_id, method) {
+            redact_shared(&normalized_result)?
+        } else {
+            normalized_result
+        };
         let event = CrossroadsEvent {
             tick,
             domain_id,
@@ -203,13 +304,13 @@ impl WitnessLog {
                 "WitnessLog::next_replay_event called while not in Replay mode".into(),
             ));
         };
+        let actual_digest = self.digest_args_normalized(args, true)?;
         let event = self.events.get(idx).ok_or_else(|| {
             IfaError::Runtime(format!(
                 "Witness replay exhausted at event {idx} (unexpected call {domain_id}.{method})"
             ))
         })?;
 
-        let actual_digest = digest_args(args)?;
         if event.tick != tick
             || event.domain_id != domain_id
             || event.method != method
@@ -223,7 +324,16 @@ impl WitnessLog {
 
         self.chain_head = step_chain_head(&self.chain_head, event);
         self.mode = WitnessMode::Replay(idx + 1);
-        Ok(event.result.thaw())
+        if let IfaShared::Str(s) = &event.result
+            && s.starts_with("__REDACTED__:")
+        {
+            return Err(IfaError::Runtime(format!(
+                "Cannot replay redacted secret-producing call {domain_id}.{method} without live host"
+            )));
+        }
+        let cloned = event.result.clone();
+        self.register_replay_resources(&cloned);
+        Ok(cloned.thaw())
     }
 
     /// Returns `true` iff all replay events were consumed and `chain_head == expected`.
@@ -245,5 +355,105 @@ impl WitnessLog {
     pub fn decode_events(bytes: &[u8]) -> IfaResult<Vec<CrossroadsEvent>> {
         bincode::deserialize(bytes)
             .map_err(|e| IfaError::Runtime(format!("Witness decode failed: {e}")))
+    }
+}
+
+fn is_sensitive_crossroads_call(domain_id: u8, method: &str) -> bool {
+    match domain_id {
+        // Owonrin (Randomness)
+        5 => matches!(method, "random_bytes" | "rand_bytes" | "bytes"),
+        // Irete (Crypto)
+        13 => matches!(
+            method,
+            "ed25519_generate"
+                | "ed25519_sign"
+                | "hmac"
+                | "hmac_sha256"
+                | "encrypt"
+                | "decrypt"
+                | "sign"
+        ),
+        _ => false,
+    }
+}
+
+fn redact_shared(val: &IfaShared) -> IfaResult<IfaShared> {
+    let bytes = bincode::serialize(val)
+        .map_err(|e| IfaError::Runtime(format!("Witness redact serialize failed: {e}")))?;
+    let digest: [u8; 32] = Sha256::digest(&bytes).into();
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    Ok(IfaShared::Str(std::sync::Arc::from(format!(
+        "__REDACTED__:{hex}"
+    ))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sensitive_crossroads_calls_redact_secrets_and_fail_closed_on_replay() {
+        let mut rec = WitnessLog::record(0x1234);
+        let secret = IfaValue::str("super_secret_private_key_material");
+        rec.record_event(1, 13, "ed25519_generate", &[], &secret)
+            .expect("record should succeed");
+
+        let logged = match &rec.events[0].result {
+            IfaShared::Str(s) => s.as_ref(),
+            other => panic!("expected redacted string, got {other:?}"),
+        };
+        assert!(logged.starts_with("__REDACTED__:"));
+        assert!(!logged.contains("super_secret"));
+
+        let mut replay = WitnessLog::replay(0x1234, rec.events.clone());
+        let err = replay
+            .next_replay_event(1, 13, "ed25519_generate", &[])
+            .expect_err("replaying redacted secret must fail closed");
+        assert!(err.to_string().contains("redacted"), "{err}");
+        assert!(replay.verify_head(&rec.chain_head));
+    }
+
+    #[test]
+    fn resource_tokens_map_deterministically_across_record_and_replay() {
+        let mut rec = WitnessLog::record(0x5678);
+        let live_tok = IfaValue::Resource(std::sync::Arc::new(ifa_types::ResourceToken(42)));
+        rec.record_event(1, 16, "load", &[IfaValue::str("math.wasm")], &live_tok)
+            .expect("record load");
+
+        assert!(
+            matches!(
+                rec.events[0].result,
+                IfaShared::Resource(tok) if tok.0 == 1
+            ),
+            "live ResourceToken(42) must normalize to deterministic witness ID 1, got {:?}",
+            rec.events[0].result
+        );
+
+        rec.record_event(2, 16, "call", &[live_tok.clone()], &IfaValue::int(7))
+            .expect("record call");
+
+        let mut replay = WitnessLog::replay(0x5678, rec.events.clone());
+        let replayed_tok = replay
+            .next_replay_event(1, 16, "load", &[IfaValue::str("math.wasm")])
+            .expect("replay load");
+        let call_out = replay
+            .next_replay_event(2, 16, "call", &[replayed_tok])
+            .expect("replay call using deterministic token");
+        assert_eq!(call_out, IfaValue::int(7));
+        assert!(replay.verify_head(&rec.chain_head));
+
+        // Passing an unwitnessed handle during replay must fail closed.
+        let mut bad_replay = WitnessLog::replay(0x5678, rec.events);
+        let _ = bad_replay
+            .next_replay_event(1, 16, "load", &[IfaValue::str("math.wasm")])
+            .unwrap();
+        let forged = IfaValue::Resource(std::sync::Arc::new(ifa_types::ResourceToken(999)));
+        let err = bad_replay
+            .next_replay_event(2, 16, "call", &[forged])
+            .expect_err("forged/unwitnessed ResourceToken must be rejected");
+        assert!(
+            err.to_string().contains("unwitnessed ResourceToken"),
+            "{err}"
+        );
     }
 }

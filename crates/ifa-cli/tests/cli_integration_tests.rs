@@ -193,7 +193,11 @@ fn test_cli_embedded_check_rejects_unsupported() {
     let dir = std::env::temp_dir().join(format!("ifa_cli_integ_emb_check_{}", std::process::id()));
     let _ = fs::create_dir_all(&dir);
     // Write an ifa.toml manifest so capability check is enabled
-    fs::write(dir.join("ifa.toml"), "[package]\nname = \"emb_test\"\nversion = \"0.1.0\"\n").unwrap();
+    fs::write(
+        dir.join("ifa.toml"),
+        "[package]\nname = \"emb_test\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
     let src_file = dir.join("invalid.ifa");
     fs::write(
         &src_file,
@@ -233,7 +237,7 @@ gbiyanju {
 fn test_cli_embedded_ikin_flash_strings_and_mmio_end_to_end() {
     use ifa_embedded::targets::RawMmio;
     use ifa_embedded::targets::stm32::{
-        GPIOA_BASE, GPIO_BSRR_OFFSET, STM32_DEFAULT_BAUD, STM32_MMIO_BASE, Stm32GpioPin,
+        GPIO_BSRR_OFFSET, GPIOA_BASE, STM32_DEFAULT_BAUD, STM32_MMIO_BASE, Stm32GpioPin,
         Stm32MmioBus, Stm32Serial,
     };
     use ifa_embedded::{EmbeddedConfig, EmbeddedVm, InputPin, VmExit};
@@ -307,7 +311,11 @@ Irosu.so("DONE");
     );
 
     let bytes = fs::read(&bin_file).unwrap();
-    assert_eq!(&bytes[0..4], b"IFAE", "Embedded binary must start with IFAE header");
+    assert_eq!(
+        &bytes[0..4],
+        b"IFAE",
+        "Embedded binary must start with IFAE header"
+    );
 
     let pin_pa5 = Stm32GpioPin::with_port(0, 5, true);
     assert!(!pin_pa5.is_high());
@@ -331,7 +339,10 @@ Irosu.so("DONE");
     );
 
     // Verify `Stm32GpioPin` directly observes PA5 high via unified MMIO bus
-    assert!(pin_pa5.is_high(), "PA5 must be driven high by Storage.write32");
+    assert!(
+        pin_pa5.is_high(),
+        "PA5 must be driven high by Storage.write32"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -432,7 +443,9 @@ fn test_cli_debug_dap_breakpoint_and_variables() {
         .write_all(session_input.as_bytes())
         .unwrap();
 
-    let output = child.wait_with_output().expect("Failed waiting on ifa debug");
+    let output = child
+        .wait_with_output()
+        .expect("Failed waiting on ifa debug");
     assert!(
         output.status.success(),
         "ifa debug exited with error: {}",
@@ -464,7 +477,6 @@ fn test_cli_debug_dap_breakpoint_and_variables() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-
 #[test]
 fn test_cli_sandbox_wasm_fails_closed() {
     let dir = std::env::temp_dir().join("ifa_cli_integ_wasm_fail_closed");
@@ -479,21 +491,34 @@ fn test_cli_sandbox_wasm_fails_closed() {
         .arg("wasm")
         .output()
         .expect("Failed to execute ifa run --sandbox wasm");
-    assert!(
-        !out.status.success(),
-        "ifa run --sandbox wasm must fail closed"
-    );
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        !stdout.contains("should not run"),
-        "untrusted code must not execute when wasm sandbox fails closed"
-    );
-    assert!(
-        stderr.contains("Refusing to run untrusted code on the host VM")
-            || stdout.contains("Refusing to run untrusted code on the host VM"),
-        "expected fail-closed message, got stdout={stdout} stderr={stderr}"
-    );
+    if out.status.success() {
+        // Headless guest artifact is embedded: verify denied capabilities still fail closed inside OmniBox.
+        let denied_file = dir.join("denied.ifa");
+        fs::write(&denied_file, "Odi.ka(\"secret.txt\");\n").unwrap();
+        let denied_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+            .arg("run")
+            .arg(&denied_file)
+            .arg("--sandbox")
+            .arg("wasm")
+            .output()
+            .expect("Failed to execute denied ifa run --sandbox wasm");
+        assert!(
+            !denied_out.status.success(),
+            "denied Odi.ka inside --sandbox wasm must fail closed"
+        );
+    } else {
+        assert!(
+            !stdout.contains("should not run"),
+            "untrusted code must not execute when wasm sandbox fails closed"
+        );
+        assert!(
+            stderr.contains("Refusing to run untrusted code on the host VM")
+                || stdout.contains("Refusing to run untrusted code on the host VM"),
+            "expected fail-closed message, got stdout={stdout} stderr={stderr}"
+        );
+    }
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -513,7 +538,10 @@ fn test_cli_fuel_and_witness_replay() {
         .arg("50")
         .output()
         .expect("Failed to execute ifa run --fuel");
-    assert!(!fuel_out.status.success(), "--fuel 50 must halt infinite loop");
+    assert!(
+        !fuel_out.status.success(),
+        "--fuel 50 must halt infinite loop"
+    );
     let fuel_stdout = String::from_utf8_lossy(&fuel_out.stdout);
     assert!(
         fuel_stdout.contains("fuel exhausted"),
@@ -559,11 +587,13 @@ fn test_cli_fuel_and_witness_replay() {
 
     let rec_stdout = String::from_utf8_lossy(&rec_out.stdout);
     let rep_stdout = String::from_utf8_lossy(&rep_out.stdout);
-    assert_eq!(rec_stdout, rep_stdout, "replayed output must match recorded run");
+    assert_eq!(
+        rec_stdout, rep_stdout,
+        "replayed output must match recorded run"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }
-
 
 #[test]
 fn test_cli_signed_witness_and_runb_replay() {
@@ -600,7 +630,10 @@ fn test_cli_signed_witness_and_runb_replay() {
     );
 
     let json_raw = fs::read_to_string(&witness_file).unwrap();
-    assert!(json_raw.contains("\"signature\": ["), "expected Ed25519 signature");
+    assert!(
+        json_raw.contains("\"signature\": ["),
+        "expected Ed25519 signature"
+    );
 
     // 3. Replay via `ifa runb --replay`
     let rep_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
@@ -618,11 +651,14 @@ fn test_cli_signed_witness_and_runb_replay() {
 
     // 4. Tamper with chain_head and verify Ed25519 verification rejects it
     let mut tampered: serde_json::Value = serde_json::from_str(&json_raw).unwrap();
-    tampered["chain_head"][0] = serde_json::json!(
-        tampered["chain_head"][0].as_u64().unwrap() ^ 0xFF
-    );
+    tampered["chain_head"][0] =
+        serde_json::json!(tampered["chain_head"][0].as_u64().unwrap() ^ 0xFF);
     let tampered_file = dir.join("tampered.witness.json");
-    fs::write(&tampered_file, serde_json::to_string_pretty(&tampered).unwrap()).unwrap();
+    fs::write(
+        &tampered_file,
+        serde_json::to_string_pretty(&tampered).unwrap(),
+    )
+    .unwrap();
 
     let bad_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
         .arg("runb")
@@ -635,6 +671,358 @@ fn test_cli_signed_witness_and_runb_replay() {
         !bad_out.status.success(),
         "tampered witness signature must fail verification"
     );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_check_effects_and_standalone_verify() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_effects_verify");
+    let _ = fs::create_dir_all(&dir);
+    let file = dir.join("script.ifa");
+    fs::write(&file, "Irosu.fo(\"hello effects\");\n").unwrap();
+
+    let effects_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("check")
+        .arg(&file)
+        .arg("--effects")
+        .output()
+        .expect("ifa check --effects failed");
+    assert!(
+        effects_out.status.success(),
+        "ifa check --effects failed: {}",
+        String::from_utf8_lossy(&effects_out.stderr)
+    );
+    let eff_stdout = String::from_utf8_lossy(&effects_out.stdout);
+    assert!(
+        eff_stdout.contains("Inferred effects/capabilities:") && eff_stdout.contains("stdio"),
+        "expected stdio in --effects output, got:\n{eff_stdout}"
+    );
+
+    let witness_file = dir.join("out.witness.json");
+    let run_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&file)
+        .arg("--witness")
+        .arg(&witness_file)
+        .arg("--sign-witness")
+        .output()
+        .expect("ifa run --witness --sign-witness failed");
+    assert!(run_out.status.success());
+
+    let raw = fs::read_to_string(&witness_file).unwrap();
+    let wf: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(wf["algorithm"], serde_json::json!("ed25519"));
+
+    let verify_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("verify")
+        .arg(&witness_file)
+        .arg(&file)
+        .output()
+        .expect("ifa verify failed");
+    assert!(
+        verify_out.status.success(),
+        "ifa verify failed: {}",
+        String::from_utf8_lossy(&verify_out.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&verify_out.stdout).contains("Verified witness"),
+        "expected Verified witness banner"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_native_vs_wasm_sandbox_differential_witness() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_diff_wasm_witness");
+    let _ = fs::create_dir_all(&dir);
+    let file = dir.join("program.ifa");
+    fs::write(
+        &file,
+        "ayanmo x = 6 * 7;\nIrosu.fo(\"diff:\");\nIrosu.fo(x);\n",
+    )
+    .unwrap();
+
+    let native_witness = dir.join("native.witness.json");
+    let wasm_witness = dir.join("wasm.witness.json");
+
+    let native_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&file)
+        .arg("--witness")
+        .arg(&native_witness)
+        .output()
+        .expect("ifa run --witness failed");
+    assert!(
+        native_out.status.success(),
+        "native run failed: {}",
+        String::from_utf8_lossy(&native_out.stderr)
+    );
+
+    let wasm_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&file)
+        .arg("--sandbox")
+        .arg("wasm")
+        .arg("--witness")
+        .arg(&wasm_witness)
+        .output()
+        .expect("ifa run --sandbox wasm --witness failed");
+    assert!(
+        wasm_out.status.success(),
+        "wasm sandbox run failed: {}",
+        String::from_utf8_lossy(&wasm_out.stderr)
+    );
+
+    let native_json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&native_witness).unwrap()).unwrap();
+    let wasm_json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&wasm_witness).unwrap()).unwrap();
+
+    assert_eq!(
+        native_json["chain_head"], wasm_json["chain_head"],
+        "native and OmniBox wasm sandbox must produce identical WitnessLog chain_head"
+    );
+
+    let native_bytes: Vec<u8> =
+        serde_json::from_value(native_json["events_bincode"].clone()).unwrap();
+    let wasm_bytes: Vec<u8> = serde_json::from_value(wasm_json["events_bincode"].clone()).unwrap();
+    let native_events = ifa_vm::witness::WitnessLog::decode_events(&native_bytes).unwrap();
+    let wasm_events = ifa_vm::witness::WitnessLog::decode_events(&wasm_bytes).unwrap();
+    assert_eq!(native_events.len(), wasm_events.len());
+    for (n, w) in native_events.iter().zip(wasm_events.iter()) {
+        assert_eq!(n.domain_id, w.domain_id);
+        assert_eq!(n.method, w.method);
+        assert_eq!(n.args_digest, w.args_digest);
+        assert_eq!(
+            bincode::serialize(&n.result).unwrap(),
+            bincode::serialize(&w.result).unwrap()
+        );
+    }
+
+    // Second OmniBox run must yield the exact same chain_head.
+    let wasm_witness_2 = dir.join("wasm2.witness.json");
+    let wasm_out_2 = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&file)
+        .arg("--sandbox")
+        .arg("wasm")
+        .arg("--witness")
+        .arg(&wasm_witness_2)
+        .output()
+        .expect("second ifa run --sandbox wasm --witness failed");
+    assert!(wasm_out_2.status.success());
+    let wasm_json_2: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&wasm_witness_2).unwrap()).unwrap();
+    assert_eq!(
+        wasm_json["chain_head"], wasm_json_2["chain_head"],
+        "repeated OmniBox wasm runs must produce identical WitnessLog chain_head"
+    );
+
+    let replay_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&file)
+        .arg("--sandbox")
+        .arg("wasm")
+        .arg("--replay")
+        .arg(&wasm_witness)
+        .output()
+        .expect("ifa run --sandbox wasm --replay failed");
+    assert!(
+        replay_out.status.success(),
+        "wasm sandbox replay failed: {}",
+        String::from_utf8_lossy(&replay_out.stderr)
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_run_resolves_entry_relative_imports_from_other_cwd() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_entry_rel_imports");
+    let other_cwd = std::env::temp_dir().join("ifa_cli_integ_other_cwd");
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&other_cwd);
+    fs::create_dir_all(dir.join("pkg")).unwrap();
+    fs::create_dir_all(&other_cwd).unwrap();
+
+    fs::write(
+        dir.join("pkg/mod.ifa"),
+        "gbangba ese answer() { pada 42; }\n",
+    )
+    .unwrap();
+    let entry = dir.join("main.ifa");
+    fs::write(&entry, "iba pkg;\nIrosu.fo(pkg.answer());\n").unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .current_dir(&other_cwd)
+        .arg("run")
+        .arg(&entry)
+        .output()
+        .expect("Failed to execute ifa run from different cwd");
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success(),
+        "ifa run failed from other cwd: stdout={stdout} stderr={stderr}"
+    );
+    assert!(
+        stdout.contains("42"),
+        "expected 42 in stdout, got: {stdout}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&other_cwd);
+}
+
+#[test]
+fn test_cli_run_enforces_ifa_toml_capability_ceiling() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_manifest_ceiling");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    fs::write(
+        dir.join("ifa.toml"),
+        "[package]\nname = \"capped\"\nversion = \"0.1.0\"\n\n[capabilities]\nstdio = true\nread = []\n",
+    )
+    .unwrap();
+    let secret = dir.join("secret.txt");
+    fs::write(&secret, "top-secret").unwrap();
+    let entry = dir.join("main.ifa");
+    let secret_str = secret.to_string_lossy().replace('\\', "/");
+    fs::write(&entry, format!("Irosu.fo(Odi.ka(\"{secret_str}\"));\n")).unwrap();
+
+    // Even with --allow-all, ifa.toml read=[] must cap authority and deny Odi.ka.
+    let out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&entry)
+        .arg("--allow-all")
+        .output()
+        .expect("Failed to execute ifa run with ifa.toml ceiling");
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "expected ifa.toml ceiling to deny Odi.ka even with --allow-all: stdout={stdout} stderr={stderr}"
+    );
+    assert!(
+        !stdout.contains("top-secret"),
+        "secret file contents must not leak: {stdout}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_check_rejects_error_in_imported_module() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_multifile_baba");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    // Imported module has an undeclared variable error; entry file itself is clean.
+    fs::write(
+        dir.join("helper.ifa"),
+        "gbangba ese bad() { pada missing_var; }\n",
+    )
+    .unwrap();
+    let entry = dir.join("main.ifa");
+    fs::write(&entry, "iba helper;\nIrosu.fo(1);\n").unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("check")
+        .arg(&entry)
+        .output()
+        .expect("Failed to execute ifa check");
+
+    assert!(
+        !out.status.success(),
+        "ifa check must reject Babalawo error inside imported module"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_runb_rejects_stale_source_hash() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_runb_source_hash");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("prog.ifa");
+    let bin = dir.join("prog.ifab");
+    fs::write(&src, "Irosu.fo(100);\n").unwrap();
+
+    let comp = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("bytecode")
+        .arg(&src)
+        .arg("-o")
+        .arg(&bin)
+        .output()
+        .expect("Failed to compile bytecode");
+    assert!(comp.status.success());
+
+    // Modify source after compilation; `ifa runb` must reject the stale .ifab.
+    fs::write(&src, "Irosu.fo(200);\n").unwrap();
+    let runb = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("runb")
+        .arg(&bin)
+        .output()
+        .expect("Failed to run ifa runb");
+    let stderr = String::from_utf8_lossy(&runb.stderr);
+    assert!(
+        !runb.status.success(),
+        "ifa runb must reject stale bytecode when source hash changed"
+    );
+    assert!(
+        stderr.contains("source_hash mismatch"),
+        "expected source_hash mismatch error, got: {stderr}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_pack_standalone_governed_executable() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_pack");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("app.ifa");
+    let packed = dir.join(if cfg!(windows) {
+        "app_packed.exe"
+    } else {
+        "app_packed"
+    });
+    fs::write(&src, "Irosu.fo(\"packed-ok\");\n").unwrap();
+
+    let pack_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("pack")
+        .arg(&src)
+        .arg("-o")
+        .arg(&packed)
+        .arg("--fuel")
+        .arg("10000")
+        .output()
+        .expect("Failed to execute ifa pack");
+    assert!(
+        pack_out.status.success(),
+        "ifa pack failed: {}",
+        String::from_utf8_lossy(&pack_out.stderr)
+    );
+
+    let run_out = Command::new(&packed)
+        .output()
+        .expect("Failed to execute packed binary");
+    let stdout = String::from_utf8_lossy(&run_out.stdout);
+    assert!(
+        run_out.status.success(),
+        "packed binary failed: {}",
+        String::from_utf8_lossy(&run_out.stderr)
+    );
+    assert!(stdout.contains("packed-ok"), "unexpected stdout: {stdout}");
 
     let _ = fs::remove_dir_all(&dir);
 }

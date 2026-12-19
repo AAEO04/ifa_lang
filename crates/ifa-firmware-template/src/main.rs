@@ -19,8 +19,8 @@ pub fn run_firmware_once() -> EmbeddedResult<VmExit> {
     #[cfg(feature = "esp32")]
     {
         use ifa_embedded::targets::esp32::{
-            ACTIVE_MMIO_BASE, ESP32_DEFAULT_BAUD, Esp32MmioBus, Esp32Serial, Esp32Variant,
-            esp32_disable_boot_watchdogs,
+            esp32_disable_boot_watchdogs, Esp32MmioBus, Esp32Serial, Esp32Variant,
+            ACTIVE_MMIO_BASE, ESP32_DEFAULT_BAUD,
         };
         let variant = Esp32Variant::default_for_arch();
         esp32_disable_boot_watchdogs(variant);
@@ -38,8 +38,8 @@ pub fn run_firmware_once() -> EmbeddedResult<VmExit> {
     #[cfg(all(not(feature = "esp32"), feature = "rp2040"))]
     {
         use ifa_embedded::targets::rp2040::{
-            RESET_IO_BANK0, RESET_PADS_BANK0, RESET_TIMER, RESET_UART0, RP2040_DEFAULT_BAUD,
-            RP2040_MMIO_BASE, Rp2040MmioBus, Rp2040Serial, rp2040_unreset_and_init_clocks,
+            rp2040_unreset_and_init_clocks, Rp2040MmioBus, Rp2040Serial, RESET_IO_BANK0,
+            RESET_PADS_BANK0, RESET_TIMER, RESET_UART0, RP2040_DEFAULT_BAUD, RP2040_MMIO_BASE,
         };
         rp2040_unreset_and_init_clocks(
             RESET_IO_BANK0 | RESET_PADS_BANK0 | RESET_UART0 | RESET_TIMER,
@@ -57,10 +57,10 @@ pub fn run_firmware_once() -> EmbeddedResult<VmExit> {
 
     #[cfg(all(not(feature = "esp32"), not(feature = "rp2040"), feature = "stm32"))]
     {
-        use ifa_embedded::targets::stm32::{
-            RCC_AHB1ENR, RCC_BASE, STM32_DEFAULT_BAUD, STM32_MMIO_BASE, Stm32MmioBus, Stm32Serial,
-        };
         use ifa_bytecode::embedded::EmbeddedGrant;
+        use ifa_embedded::targets::stm32::{
+            Stm32MmioBus, Stm32Serial, RCC_AHB1ENR, RCC_BASE, STM32_DEFAULT_BAUD, STM32_MMIO_BASE,
+        };
         use ifa_embedded::MmioBus as _;
         // Enable GPIOA..GPIOC clocks upfront so `.ifa` GPIO MMIO writes take effect on real silicon
         {

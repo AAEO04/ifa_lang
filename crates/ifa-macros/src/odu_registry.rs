@@ -112,8 +112,7 @@ pub fn odu_registry_dispatch(input: TokenStream) -> TokenStream {
 
     // We emit just the match bodies so the caller can place them inside their methods
     let path_cpu: syn::Path = syn::parse_str("crate::hardware::cpu::dispatch").unwrap();
-    let path_gpu: syn::Path =
-        syn::parse_str("crate::hardware::gpu::dispatch").unwrap();
+    let path_gpu: syn::Path = syn::parse_str("crate::hardware::gpu::dispatch").unwrap();
     let path_storage: syn::Path = syn::parse_str("crate::hardware::storage::dispatch").unwrap();
 
     let expanded = quote! {

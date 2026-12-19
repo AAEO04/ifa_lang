@@ -15,8 +15,10 @@
 use crate::error::{IfaError, IfaResult};
 use ifa_types::value_union::IfaValue;
 use std::collections::HashMap;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::OnceLock;
 use std::sync::{
-    Arc, Mutex, OnceLock,
+    Arc, Mutex,
     atomic::{AtomicU64, Ordering},
 };
 #[cfg(not(target_arch = "wasm32"))]
@@ -92,6 +94,7 @@ pub struct ActorHandle {
     /// Unique actor identifier (monotonic u64).
     pub id: u64,
     /// Bounded channel transmit end. Bounded = back-pressure is free.
+    #[cfg(not(target_arch = "wasm32"))]
     tx: Arc<Sender<ActorMsg>>,
     /// The isolated resource registry for this actor.
     pub resource_registry: Arc<ifa_types::registry::ResourceRegistry>,
@@ -101,26 +104,45 @@ impl ActorHandle {
     /// Send a value to this actor's inbox. Non-blocking — returns an error
     /// if the channel is full or the actor has exited.
     pub fn send(&self, value: IfaValue) -> IfaResult<()> {
-        let bytes = bincode::serialize(&value)
-            .map_err(|_| IfaError::Runtime("Serialization failed".into()))?;
-        self.tx
-            .try_send(ActorMsg::SerializedValue(bytes))
-            .map_err(|e| match e {
-                TrySendError::Full(_) => IfaError::Runtime(format!(
-                    "Actor {} inbox is full — apply back-pressure or increase buffer",
-                    self.id
-                )),
-                TrySendError::Closed(_) => {
-                    IfaError::Runtime(format!("Actor {} has exited", self.id))
-                }
-            })
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let bytes = bincode::serialize(&value)
+                .map_err(|_| IfaError::Runtime("Serialization failed".into()))?;
+            self.tx
+                .try_send(ActorMsg::SerializedValue(bytes))
+                .map_err(|e| match e {
+                    TrySendError::Full(_) => IfaError::Runtime(format!(
+                        "Actor {} inbox is full — apply back-pressure or increase buffer",
+                        self.id
+                    )),
+                    TrySendError::Closed(_) => {
+                        IfaError::Runtime(format!("Actor {} has exited", self.id))
+                    }
+                })
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = value;
+            Err(IfaError::NotImplemented(
+                "Actors are not supported in wasm32-unknown-unknown".into(),
+            ))
+        }
     }
 
     /// Request the actor to shut down. Non-blocking.
     pub fn shutdown(&self) -> IfaResult<()> {
-        self.tx
-            .try_send(ActorMsg::Shutdown)
-            .map_err(|_| IfaError::Runtime(format!("Actor {} already exited", self.id)))
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.tx
+                .try_send(ActorMsg::Shutdown)
+                .map_err(|_| IfaError::Runtime(format!("Actor {} already exited", self.id)))
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Err(IfaError::NotImplemented(
+                "Actors are not supported in wasm32-unknown-unknown".into(),
+            ))
+        }
     }
 }
 
@@ -251,7 +273,14 @@ pub fn spawn_actor_with_fuel(
     }
     #[cfg(target_arch = "wasm32")]
     {
-        let _ = (init_fn, bytecode, table, registry, resource_registry, child_fuel);
+        let _ = (
+            init_fn,
+            bytecode,
+            table,
+            registry,
+            resource_registry,
+            child_fuel,
+        );
         Err(IfaError::Runtime(
             "Actors (multi-threading) are not supported on WASM targets.".into(),
         ))
@@ -302,10 +331,9 @@ pub fn actor_send(
     #[cfg(not(target_arch = "wasm32"))]
     {
         if let IfaValue::Actor(data) = actor {
-            let actor_handle = data
-                .handle
-                .downcast_ref::<ActorHandle>()
-                .ok_or_else(|| IfaError::Runtime(format!("Actor {}: invalid handle type", data.id)))?;
+            let actor_handle = data.handle.downcast_ref::<ActorHandle>().ok_or_else(|| {
+                IfaError::Runtime(format!("Actor {}: invalid handle type", data.id))
+            })?;
 
             // 1. Enforce No-Shared-Mutability via Zero-Copy Ownership Transfer.
             // Babalawo statically guarantees the sender cannot access this value again.
@@ -353,13 +381,17 @@ pub fn actor_send(
 /// No other thread holds pointers to its `IfaGc` cycle-collected heap.
 /// Moving across `.await` yield points in the M:N scheduler is strictly memory safe,
 /// and `SUSPECT_BUFFER` interacts seamlessly with whatever OS thread drops the value.
+#[cfg(not(target_arch = "wasm32"))]
 struct SafeVmWrapper(crate::vm::IfaVM);
+#[cfg(not(target_arch = "wasm32"))]
 unsafe impl Send for SafeVmWrapper {}
 
 /// The actor's main loop. Runs cooperatively on the tokio M:N scheduler.
 ///
 /// Receives messages from its inbox, calls `handler(message)` for each
 /// `Value` message, stops on `Shutdown` or channel close.
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::too_many_arguments)]
 async fn actor_loop(
     id: u64,
     handler_data: Arc<ifa_types::value_union::BytecodeFnData>,

@@ -82,6 +82,7 @@ pollster = { version = "0.3", optional = true }
 [dev-dependencies]
 tempfile = "3.10"
 ifa-compiler = { path = "../ifa-compiler" }
+wat = "1.0"
 
 [dependencies.heapless]
 version = "0.8"

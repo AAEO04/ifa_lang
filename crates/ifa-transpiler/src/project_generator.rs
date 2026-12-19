@@ -10,7 +10,7 @@ use crate::transpiler::core::RustTranspiler;
 use ifa_types::ast::Program;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Project configuration derived from transpiled code analysis
 pub struct ProjectConfig {
@@ -18,6 +18,8 @@ pub struct ProjectConfig {
     pub needs_tokio: bool,
     pub needs_reqwest: bool,
     pub needs_rand: bool,
+    pub needs_ifa_std: bool,
+    pub needs_ifa_vm: bool,
 }
 
 impl Default for ProjectConfig {
@@ -27,6 +29,8 @@ impl Default for ProjectConfig {
             needs_tokio: false,
             needs_reqwest: false,
             needs_rand: false,
+            needs_ifa_std: false,
+            needs_ifa_vm: false,
         }
     }
 }
@@ -46,11 +50,23 @@ pub fn generate_project(
     let rust_code = transpiler.transpile_program(program);
 
     // Create project config from transpiler state
+    let needs_ifa_std = rust_code.contains("ifa_std::")
+        || transpiler
+            .external_modules
+            .values()
+            .any(|c| c.contains("ifa_std::"));
+    let needs_ifa_vm = rust_code.contains("ifa_vm::")
+        || transpiler
+            .external_modules
+            .values()
+            .any(|c| c.contains("ifa_vm::"));
     let config = ProjectConfig {
         name: project_name.to_string(),
         needs_tokio: transpiler.needs_tokio,
         needs_reqwest: transpiler.needs_reqwest,
         needs_rand: transpiler.needs_rand,
+        needs_ifa_std,
+        needs_ifa_vm,
     };
 
     // Generate Cargo.toml
@@ -87,11 +103,23 @@ pub fn generate_project_with_types(
     let rust_code = transpiler.transpile_program(program);
 
     // Create project config from transpiler state
+    let needs_ifa_std = rust_code.contains("ifa_std::")
+        || transpiler
+            .external_modules
+            .values()
+            .any(|c| c.contains("ifa_std::"));
+    let needs_ifa_vm = rust_code.contains("ifa_vm::")
+        || transpiler
+            .external_modules
+            .values()
+            .any(|c| c.contains("ifa_vm::"));
     let config = ProjectConfig {
         name: project_name.to_string(),
         needs_tokio: transpiler.needs_tokio,
         needs_reqwest: transpiler.needs_reqwest,
         needs_rand: transpiler.needs_rand,
+        needs_ifa_std,
+        needs_ifa_vm,
     };
 
     // Generate Cargo.toml
@@ -113,19 +141,43 @@ pub fn generate_project_with_types(
     Ok(config)
 }
 
+fn crate_path_str(crate_dir: &str) -> String {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join(crate_dir))
+        .unwrap_or_else(|| PathBuf::from(crate_dir))
+        .display()
+        .to_string()
+        .replace('\\', "/")
+}
+
 fn generate_cargo_toml(config: &ProjectConfig) -> String {
     let mut deps = Vec::new();
 
     if config.needs_tokio {
-        deps.push("tokio = { version = \"1\", features = [\"full\"] }");
+        deps.push("tokio = { version = \"1\", features = [\"full\"] }".to_string());
     }
 
     if config.needs_reqwest {
-        deps.push("reqwest = { version = \"0.12\", features = [\"blocking\"] }");
+        deps.push("reqwest = { version = \"0.12\", features = [\"blocking\"] }".to_string());
     }
 
     if config.needs_rand {
-        deps.push("rand = \"0.8\"");
+        deps.push("rand = \"0.8\"".to_string());
+    }
+
+    if config.needs_ifa_std {
+        deps.push(format!(
+            "ifa-std = {{ path = \"{}\" }}",
+            crate_path_str("ifa-std")
+        ));
+    }
+
+    if config.needs_ifa_vm {
+        deps.push(format!(
+            "ifa-vm = {{ path = \"{}\" }}",
+            crate_path_str("ifa-vm")
+        ));
     }
 
     let deps_str = if deps.is_empty() {
@@ -166,5 +218,22 @@ impl RustTranspiler {
 
     pub fn needs_rand(&self) -> bool {
         self.needs_rand
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generate_project_includes_ifa_std_when_referenced() {
+        let program = ifa_parser::parse("ayanmo r = Obara.fikun_odidi(100, 200, 2);").unwrap();
+        let dir = std::env::temp_dir().join("ifa_proj_gen_ifa_std_test");
+        let _ = fs::remove_dir_all(&dir);
+        let config = generate_project(&program, "test_proj", &dir).unwrap();
+        assert!(config.needs_ifa_std);
+        let cargo_toml = fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+        assert!(cargo_toml.contains("ifa-std = { path ="));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

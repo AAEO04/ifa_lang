@@ -69,8 +69,9 @@ ori_kw = { "#ori" | "ori" | "#Ori" | "Ori" }
 
 // Ebo (offering/initiation): ebo "server"; or ebo "name" { body };
 // With body: creates a scoped memory epoch (allocations released at scope exit)
-ebo_stmt = { ebo_kw ~ expression ~ ("{" ~ statement* ~ "}")? ~ ";"? }
-ebo_kw = { "ebo" | "ẹbọ" | "sacrifice" }
+ebo_block = { "{" ~ statement* ~ "}" }
+ebo_stmt = { ebo_kw ~ expression ~ ebo_block? ~ ";"? }
+ebo_kw = _{ "ebo" | "ẹbọ" | "sacrifice" }
 
 // Variable: ayanmo x = 5;
 var_decl = { public_mod? ~ var_kw ~ ident ~ type_hint? ~ "=" ~ expression ~ ";" }

@@ -113,7 +113,10 @@ impl<'a> EmbeddedIkin<'a> {
             (entry_pos + 1, len)
         };
 
-        if start.checked_add(len).map_or(true, |end| end > self.table.len()) {
+        if start
+            .checked_add(len)
+            .map_or(true, |end| end > self.table.len())
+        {
             return Err(EmbeddedError::MemoryOutOfBounds);
         }
 

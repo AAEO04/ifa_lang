@@ -93,9 +93,10 @@ impl OduRegistry for CrossroadsRegistry {
         domain_id: u8,
         method_name: &str,
         args: Vec<IfaValue>,
-        _ctx: &mut VmContext,
+        ctx: &mut VmContext,
     ) -> IfaResult<IfaValue> {
-        let args_bytes = bincode::serialize(&args)
+        let payload = (ctx.vm.ticks as u64, args);
+        let args_bytes = bincode::serialize(&payload)
             .map_err(|e| IfaError::Runtime(format!("Failed to serialize args: {e}")))?;
         let resp = invoke_crossroads(domain_id as u32, method_name, &args_bytes)?;
         let decoded: std::result::Result<IfaValue, String> = bincode::deserialize(&resp)
@@ -163,11 +164,14 @@ pub fn execute_guest_bytecode(bytecode_bytes: &[u8], fuel: u64, quantum: u64) ->
                 witness_head,
             }
         }
-        Err(e) => GuestRunResult {
-            ok: None,
-            error: Some(e.to_string()),
-            witness_head,
-        },
+        Err(e) => {
+            let bt = vm.format_backtrace(&bytecode);
+            GuestRunResult {
+                ok: None,
+                error: Some(format!("{e}\nBacktrace:\n{bt}")),
+                witness_head,
+            }
+        }
     }
 }
 
@@ -239,5 +243,24 @@ mod tests {
         assert_eq!(res.error, None);
         assert_eq!(res.ok.as_deref(), Some("42"));
         assert!(res.witness_head.is_some());
+    }
+
+    #[test]
+    fn runtime_error_includes_backtrace() {
+        let mut bc = Bytecode::new("guest_err_test.ifa");
+        bc.code.push(OpCode::PushInt as u8);
+        bc.code.extend_from_slice(&1i64.to_le_bytes());
+        bc.code.push(OpCode::PushInt as u8);
+        bc.code.extend_from_slice(&0i64.to_le_bytes());
+        bc.code.push(OpCode::Div as u8);
+        bc.code.push(OpCode::Return as u8);
+        let bytes = bincode::serialize(&bc).unwrap();
+
+        let res = execute_guest_bytecode(&bytes, 10_000, 0);
+        let err = res.error.expect("expected division by zero error");
+        assert!(
+            err.contains("Backtrace:"),
+            "expected backtrace in guest error, got: {err}"
+        );
     }
 }

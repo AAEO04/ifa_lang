@@ -35,7 +35,11 @@ pub enum IfaShared {
     /// Map is value-type here
     Map(HashMap<Arc<str>, IfaShared>),
 
-    /// Object: The Village Data Store
+    Resource(ResourceToken),
+
+    Null,
+
+    /// Object: The Village Data Store (non-serializable; must remain after serializable variants)
     #[serde(skip)]
     #[cfg(feature = "dashmap")]
     Object(Arc<DashMap<Arc<str>, IfaShared>>),
@@ -46,10 +50,6 @@ pub enum IfaShared {
 
     #[serde(skip)]
     Fn(IfaSharedFn),
-
-    Resource(ResourceToken),
-
-    Null,
 }
 
 // Implement Thaw Logic

@@ -6,10 +6,10 @@
 use ifa_std::sandbox_shim::{CapabilitySet, Ofun};
 use ifa_std::vm_registry::{StdRegistry, domain};
 use ifa_vm::IfaVM;
+use ifa_vm::IfaValue;
 use ifa_vm::bytecode::Bytecode;
 use ifa_vm::error::IfaError;
 use ifa_vm::native::{OduRegistry, VmContext};
-use ifa_vm::IfaValue;
 
 fn call_method(
     caps: CapabilitySet,
@@ -57,8 +57,9 @@ fn capability_matrix_denies_without_grant_and_allows_with_grant() {
 
     for (dom, method, args, required_cap) in matrix {
         // 1. Empty capability set must fail closed with PermissionDenied.
-        let denied = call_method(CapabilitySet::new(), dom, method, args.clone())
-            .expect_err(&format!("domain {dom}.{method} must fail closed without grant"));
+        let denied = call_method(CapabilitySet::new(), dom, method, args.clone()).expect_err(
+            &format!("domain {dom}.{method} must fail closed without grant"),
+        );
         assert!(
             matches!(denied, IfaError::PermissionDenied(_)),
             "domain {dom}.{method} returned {denied:?} instead of PermissionDenied"
@@ -71,8 +72,9 @@ fn capability_matrix_denies_without_grant_and_allows_with_grant() {
             _ => Ofun::Stdio,
         };
         wrong_caps.grant(unrelated);
-        let still_denied = call_method(wrong_caps, dom, method, args.clone())
-            .expect_err(&format!("domain {dom}.{method} must reject unrelated grant"));
+        let still_denied = call_method(wrong_caps, dom, method, args.clone()).expect_err(&format!(
+            "domain {dom}.{method} must reject unrelated grant"
+        ));
         assert!(
             matches!(still_denied, IfaError::PermissionDenied(_)),
             "domain {dom}.{method} returned {still_denied:?} for unrelated grant"
@@ -98,7 +100,8 @@ fn test_odu_methods_table_against_capability_matrix() {
             assert!(
                 !method.aliases.is_empty(),
                 "Method {:?} in domain {:?} must have aliases",
-                method.yoruba, domain
+                method.yoruba,
+                domain
             );
         }
     }

@@ -5,7 +5,9 @@
 //! requirements the manifest does not cover.
 
 use ifa_babalawo::capability_check::CAPABILITY_UNDECLARED;
-use ifa_babalawo::{Babalawo, CapabilityRequirement, Severity, infer_requirements, report_undeclared};
+use ifa_babalawo::{
+    Babalawo, CapabilityRequirement, Severity, infer_requirements, report_undeclared,
+};
 use ifa_parser::parse;
 use ifa_types::capability::{CapabilitySet, Ofun};
 
@@ -19,15 +21,11 @@ fn has(reqs: &[CapabilityRequirement], expected: &Ofun) -> bool {
 }
 
 fn read(root: &str) -> Ofun {
-    Ofun::ReadFiles {
-        root: root.into(),
-    }
+    Ofun::ReadFiles { root: root.into() }
 }
 
 fn write(root: &str) -> Ofun {
-    Ofun::WriteFiles {
-        root: root.into(),
-    }
+    Ofun::WriteFiles { root: root.into() }
 }
 
 #[test]

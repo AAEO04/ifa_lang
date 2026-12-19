@@ -122,6 +122,15 @@ impl Esu {
         guard.allows_odu(domain_id, method_id)
     }
 
+    /// O(1) L1 Odù grid check for an effect-class bitmask in `domain_id`'s lane.
+    pub fn allows_odu_mask(&self, domain_id: u8, required_mask: u16) -> bool {
+        let guard = match self.world_state.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.allows_odu_mask(domain_id, required_mask)
+    }
+
     /// O(1) L1 Odù grid check for any method in `domain_id`.
     pub fn allows_odu_domain(&self, domain_id: u8) -> bool {
         let guard = match self.world_state.lock() {

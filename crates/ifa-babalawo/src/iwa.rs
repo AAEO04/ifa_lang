@@ -56,44 +56,33 @@ pub struct ResourceDebt {
     pub column: usize,
 }
 
-/// A borrow debt - a reference that must be released before reborrow
-/// Implements simplified Rust-like borrow checking rules
-#[derive(Debug, Clone)]
-pub struct BorrowDebt {
-    /// Variable being borrowed
-    pub var_name: String,
-    /// True if mutable borrow (&mut), false if immutable (&)
-    pub is_mutable: bool,
-    /// Line where borrow occurred
+/// Access mode for a buffer view in `ailewu`
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewMode {
+    ReadView,
+    WriteView,
+    DeviceInFlight,
+}
+
+/// Active view obligation on a mapped, SIMD, or GPU buffer
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewDebt {
+    pub view_var: Option<String>,
+    pub buffer_var: String,
+    pub mode: ViewMode,
     pub line: usize,
-    /// Column where borrow occurred
     pub column: usize,
-    /// Scope depth when borrow started
-    pub scope_depth: usize,
+    pub epoch_depth: usize,
 }
 
-/// Borrow checking result
-#[derive(Debug, Clone, PartialEq)]
-pub enum BorrowError {
-    /// Already mutably borrowed
-    AlreadyMutablyBorrowed { var: String, existing_line: usize },
-    /// Already immutably borrowed, cannot mutably borrow
-    ImmutableBorrowExists { var: String, existing_line: usize },
-    /// Cannot use value while borrowed
-    ValueBorrowed { var: String, borrow_line: usize },
-}
-
-/// The Ìwà Engine - ensures resource lifecycle balance
-/// Also tracks borrow lifetimes for Ref/RefMut types
+/// The Ìwà Engine - ensures resource lifecycle balance and buffer-view aliasing
 #[derive(Debug, Clone)]
 pub struct IwaEngine {
     pub strict_mode: bool,
     /// Resource lifecycle debts (open -> close)
     pub debt_ledger: Vec<ResourceDebt>,
-    /// Active borrows (references)
-    pub borrow_ledger: Vec<BorrowDebt>,
-    /// Current scope depth for borrow tracking
-    pub scope_depth: usize,
+    /// Active buffer views (`ReadView` / `WriteView` / `DeviceInFlight`)
+    pub view_ledger: Vec<ViewDebt>,
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -109,23 +98,116 @@ impl IwaEngine {
         Self {
             strict_mode,
             debt_ledger: Vec::new(),
-            borrow_ledger: Vec::new(),
-            scope_depth: 0,
+            view_ledger: Vec::new(),
             errors: Vec::new(),
             warnings: Vec::new(),
         }
     }
 
-    /// Enter a new scope (function, block, ailewu)
-    pub fn enter_scope(&mut self) {
-        self.scope_depth += 1;
+    /// Acquire a view (`ReadView`, `WriteView`, or `DeviceInFlight`) on `buffer_var`.
+    pub fn acquire_view(
+        &mut self,
+        view_var: Option<String>,
+        buffer_var: &str,
+        mode: ViewMode,
+        line: usize,
+        column: usize,
+        epoch_depth: usize,
+    ) -> Result<(), String> {
+        for existing in self
+            .view_ledger
+            .iter()
+            .filter(|v| v.buffer_var == buffer_var)
+        {
+            match (existing.mode, mode) {
+                (ViewMode::ReadView, ViewMode::ReadView) => {}
+                (ViewMode::DeviceInFlight, _) | (_, ViewMode::DeviceInFlight) => {
+                    return Err(format!(
+                        "Buffer '{}' has an in-flight device/GPU view (from line {})",
+                        buffer_var, existing.line
+                    ));
+                }
+                _ => {
+                    return Err(format!(
+                        "Buffer '{}' already has an active {:?} at line {}, cannot acquire {:?}",
+                        buffer_var, existing.mode, existing.line, mode
+                    ));
+                }
+            }
+        }
+
+        self.view_ledger.push(ViewDebt {
+            view_var,
+            buffer_var: buffer_var.to_string(),
+            mode,
+            line,
+            column,
+            epoch_depth,
+        });
+        Ok(())
     }
 
-    /// Exit current scope - releases all borrows in this scope
-    pub fn exit_scope(&mut self) {
-        self.borrow_ledger
-            .retain(|b| b.scope_depth < self.scope_depth);
-        self.scope_depth = self.scope_depth.saturating_sub(1);
+    /// Release a view by view variable name or buffer name.
+    pub fn release_view(&mut self, name: &str) -> bool {
+        let before = self.view_ledger.len();
+        self.view_ledger
+            .retain(|v| v.view_var.as_deref() != Some(name) && v.buffer_var != name);
+        self.view_ledger.len() < before
+    }
+
+    /// Release all `DeviceInFlight` views (e.g. on `Gpu.sync()`).
+    pub fn release_device_views(&mut self) {
+        self.view_ledger
+            .retain(|v| v.mode != ViewMode::DeviceInFlight);
+    }
+
+    /// Release any views acquired at an epoch depth deeper than `max_depth`.
+    pub fn release_views_above_epoch(&mut self, max_depth: usize) {
+        self.view_ledger.retain(|v| v.epoch_depth <= max_depth);
+    }
+
+    /// Check whether `name` is an active view variable.
+    pub fn is_active_view(&self, name: &str) -> bool {
+        self.view_ledger
+            .iter()
+            .any(|v| v.view_var.as_deref() == Some(name))
+    }
+
+    /// Check whether any views are currently held (e.g. across a yield/await).
+    pub fn has_active_views(&self) -> bool {
+        !self.view_ledger.is_empty()
+    }
+
+    /// Check if a host read or write to `buffer_var` conflicts with an active view.
+    pub fn check_buffer_access(&self, buffer_var: &str, is_write: bool) -> Result<(), String> {
+        for existing in self
+            .view_ledger
+            .iter()
+            .filter(|v| v.buffer_var == buffer_var)
+        {
+            match existing.mode {
+                ViewMode::DeviceInFlight => {
+                    return Err(format!(
+                        "Cannot access buffer '{}' while GPU/device kernel is in flight (line {}) before Gpu.sync()",
+                        buffer_var, existing.line
+                    ));
+                }
+                ViewMode::WriteView => {
+                    return Err(format!(
+                        "Cannot access buffer '{}' while exclusive WriteView is active (line {})",
+                        buffer_var, existing.line
+                    ));
+                }
+                ViewMode::ReadView if is_write => {
+                    return Err(format!(
+                        "Cannot mutate buffer '{}' while ReadView is active (line {})",
+                        buffer_var, existing.line
+                    ));
+                }
+                ViewMode::ReadView => {}
+            }
+        }
+        Ok(())
     }
 
     /// Resolve (forgive) a debt if the resource has been moved out of the current scope
@@ -134,104 +216,13 @@ impl IwaEngine {
             .retain(|d| d.var_name.as_deref() != Some(var_name));
     }
 
-    /// Try to create an immutable borrow (&T)
-    /// Returns error if there's an existing mutable borrow
-    pub fn borrow(&mut self, var_name: &str, line: usize, col: usize) -> Result<(), BorrowError> {
-        // Check for existing mutable borrow
-        if let Some(existing) = self
-            .borrow_ledger
-            .iter()
-            .find(|b| b.var_name == var_name && b.is_mutable)
-        {
-            return Err(BorrowError::AlreadyMutablyBorrowed {
-                var: var_name.to_string(),
-                existing_line: existing.line,
-            });
-        }
-
-        // OK to add immutable borrow
-        self.borrow_ledger.push(BorrowDebt {
-            var_name: var_name.to_string(),
-            is_mutable: false,
-            line,
-            column: col,
-            scope_depth: self.scope_depth,
-        });
-
-        Ok(())
-    }
-
-    /// Try to create a mutable borrow (&mut T)
-    /// Returns error if there's ANY existing borrow (mutable or immutable)
-    pub fn borrow_mut(
-        &mut self,
-        var_name: &str,
-        line: usize,
-        col: usize,
-    ) -> Result<(), BorrowError> {
-        // Check for existing borrows
-        if let Some(existing) = self.borrow_ledger.iter().find(|b| b.var_name == var_name) {
-            if existing.is_mutable {
-                return Err(BorrowError::AlreadyMutablyBorrowed {
-                    var: var_name.to_string(),
-                    existing_line: existing.line,
-                });
-            } else {
-                return Err(BorrowError::ImmutableBorrowExists {
-                    var: var_name.to_string(),
-                    existing_line: existing.line,
-                });
-            }
-        }
-
-        // OK to add mutable borrow
-        self.borrow_ledger.push(BorrowDebt {
-            var_name: var_name.to_string(),
-            is_mutable: true,
-            line,
-            column: col,
-            scope_depth: self.scope_depth,
-        });
-
-        Ok(())
-    }
-
-    /// Release a borrow (reference goes out of scope)
-    pub fn release_borrow(&mut self, var_name: &str) {
-        if let Some(pos) = self
-            .borrow_ledger
-            .iter()
-            .position(|b| b.var_name == var_name)
-        {
-            self.borrow_ledger.remove(pos);
-        }
-    }
-
-    /// Check if a variable is currently borrowed
-    pub fn is_borrowed(&self, var_name: &str) -> bool {
-        self.borrow_ledger.iter().any(|b| b.var_name == var_name)
-    }
-
-    /// Check if a variable is mutably borrowed
-    pub fn is_mutably_borrowed(&self, var_name: &str) -> bool {
-        self.borrow_ledger
-            .iter()
-            .any(|b| b.var_name == var_name && b.is_mutable)
-    }
-
-    /// Get all active borrows
-    pub fn active_borrows(&self) -> &[BorrowDebt] {
-        &self.borrow_ledger
-    }
-
     pub fn snapshot(&self) -> Self {
         self.clone()
     }
 
     pub fn apply(&mut self, other: &Self) {
         self.debt_ledger = other.debt_ledger.clone();
-        self.borrow_ledger = other.borrow_ledger.clone();
-        self.scope_depth = other.scope_depth;
+        self.view_ledger = other.view_ledger.clone();
         self.errors.extend(other.errors.clone());
         self.warnings.extend(other.warnings.clone());
     }
@@ -247,14 +238,9 @@ impl IwaEngine {
             }
         }
 
-        // Merge borrows: union of borrows
-        for borrow in &else_engine.borrow_ledger {
-            if !merged
-                .borrow_ledger
-                .iter()
-                .any(|b| b.var_name == borrow.var_name)
-            {
-                merged.borrow_ledger.push(borrow.clone());
+        for view in &else_engine.view_ledger {
+            if !merged.view_ledger.contains(view) {
+                merged.view_ledger.push(view.clone());
             }
         }
 
@@ -375,93 +361,42 @@ mod tests {
         assert!(engine.is_balanced());
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    // Borrow Checking Tests
-    // ═══════════════════════════════════════════════════════════════════
-
     #[test]
-    fn test_immutable_borrow() {
+    fn test_view_debt_read_write_and_gpu_sync() {
         let mut engine = IwaEngine::new(true);
 
-        // Can create immutable borrow
-        assert!(engine.borrow("x", 1, 1).is_ok());
-        assert!(engine.is_borrowed("x"));
-        assert!(!engine.is_mutably_borrowed("x"));
-    }
+        // Multiple ReadViews allowed
+        assert!(
+            engine
+                .acquire_view(Some("r1".into()), "buf", ViewMode::ReadView, 1, 1, 0)
+                .is_ok()
+        );
+        assert!(
+            engine
+                .acquire_view(Some("r2".into()), "buf", ViewMode::ReadView, 2, 1, 0)
+                .is_ok()
+        );
+        assert!(engine.check_buffer_access("buf", false).is_ok());
+        assert!(engine.check_buffer_access("buf", true).is_err());
 
-    #[test]
-    fn test_multiple_immutable_borrows() {
-        let mut engine = IwaEngine::new(true);
+        // WriteView conflicts with active ReadView
+        assert!(
+            engine
+                .acquire_view(Some("w".into()), "buf", ViewMode::WriteView, 3, 1, 0)
+                .is_err()
+        );
 
-        // Can have multiple immutable borrows of same variable
-        assert!(engine.borrow("x", 1, 1).is_ok());
-        assert!(engine.borrow("x", 2, 1).is_ok());
-        assert_eq!(engine.borrow_ledger.len(), 2);
-    }
+        // Releasing both ReadViews clears conflict
+        assert!(engine.release_view("r1"));
+        assert!(engine.release_view("r2"));
+        assert!(
+            engine
+                .acquire_view(None, "buf", ViewMode::DeviceInFlight, 4, 1, 0)
+                .is_ok()
+        );
+        assert!(engine.check_buffer_access("buf", false).is_err());
 
-    #[test]
-    fn test_mutable_borrow() {
-        let mut engine = IwaEngine::new(true);
-
-        // Can create mutable borrow
-        assert!(engine.borrow_mut("x", 1, 1).is_ok());
-        assert!(engine.is_borrowed("x"));
-        assert!(engine.is_mutably_borrowed("x"));
-    }
-
-    #[test]
-    fn test_cannot_borrow_mut_while_borrowed() {
-        let mut engine = IwaEngine::new(true);
-
-        // Create immutable borrow
-        engine.borrow("x", 1, 1).unwrap();
-
-        // Cannot create mutable borrow
-        let result = engine.borrow_mut("x", 2, 1);
-        assert!(matches!(
-            result,
-            Err(BorrowError::ImmutableBorrowExists { .. })
-        ));
-    }
-
-    #[test]
-    fn test_cannot_borrow_while_mutably_borrowed() {
-        let mut engine = IwaEngine::new(true);
-
-        // Create mutable borrow
-        engine.borrow_mut("x", 1, 1).unwrap();
-
-        // Cannot create another borrow (mutable or immutable)
-        let result = engine.borrow("x", 2, 1);
-        assert!(matches!(
-            result,
-            Err(BorrowError::AlreadyMutablyBorrowed { .. })
-        ));
-    }
-
-    #[test]
-    fn test_scope_releases_borrows() {
-        let mut engine = IwaEngine::new(true);
-
-        engine.enter_scope();
-        engine.borrow("x", 1, 1).unwrap();
-        assert!(engine.is_borrowed("x"));
-
-        engine.exit_scope();
-        assert!(!engine.is_borrowed("x"));
-    }
-
-    #[test]
-    fn test_release_borrow() {
-        let mut engine = IwaEngine::new(true);
-
-        engine.borrow("x", 1, 1).unwrap();
-        assert!(engine.is_borrowed("x"));
-
-        engine.release_borrow("x");
-        assert!(!engine.is_borrowed("x"));
-
-        // Now can mutably borrow
-        assert!(engine.borrow_mut("x", 2, 1).is_ok());
+        engine.release_device_views();
+        assert!(engine.check_buffer_access("buf", true).is_ok());
     }
 }

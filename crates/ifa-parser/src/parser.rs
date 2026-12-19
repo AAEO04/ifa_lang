@@ -976,7 +976,9 @@ fn parse_lvalue(pair: pest::iterators::Pair<Rule>) -> IfaResult<AssignTarget> {
                 .map(|p| p.as_str().to_string())
                 .collect();
             if fields.is_empty() {
-                return Err(IfaError::Parse("Field lvalue missing field name".to_string()));
+                return Err(IfaError::Parse(
+                    "Field lvalue missing field name".to_string(),
+                ));
             }
             Ok(AssignTarget::Field { object, fields })
         }
@@ -1620,7 +1622,8 @@ fn parse_type_hint(pair: pest::iterators::Pair<Rule>) -> IfaResult<TypeHint> {
                 .ok_or_else(|| IfaError::Parse("Generic type missing name".into()))?
                 .as_str()
                 .to_string();
-            let params: Vec<TypeHint> = inner.map(parse_type_hint).collect::<IfaResult<Vec<_>>>()?;
+            let params: Vec<TypeHint> =
+                inner.map(parse_type_hint).collect::<IfaResult<Vec<_>>>()?;
             if name == "Iwa"
                 && params.len() == 1
                 && let TypeHint::Custom(iwa_name) = &params[0]
@@ -1748,7 +1751,9 @@ fn parse_match_pattern(pair: pest::iterators::Pair<Rule>) -> IfaResult<MatchPatt
                 .to_string();
             let variant_name = v_inner
                 .next()
-                .ok_or(IfaError::Parse("Variant pattern missing variant name".into()))?
+                .ok_or(IfaError::Parse(
+                    "Variant pattern missing variant name".into(),
+                ))?
                 .as_str()
                 .to_string();
             let bindings = v_inner

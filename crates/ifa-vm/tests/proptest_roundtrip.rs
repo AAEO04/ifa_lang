@@ -33,4 +33,3 @@ proptest! {
         prop_assert_eq!(vm.get_global("r").cloned(), Some(IfaValue::Int(a + b)));
     }
 }
-

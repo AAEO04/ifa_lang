@@ -11,6 +11,24 @@ pub struct OduMethodInfo {
     pub aliases: &'static [&'static str],
 }
 
+/// Per-domain 16-bit effect-class bitmask constants for `OduGrid` L1 gating.
+/// Pure methods have mask `0` (no `PURE` bit needed).
+pub mod effect_bits {
+    pub const READ: u16 = 1 << 0;
+    pub const WRITE: u16 = 1 << 1;
+    pub const DELETE: u16 = 1 << 2;
+    pub const NET_OUT: u16 = 1 << 3;
+    pub const NET_LISTEN: u16 = 1 << 4;
+    pub const SPAWN: u16 = 1 << 5;
+    pub const TIME: u16 = 1 << 6;
+    pub const RANDOM: u16 = 1 << 7;
+    pub const CRYPTO: u16 = 1 << 8;
+    pub const BLOCKING: u16 = 1 << 9;
+    pub const FFI: u16 = 1 << 10;
+    pub const UI: u16 = 1 << 11;
+    pub const CAPABILITY: u16 = 1 << 12;
+}
+
 pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
     (
         OduDomain::Ogbe,
@@ -82,6 +100,20 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 yoruba: "gbale",
                 english: "gc",
                 aliases: &["gbale", "gc"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Oyeku,
+                method_id: 0x0105,
+                yoruba: "fipamo",
+                english: "checkpoint",
+                aliases: &["fipamo", "checkpoint", "snapshot"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Oyeku,
+                method_id: 0x0106,
+                yoruba: "pada_si",
+                english: "restore",
+                aliases: &["pada_si", "restore"],
             },
         ],
     ),
@@ -163,6 +195,55 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 english: "delete",
                 aliases: &["pa_iwe", "delete", "pa"],
             },
+            OduMethodInfo {
+                domain: OduDomain::Odi,
+                method_id: 0x0307,
+                yoruba: "da_ko",
+                english: "copy",
+                aliases: &["da_ko", "copy"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Odi,
+                method_id: 0x0308,
+                yoruba: "yi_oruko",
+                english: "rename",
+                aliases: &["yi_oruko", "rename"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Odi,
+                method_id: 0x0309,
+                yoruba: "pa_apoti",
+                english: "remove_dir_all",
+                aliases: &["pa_apoti", "remove_dir_all"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Odi,
+                method_id: 0x030A,
+                yoruba: "darapo_ona",
+                english: "path_join",
+                aliases: &["darapo_ona", "path_join"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Odi,
+                method_id: 0x030B,
+                yoruba: "apoti_ona",
+                english: "dirname",
+                aliases: &["apoti_ona", "dirname"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Odi,
+                method_id: 0x030C,
+                yoruba: "oruko_faili",
+                english: "basename",
+                aliases: &["oruko_faili", "basename"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Odi,
+                method_id: 0x030D,
+                yoruba: "opin_faili",
+                english: "ext",
+                aliases: &["opin_faili", "ext"],
+            },
         ],
     ),
     (
@@ -227,30 +308,30 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
             OduMethodInfo {
                 domain: OduDomain::Irosu,
                 method_id: 0x0409,
-                yoruba: "log_info",
+                yoruba: "iroyin",
                 english: "log_info",
-                aliases: &["log_info"],
+                aliases: &["iroyin", "log_info"],
             },
             OduMethodInfo {
                 domain: OduDomain::Irosu,
                 method_id: 0x040A,
-                yoruba: "log_warn",
+                yoruba: "ikilo",
                 english: "log_warn",
-                aliases: &["log_warn"],
+                aliases: &["ikilo", "log_warn"],
             },
             OduMethodInfo {
                 domain: OduDomain::Irosu,
                 method_id: 0x040B,
-                yoruba: "log_error",
+                yoruba: "asise",
                 english: "log_error",
-                aliases: &["log_error"],
+                aliases: &["asise", "log_error"],
             },
             OduMethodInfo {
                 domain: OduDomain::Irosu,
                 method_id: 0x040C,
-                yoruba: "log_debug",
+                yoruba: "ayesi",
                 english: "log_debug",
-                aliases: &["log_debug"],
+                aliases: &["ayesi", "log_debug"],
             },
         ],
     ),
@@ -489,30 +570,30 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
             OduMethodInfo {
                 domain: OduDomain::Obara,
                 method_id: 0x061C,
-                yoruba: "big_add",
+                yoruba: "fikunnla",
                 english: "big_add",
-                aliases: &["big_add"],
+                aliases: &["fikunnla", "big_add"],
             },
             OduMethodInfo {
                 domain: OduDomain::Obara,
                 method_id: 0x061D,
-                yoruba: "big_sub",
+                yoruba: "yokunla",
                 english: "big_sub",
-                aliases: &["big_sub"],
+                aliases: &["yokunla", "big_sub"],
             },
             OduMethodInfo {
                 domain: OduDomain::Obara,
                 method_id: 0x061E,
-                yoruba: "big_mul",
+                yoruba: "isodipuponla",
                 english: "big_mul",
-                aliases: &["big_mul"],
+                aliases: &["isodipuponla", "big_mul"],
             },
             OduMethodInfo {
                 domain: OduDomain::Obara,
                 method_id: 0x061F,
-                yoruba: "big_cmp",
+                yoruba: "fiwenla",
                 english: "big_cmp",
-                aliases: &["big_cmp"],
+                aliases: &["fiwenla", "big_cmp"],
             },
         ],
     ),
@@ -914,6 +995,34 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 english: "timeout",
                 aliases: &["pelu_akoko", "timeout"],
             },
+            OduMethodInfo {
+                domain: OduDomain::Osa,
+                method_id: 0x090F,
+                yoruba: "kaka",
+                english: "rwlock",
+                aliases: &["kaka", "rwlock"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Osa,
+                method_id: 0x0910,
+                yoruba: "kaka_ka",
+                english: "rlock_get",
+                aliases: &["kaka_ka", "rlock_get"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Osa,
+                method_id: 0x0911,
+                yoruba: "kaka_ko",
+                english: "wlock_set",
+                aliases: &["kaka_ko", "wlock_set"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Osa,
+                method_id: 0x0912,
+                yoruba: "ije",
+                english: "race",
+                aliases: &["ije", "race"],
+            },
         ],
     ),
     (
@@ -1164,6 +1273,27 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 english: "html_query",
                 aliases: &["wa_html", "html_query"],
             },
+            OduMethodInfo {
+                domain: OduDomain::Ika,
+                method_id: 0x0A24,
+                yoruba: "se_deede",
+                english: "normalize_nfc",
+                aliases: &["se_deede", "normalize_nfc"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Ika,
+                method_id: 0x0A25,
+                yoruba: "iwon_ami",
+                english: "grapheme_len",
+                aliases: &["iwon_ami", "grapheme_len"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Ika,
+                method_id: 0x0A26,
+                yoruba: "dogba_ami",
+                english: "unicode_eq",
+                aliases: &["dogba_ami", "unicode_eq"],
+            },
         ],
     ),
     (
@@ -1327,6 +1457,55 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 yoruba: "ran_ni_ifarabale",
                 english: "post_async",
                 aliases: &["ran_ni_ifarabale", "post_async"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C09,
+                yoruba: "ibeere",
+                english: "request",
+                aliases: &["ibeere", "request"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C0A,
+                yoruba: "ibeere_ifarabale",
+                english: "request_async",
+                aliases: &["ibeere_ifarabale", "request_async"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C0B,
+                yoruba: "gba_sile",
+                english: "accept",
+                aliases: &["gba_sile", "accept"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C0C,
+                yoruba: "ka",
+                english: "read",
+                aliases: &["ka", "read"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C0D,
+                yoruba: "ko",
+                english: "write",
+                aliases: &["ko", "write"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C0E,
+                yoruba: "ka_ni_ifarabale",
+                english: "read_async",
+                aliases: &["ka_ni_ifarabale", "read_async"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C0F,
+                yoruba: "ko_ni_ifarabale",
+                english: "write_async",
+                aliases: &["ko_ni_ifarabale", "write_async"],
             },
         ],
     ),
@@ -2103,4 +2282,106 @@ pub fn get_method_info(domain: &OduDomain, method: &str) -> Option<OduMethodInfo
 
 pub fn all_odu_domains_with_methods() -> &'static [(OduDomain, &'static [OduMethodInfo])] {
     ODU_METHODS
+}
+
+/// Map `(domain_id, method_id)` to its per-domain 16-bit effect-class mask for `OduGrid`.
+/// Returns `0` for pure operations (no host authority needed).
+pub fn method_effect_mask_by_id(domain_id: u8, method_id: u16) -> u16 {
+    use effect_bits::*;
+    match domain_id {
+        // 0: Ogbe (system/args/env)
+        0 => match method_id {
+            0x01 | 0x02 => 0, // bere / version (pure metadata)
+            _ => READ,
+        },
+        // 1: Oyeku (exit/sleep)
+        1 => TIME | BLOCKING,
+        // 2: Iwori (time)
+        2 => TIME,
+        // 3: Odi (files/db)
+        3 => match method_id {
+            0x01 | 0x05 | 0x06 => READ,  // ka, is_file, is_dir
+            0x02 | 0x03 | 0x08 => WRITE, // ko, so_po, rename
+            0x04 | 0x09 => DELETE,       // pa_re, remove_dir_all
+            0x07 => READ | WRITE,        // copy
+            0x0A..=0x0D => 0,            // pure path helpers (path_join, dirname, basename, ext)
+            _ => READ,
+        },
+        // 4: Irosu (stdio/logging)
+        4 => match method_id {
+            0x03 | 0x04 | 0x08 => READ, // gbo, gbo_nomba, ka
+            _ => WRITE,
+        },
+        // 5: Owonrin (random)
+        5 => RANDOM,
+        // 6: Obara (math/BigInt — pure)
+        6 => 0,
+        // 7: Okanran (errors/assertions — pure)
+        7 => 0,
+        // 8: Ogunda (collections/process)
+        8 => match method_id {
+            0x01..=0x04 => 0, // pure list/map ops
+            _ => SPAWN,
+        },
+        // 9: Osa (async/actors)
+        9 => match method_id {
+            0x01 => TIME | BLOCKING,        // sun
+            0x04 | 0x0a | 0x0e => BLOCKING, // duro, recv_ch, timeout
+            _ => SPAWN,
+        },
+        // 10: Ika (strings/json/regex — pure)
+        10 => 0,
+        // 11: Oturupon (math/parsing — pure)
+        11 => 0,
+        // 12: Otura (networking)
+        12 => match method_id {
+            0x05 | 0x0a => NET_LISTEN | BLOCKING, // de / accept
+            0x0b | 0x0d => 0,                     // url_encode / check_host
+            _ => NET_OUT | BLOCKING,
+        },
+        // 13: Irete (crypto)
+        13 => CRYPTO,
+        // 14: Ose (UI)
+        14 => UI,
+        // 15: Ofun (capabilities)
+        15 => CAPABILITY,
+        // 16: Coop (Wasm FFI)
+        16 => FFI,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn test_all_odu_methods_are_bilingual_and_unique_ids() {
+        for (domain, methods) in ODU_METHODS {
+            let mut seen_ids = HashSet::new();
+            for m in *methods {
+                assert!(
+                    !m.yoruba.trim().is_empty(),
+                    "{domain:?} method {:#06x} missing Yoruba name",
+                    m.method_id
+                );
+                assert!(
+                    !m.english.trim().is_empty(),
+                    "{domain:?} method {:#06x} missing English name",
+                    m.method_id
+                );
+                assert_ne!(
+                    m.yoruba, m.english,
+                    "{domain:?} method {:#06x} has identical Yoruba and English names ({})",
+                    m.method_id, m.yoruba
+                );
+                assert!(
+                    seen_ids.insert(m.method_id),
+                    "{domain:?} has duplicate method_id {:#06x}",
+                    m.method_id
+                );
+            }
+        }
+    }
 }

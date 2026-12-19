@@ -57,4 +57,3 @@ pub trait StorageOps {
 // Application stack operations (Backend, Frontend, Fidio, Crypto, ML, GameDev, IoT)
 // are external packages loaded via `iba` package imports and do not have
 // VM-level built-in traits.
-

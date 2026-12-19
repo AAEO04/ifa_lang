@@ -30,6 +30,9 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
             ..Default::default()
         }),
         code_action_provider: Some(lsp_types::CodeActionProviderCapability::Simple(true)),
+        document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
+        hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
+        document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
         ..Default::default()
     })?;
 
@@ -129,6 +132,51 @@ fn main_loop(
                         error: None,
                     };
                     connection.sender.send(Message::Response(resp))?;
+                } else if let Ok((id, params)) =
+                    cast_req::<lsp_types::request::Formatting>(req_msg.clone())
+                {
+                    let edits = documents
+                        .get(&params.text_document.uri)
+                        .map(|text| format_document_edits(text))
+                        .unwrap_or_default();
+                    let result = serde_json::to_value(&edits).unwrap_or(serde_json::Value::Null);
+                    connection.sender.send(Message::Response(Response {
+                        id,
+                        result: Some(result),
+                        error: None,
+                    }))?;
+                } else if let Ok((id, params)) =
+                    cast_req::<lsp_types::request::HoverRequest>(req_msg.clone())
+                {
+                    let hover = documents
+                        .get(&params.text_document_position_params.text_document.uri)
+                        .and_then(|text| {
+                            get_hover(
+                                &context,
+                                text,
+                                params.text_document_position_params.position,
+                            )
+                        });
+                    let result = serde_json::to_value(&hover).unwrap_or(serde_json::Value::Null);
+                    connection.sender.send(Message::Response(Response {
+                        id,
+                        result: Some(result),
+                        error: None,
+                    }))?;
+                } else if let Ok((id, params)) =
+                    cast_req::<lsp_types::request::DocumentSymbolRequest>(req_msg.clone())
+                {
+                    let symbols = documents
+                        .get(&params.text_document.uri)
+                        .map(|text| get_document_symbols(text))
+                        .unwrap_or_default();
+                    let resp_val = lsp_types::DocumentSymbolResponse::Nested(symbols);
+                    let result = serde_json::to_value(&resp_val).unwrap_or(serde_json::Value::Null);
+                    connection.sender.send(Message::Response(Response {
+                        id,
+                        result: Some(result),
+                        error: None,
+                    }))?;
                 } else {
                     // Unknown or unhandled request
                 }
@@ -629,7 +677,6 @@ where
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -638,15 +685,191 @@ mod tests {
     fn test_lsp_completions_no_phantoms_and_valid_keywords() {
         let items = get_completions(&None, None, Position::new(0, 0));
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
-        for required in ["ayanmo", "bibẹkọ", "nigba", "nigbati", "ese", "yàn", "ire", "ibi"] {
+        for required in [
+            "ayanmo",
+            "bibẹkọ",
+            "nigba",
+            "nigbati",
+            "ese",
+            "yàn",
+            "ire",
+            "ibi",
+        ] {
             assert!(labels.contains(&required), "missing keyword {required}");
         }
         for phantom in ["ikoko", "private", "pub", "ohunkohun"] {
-            assert!(!labels.contains(&phantom), "phantom keyword {phantom} still present");
+            assert!(
+                !labels.contains(&phantom),
+                "phantom keyword {phantom} still present"
+            );
         }
         let fun_item = items.iter().find(|i| i.label == "fun").unwrap();
         assert_eq!(fun_item.detail.as_deref(), Some("For loop"));
         let tabi_item = items.iter().find(|i| i.label == "tabi").unwrap();
         assert_eq!(tabi_item.detail.as_deref(), Some("Logical OR"));
     }
+
+    #[test]
+    fn test_lsp_formatting_hover_and_symbols() {
+        let src = "ese hello() {\nIrosu.fo(\"hi\");\n}\niru Color { Red, Blue }\n";
+        let edits = format_document_edits(src);
+        assert_eq!(edits.len(), 1);
+        assert!(edits[0].new_text.contains("    Irosu.fo(\"hi\");"));
+
+        let hover = get_hover(&None, src, Position::new(1, 7)).expect("expected hover on Irosu.fo");
+        match hover.contents {
+            lsp_types::HoverContents::Markup(m) => {
+                assert!(m.value.contains("Irosu.fo"), "hover was: {}", m.value);
+            }
+            _ => panic!("expected markup hover"),
+        }
+
+        let symbols = get_document_symbols(src);
+        let names: Vec<&str> = symbols.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, vec!["hello", "Color"]);
+    }
+}
+
+fn format_document_edits(text: &str) -> Vec<lsp_types::TextEdit> {
+    let formatted = ifa_fmt::format(text, ifa_fmt::FormatterConfig::default());
+    if formatted == text {
+        return Vec::new();
+    }
+    let lines: Vec<&str> = text.split('\n').collect();
+    let last_line = lines.len().saturating_sub(1) as u32;
+    let last_col = lines
+        .last()
+        .map(|l| l.trim_end_matches('\r').encode_utf16().count() as u32)
+        .unwrap_or(0);
+    vec![lsp_types::TextEdit {
+        range: Range::new(Position::new(0, 0), Position::new(last_line, last_col)),
+        new_text: formatted,
+    }]
+}
+
+fn word_at_position(text: &str, pos: Position) -> Option<String> {
+    let line = text.lines().nth(pos.line as usize)?;
+    let byte_idx = line
+        .char_indices()
+        .nth(pos.character as usize)
+        .map(|(idx, _)| idx)
+        .unwrap_or(line.len());
+    let is_ident = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    let start = line[..byte_idx]
+        .char_indices()
+        .rev()
+        .take_while(|&(_, c)| is_ident(c))
+        .last()
+        .map(|(i, _)| i)
+        .unwrap_or(byte_idx);
+    let end = line[byte_idx..]
+        .char_indices()
+        .take_while(|&(_, c)| is_ident(c))
+        .last()
+        .map(|(i, c)| byte_idx + i + c.len_utf8())
+        .unwrap_or(byte_idx);
+    let token = line[start..end].trim_matches('.');
+    if token.is_empty() {
+        None
+    } else {
+        Some(token.to_string())
+    }
+}
+
+fn get_hover(context: &Option<LintContext>, text: &str, pos: Position) -> Option<lsp_types::Hover> {
+    let token = word_at_position(text, pos)?;
+    if let Some((domain_str, method_str)) = token.split_once('.') {
+        for (domain, methods) in ifa_types::odu_metadata::ODU_METHODS {
+            let d_name = format!("{:?}", domain);
+            if !d_name.eq_ignore_ascii_case(domain_str) {
+                continue;
+            }
+            for info in *methods {
+                if info.yoruba == method_str
+                    || info.english == method_str
+                    || info.aliases.contains(&method_str)
+                {
+                    let value = format!(
+                        "**{}.{}** (`{}` / `{}`)\n\nOdù domain `{:?}` (id `0x{:04x}`)",
+                        domain_str,
+                        method_str,
+                        info.yoruba,
+                        info.english,
+                        info.domain,
+                        info.method_id
+                    );
+                    return Some(lsp_types::Hover {
+                        contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+                            kind: lsp_types::MarkupKind::Markdown,
+                            value,
+                        }),
+                        range: None,
+                    });
+                }
+            }
+        }
+    }
+    if let Some(ctx) = context
+        && let Some(ty) = ctx.var_types.get(&token)
+    {
+        return Some(lsp_types::Hover {
+            contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+                kind: lsp_types::MarkupKind::Markdown,
+                value: format!("`{}`: `{:?}`", token, ty),
+            }),
+            range: None,
+        });
+    }
+    None
+}
+
+#[allow(deprecated)]
+fn get_document_symbols(text: &str) -> Vec<lsp_types::DocumentSymbol> {
+    let Ok(program) = parse(text) else {
+        return Vec::new();
+    };
+    let mut symbols = Vec::new();
+    for stmt in &program.statements {
+        let (name, kind, line, col) = match stmt {
+            ifa_types::ast::Statement::EseDef { name, span, .. } => (
+                name.clone(),
+                lsp_types::SymbolKind::FUNCTION,
+                span.line,
+                span.column,
+            ),
+            ifa_types::ast::Statement::EnumDef { name, span, .. } => (
+                name.clone(),
+                lsp_types::SymbolKind::ENUM,
+                span.line,
+                span.column,
+            ),
+            ifa_types::ast::Statement::IwaDef(def) => (
+                def.name.clone(),
+                lsp_types::SymbolKind::INTERFACE,
+                def.span.line,
+                def.span.column,
+            ),
+            ifa_types::ast::Statement::VarDecl { name, span, .. } => (
+                name.clone(),
+                lsp_types::SymbolKind::VARIABLE,
+                span.line,
+                span.column,
+            ),
+            _ => continue,
+        };
+        let line0 = line.saturating_sub(1) as u32;
+        let col0 = col.saturating_sub(1) as u32;
+        let range = Range::new(Position::new(line0, col0), Position::new(line0, col0));
+        symbols.push(lsp_types::DocumentSymbol {
+            name,
+            detail: None,
+            kind,
+            tags: None,
+            deprecated: None,
+            range,
+            selection_range: range,
+            children: None,
+        });
+    }
+    symbols
 }

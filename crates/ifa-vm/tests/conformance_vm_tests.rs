@@ -103,7 +103,15 @@ fn conformance_vm_defined_programs() {
         let source = fs::read_to_string(&path).expect("failed to read .ifa");
         let expect = match parse_expectation(&source) {
             Some(e) => e,
-            None => continue,
+            None => {
+                if path.file_name().and_then(|n| n.to_str()) == Some("import_helper.ifa") {
+                    continue;
+                }
+                panic!(
+                    "conformance fixture {} is missing `# expect:` header",
+                    path.display()
+                );
+            }
         };
 
         let program = parse(&source).unwrap_or_else(|e| {
@@ -412,10 +420,7 @@ fn conformance_vm_return_from_try_without_finally_does_not_leak_recovery_frame()
     let err = vm
         .execute(&bytecode)
         .expect_err("ta 'boom' must fail uncaught");
-    assert!(
-        err.to_string().contains("boom"),
-        "unexpected error: {err}"
-    );
+    assert!(err.to_string().contains("boom"), "unexpected error: {err}");
     assert_eq!(vm.get_global("caught"), Some(&IfaValue::Int(0)));
 }
 
@@ -663,6 +668,74 @@ fn conformance_vm_throw_inside_finally_supersedes_pending_return() {
     let mut vm = IfaVM::new();
     let got = vm.execute(&bytecode).expect("vm failed");
     assert_eq!(got, IfaValue::Int(77));
+}
+
+#[test]
+fn conformance_vm_return_inside_abnormal_finally_cleans_pending_finally() {
+    let source = r#"
+    ese f() {
+        gbiyanju {
+            pada 1;
+        } gba (e) {
+            pada 0;
+        } nipari {
+            pada 99;
+        }
+    }
+    pada f();
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("return_inside_abnormal_finally")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let got = vm.execute(&bytecode).expect("vm failed");
+    assert_eq!(got, IfaValue::Int(99));
+    assert!(vm.ctx.pending_finally.is_empty());
+    assert!(vm.ctx.recovery_stack.is_empty());
+}
+
+#[test]
+fn conformance_vm_return_inside_defer_compiles_and_runs_without_recursion() {
+    let source = r#"
+    ese f() {
+        defer {
+            pada 77;
+        }
+        pada 10;
+    }
+    pada f();
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("return_inside_defer")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let got = vm.execute(&bytecode).expect("vm failed");
+    assert_eq!(got, IfaValue::Int(77));
+    assert!(vm.ctx.pending_finally.is_empty());
+    assert!(vm.ctx.recovery_stack.is_empty());
+}
+
+#[test]
+fn conformance_vm_top_level_return_call_halts_without_fallthrough() {
+    let source = r#"
+    ayanmo ran_after = 0;
+    ese helper(x) { pada x + 1; }
+    ti (otito) {
+        pada helper(41);
+    }
+    ran_after = 1;
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("top_level_return_call")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let got = vm.execute(&bytecode).expect("vm failed");
+    assert_eq!(got, IfaValue::Int(42));
+    assert_eq!(vm.get_global("ran_after"), Some(&IfaValue::Int(0)));
+    assert!(vm.ctx.stack.is_empty());
 }
 
 #[test]
@@ -990,9 +1063,7 @@ fn conformance_vm_iranti_memoizes_pure_calls() {
     assert!(!bytecode.memo_fns.is_empty(), "expected memo_fns entry");
 
     let mut vm = IfaVM::new();
-    let result = vm
-        .execute_to_completion(&bytecode)
-        .expect("fib(30) failed");
+    let result = vm.execute_to_completion(&bytecode).expect("fib(30) failed");
     assert_eq!(result, IfaValue::int(832040));
     assert!(!vm.memo_cache.is_empty(), "expected populated memo_cache");
 }
@@ -1058,6 +1129,501 @@ fn conformance_vm_enum_and_destructuring_match() {
 
 #[test]
 fn conformance_vm_rejects_removed_class_syntax() {
-    assert!(parse("class Foo { }").is_err(), "class syntax must be removed");
-    assert!(parse("odu Foo { }").is_err(), "odu class syntax must be removed");
+    assert!(
+        parse("class Foo { }").is_err(),
+        "class syntax must be removed"
+    );
+    assert!(
+        parse("odu Foo { }").is_err(),
+        "odu class syntax must be removed"
+    );
+}
+
+#[test]
+fn conformance_vm_oyeku_checkpoint_and_restore_in_memory_and_odustore() {
+    // 1. In-memory Oyeku checkpoint & restore
+    let mem_src = r#"
+    ayanmo hp = 100;
+    Oyeku.fipamo("slot1");
+    hp = 15;
+    Oyeku.pada_si("slot1");
+    pada hp;
+    "#;
+    let program = parse(mem_src).expect("parse failed");
+    let bytecode = Compiler::new("oyeku_mem")
+        .compile(&program)
+        .expect("compile failed");
+    let mut vm = IfaVM::new().with_registry(Box::new(ifa_std::vm_registry::StdRegistry::new()));
+    let val = vm
+        .execute_to_completion(&bytecode)
+        .expect("in-memory checkpoint failed");
+    assert_eq!(val, IfaValue::int(100));
+
+    // 2. Disk-backed Oyeku checkpoint & restore via ifa_infra::storage::OduStore
+    let dir = std::env::temp_dir().join("ifa_oyeku_odustore_test");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let store_path = dir.join("checkpoints.ifas");
+    let store_str = store_path.to_string_lossy().replace('\\', "/");
+
+    let disk_src = format!(
+        r#"
+        ayanmo gold = 250;
+        Oyeku.checkpoint("hero", "{store}");
+        gold = 0;
+        Oyeku.restore("hero", "{store}");
+        pada gold;
+        "#,
+        store = store_str
+    );
+    let disk_prog = parse(&disk_src).expect("disk parse failed");
+    let disk_bc = Compiler::new("oyeku_disk")
+        .compile(&disk_prog)
+        .expect("disk compile failed");
+    let mut registry = ifa_std::vm_registry::StdRegistry::new();
+    let mut caps = ifa_types::capability::CapabilitySet::new();
+    caps.grant(ifa_types::capability::Ofun::ReadFiles { root: dir.clone() });
+    caps.grant(ifa_types::capability::Ofun::WriteFiles { root: dir.clone() });
+    registry.set_capabilities(caps);
+
+    let mut disk_vm = IfaVM::new().with_registry(Box::new(registry));
+    let disk_val = disk_vm
+        .execute_to_completion(&disk_bc)
+        .expect("OduStore checkpoint failed");
+    assert_eq!(disk_val, IfaValue::int(250));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 3. Top-level functions survive checkpoint/restore; post-checkpoint globals are cleared;
+    //    unserializable runtime values fail loudly instead of being silently dropped.
+    let fn_src = r#"
+    ese add_one(x) { pada x + 1; }
+    ayanmo score = 10;
+    Oyeku.fipamo("s1");
+    score = 99;
+    Oyeku.pada_si("s1");
+    pada add_one(score);
+    "#;
+    let fn_prog = parse(fn_src).expect("fn parse failed");
+    let fn_bc = Compiler::new("oyeku_fn")
+        .compile(&fn_prog)
+        .expect("fn compile failed");
+    let mut fn_vm = IfaVM::new().with_registry(Box::new(ifa_std::vm_registry::StdRegistry::new()));
+    let fn_val = fn_vm
+        .execute_to_completion(&fn_bc)
+        .expect("fn checkpoint failed");
+    assert_eq!(fn_val, IfaValue::int(11));
+
+    let mut strict_vm = IfaVM::new();
+    strict_vm.set_global("before", IfaValue::int(1));
+    let snap = strict_vm.snapshot_state().expect("snapshot failed");
+    strict_vm.set_global("after_only", IfaValue::int(2));
+    strict_vm.restore_state(&snap).expect("restore failed");
+    assert_eq!(
+        strict_vm.get_global("before").cloned(),
+        Some(IfaValue::int(1))
+    );
+    assert_eq!(strict_vm.get_global("after_only"), None);
+
+    strict_vm.set_global("bad_handle", IfaValue::Break);
+    let err = strict_vm
+        .snapshot_state()
+        .expect_err("expected unserializable global to fail");
+    assert!(
+        err.to_string().contains("bad_handle"),
+        "unexpected error: {err}"
+    );
+}
+
+#[test]
+fn conformance_vm_ebo_epoch_unwinds_on_return_break_continue_and_throw() {
+    let source = r#"
+    ese ret_in_ebo() {
+        ebo "ret" {
+            pada 10;
+        }
+        pada 0;
+    }
+
+    ayanmo acc = ret_in_ebo();
+    ayanmo i = 0;
+    nigba (i < 4) {
+        i += 1;
+        ebo "loop" {
+            ti i == 2 {
+                tesiwaju;
+            }
+            ti i == 4 {
+                da;
+            }
+            acc += i;
+        }
+    }
+
+    gbiyanju {
+        ebo "throw_ebo" {
+            ta "boom";
+        }
+    } gba (e) {
+        acc += 100;
+    }
+
+    pada acc;
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("ebo_exits")
+        .compile(&program)
+        .expect("compile failed");
+
+    let mut vm = IfaVM::new();
+    let result = vm
+        .execute_to_completion(&bytecode)
+        .expect("ebo exit paths failed");
+    // 10 (ret) + 1 (i=1) + 3 (i=3) + 100 (catch) = 114
+    assert_eq!(result, IfaValue::int(114));
+    assert!(
+        vm.ctx.epoch_stack.is_empty(),
+        "epoch_stack leaked: {:?}",
+        vm.ctx.epoch_stack
+    );
+    assert_eq!(vm.opon.memory_used(), 0);
+}
+
+#[test]
+fn conformance_vm_ebo_and_finally_strict_lifo_order() {
+    let source = r#"
+    ayanmo trace = 0;
+    ese inside_ebo() {
+        ebo "outer" {
+            gbiyanju {
+                pada 42;
+            } gba (_e) {
+            } nipari {
+                trace = trace * 10 + 1;
+            }
+        }
+        pada 0;
+    }
+    ayanmo v = inside_ebo();
+    gbiyanju {
+        ebo "inner_ebo" {
+            ta "err";
+        }
+    } gba (e) {
+        trace = trace * 10 + 2;
+    } nipari {
+        trace = trace * 10 + 3;
+    }
+    pada [v, trace];
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("ebo_finally")
+        .compile(&program)
+        .expect("compile failed");
+
+    let mut vm = IfaVM::new();
+    let result = vm
+        .execute_to_completion(&bytecode)
+        .expect("ebo + finally failed");
+    assert_eq!(
+        result,
+        IfaValue::list(vec![IfaValue::int(42), IfaValue::int(123)])
+    );
+    assert!(vm.ctx.epoch_stack.is_empty());
+    assert_eq!(vm.opon.memory_used(), 0);
+}
+
+#[test]
+fn conformance_vm_ebo_epoch_unwinds_on_uncaught_crash() {
+    let source = r#"
+    ebo "outer" {
+        ebo "inner" {
+            ta "fatal";
+        }
+    }
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("ebo_crash")
+        .compile(&program)
+        .expect("compile failed");
+
+    let mut vm = IfaVM::new();
+    let err = vm
+        .execute_to_completion(&bytecode)
+        .expect_err("expected uncaught throw");
+    assert!(err.to_string().contains("fatal"), "unexpected error: {err}");
+    assert!(
+        vm.ctx.epoch_stack.is_empty(),
+        "epoch_stack leaked after crash"
+    );
+    assert_eq!(vm.opon.memory_used(), 0);
+}
+
+#[test]
+fn conformance_vm_interleaved_tasks_with_ebo_epochs_do_not_collide() {
+    let source = r#"
+    ayanmo log = [];
+    daro ese worker(tag) {
+        ebo tag {
+            ayanmo i = 0;
+            nigba (i < 3) {
+                ebo "step" {
+                    log.fikun(tag);
+                }
+                i += 1;
+            }
+        }
+        pada tag;
+    }
+    ayanmo a = worker("A");
+    ayanmo b = worker("B");
+    ayanmo ra = reti a;
+    ayanmo rb = reti b;
+    pada [ra, rb, log];
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("ebo_tasks")
+        .compile(&program)
+        .expect("compile failed");
+
+    let mut runs = Vec::new();
+    for _ in 0..3 {
+        let mut vm = IfaVM::new().with_task_quantum(2);
+        let got = vm
+            .execute_to_completion(&bytecode)
+            .expect("interleaved epoch tasks failed");
+        assert!(vm.ctx.epoch_stack.is_empty());
+        assert_eq!(vm.opon.memory_used(), 0);
+        runs.push(got);
+    }
+    assert_eq!(runs[0], runs[1]);
+    assert_eq!(runs[1], runs[2]);
+}
+
+#[test]
+fn conformance_vm_ptr_handle_and_bounds_and_second_class_rules() {
+    use ifa_vm::bytecode::{Bytecode, OpCode};
+
+    // 1. OpCode::Ref produces opaque Ptr(0, 0x4000_0000) and Load8 reads 0 for MMIO
+    let mut bc_mmio = Bytecode::new("mmio_ptr");
+    let mut code = vec![OpCode::Ref as u8];
+    code.extend_from_slice(&0x4000_0000u32.to_le_bytes());
+    code.push(OpCode::Load8 as u8);
+    code.push(OpCode::Halt as u8);
+    bc_mmio.code = code;
+
+    let mut vm = IfaVM::new();
+    let res = vm.execute_to_completion(&bc_mmio).expect("mmio ref failed");
+    assert_eq!(res, IfaValue::int(0));
+
+    // 2. Epoch-scoped Ptr allocation, Load8, arithmetic, OOB, Int laundering, and stale deref
+    let mut vm2 = IfaVM::new();
+    let epoch_id = vm2.opon.begin_epoch_id("ptr_test").unwrap();
+    vm2.ctx.epoch_stack.push(epoch_id);
+    let p0 = vm2.opon_alloc_ptr(IfaValue::int(42)).unwrap();
+    let p1 = vm2.opon_alloc_ptr(IfaValue::int(99)).unwrap();
+
+    // Storing a Ptr into Opon memory must fail (second-class rule)
+    assert!(vm2.opon_alloc_ptr(p0.clone()).is_err());
+
+    // Load8 on p0 -> 42
+    let mut bc_load = Bytecode::new("ptr_load");
+    bc_load.code = vec![OpCode::Load8 as u8, OpCode::Halt as u8];
+    vm2.ctx.stack.push(p0.clone());
+    assert_eq!(
+        vm2.execute_to_completion(&bc_load).unwrap(),
+        IfaValue::int(42)
+    );
+
+    // Ptr + 1 -> p1 -> 99
+    let mut bc_add = Bytecode::new("ptr_add");
+    bc_add.code = vec![
+        OpCode::PushInt as u8,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        OpCode::Add as u8,
+        OpCode::Load8 as u8,
+        OpCode::Halt as u8,
+    ];
+    vm2.ctx.halted = false;
+    vm2.ctx.ip = 0;
+    vm2.ctx.stack.push(p0.clone());
+    assert_eq!(
+        vm2.execute_to_completion(&bc_add).unwrap(),
+        IfaValue::int(99)
+    );
+    assert_eq!(p1, IfaValue::ptr(epoch_id, 1));
+
+    // OOB Ptr + 2 -> Runtime error
+    let mut bc_oob = Bytecode::new("ptr_oob");
+    bc_oob.code = vec![
+        OpCode::PushInt as u8,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        OpCode::Add as u8,
+        OpCode::Load8 as u8,
+        OpCode::Halt as u8,
+    ];
+    vm2.ctx.halted = false;
+    vm2.ctx.ip = 0;
+    vm2.ctx.stack.push(p0.clone());
+    assert!(
+        vm2.execute_to_completion(&bc_oob).is_err(),
+        "OOB pointer load must fail"
+    );
+
+    // Int laundering into Load8 -> TypeError
+    let mut bc_int_launder = Bytecode::new("int_launder");
+    bc_int_launder.code = vec![
+        OpCode::PushInt as u8,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        OpCode::Load8 as u8,
+        OpCode::Halt as u8,
+    ];
+    vm2.ctx.halted = false;
+    vm2.ctx.ip = 0;
+    assert!(
+        vm2.execute_to_completion(&bc_int_launder).is_err(),
+        "Int cannot be dereferenced as Ptr"
+    );
+
+    // Overflow arithmetic -> Overflow error (which also unwinds active epochs!)
+    let mut bc_ovf = Bytecode::new("ptr_ovf");
+    bc_ovf.code = vec![OpCode::PushInt as u8];
+    bc_ovf.code.extend_from_slice(&i64::MAX.to_le_bytes());
+    bc_ovf.code.push(OpCode::Add as u8);
+    bc_ovf.code.push(OpCode::Halt as u8);
+    vm2.ctx.halted = false;
+    vm2.ctx.ip = 0;
+    vm2.ctx.stack.push(p0.clone());
+    assert!(
+        vm2.execute_to_completion(&bc_ovf).is_err(),
+        "Ptr overflow must fail"
+    );
+    assert!(
+        vm2.ctx.epoch_stack.is_empty(),
+        "Overflow error should have unwound the active epoch"
+    );
+    assert_eq!(vm2.opon.memory_used(), 0);
+
+    // Stale handle deref after epoch end must fail
+    vm2.ctx.halted = false;
+    vm2.ctx.ip = 0;
+    vm2.ctx.stack.push(p0);
+    assert!(
+        vm2.execute_to_completion(&bc_load).is_err(),
+        "Stale Ptr deref after epoch end must fail"
+    );
+}
+
+#[test]
+fn conformance_vm_ptr_interleaving_quantum_sweep() {
+    let source = r#"
+    daro ese task_a(n) {
+        ebo "a" {
+            ayanmo i = 0;
+            ayanmo sum = 0;
+            nigba (i < n) {
+                ebo "a_inner" {
+                    sum += i;
+                }
+                i += 1;
+            }
+            pada sum;
+        }
+    }
+    daro ese task_b(n) {
+        ebo "b" {
+            ayanmo i = 0;
+            ayanmo prod = 1;
+            nigba (i < n) {
+                ebo "b_inner" {
+                    prod += i * 2;
+                }
+                i += 1;
+            }
+            pada prod;
+        }
+    }
+    ayanmo fa = task_a(5);
+    ayanmo fb = task_b(5);
+    pada [reti fa, reti fb];
+    "#;
+    let program = parse(source).expect("parse failed");
+    let bytecode = Compiler::new("quantum_sweep")
+        .compile(&program)
+        .expect("compile failed");
+
+    let mut expected = None;
+    for quantum in [1usize, 2, 3, 5, 11] {
+        let mut vm = IfaVM::new().with_task_quantum(quantum);
+        let got = vm
+            .execute_to_completion(&bytecode)
+            .expect("quantum sweep failed");
+        assert!(vm.ctx.epoch_stack.is_empty());
+        assert_eq!(vm.opon.memory_used(), 0);
+        if let Some(ref exp) = expected {
+            assert_eq!(&got, exp, "diverged at quantum={quantum}");
+        } else {
+            expected = Some(got);
+        }
+    }
+    assert_eq!(
+        expected,
+        Some(IfaValue::list(vec![IfaValue::int(10), IfaValue::int(21)]))
+    );
+}
+
+#[test]
+fn conformance_vm_alloc_opcode_in_ailewu_ebo_end_to_end() {
+    // 1. Outside ailewu, alloc(42) must fail to compile
+    let bad_src = r#"
+    ebo "e" {
+        ayanmo p = alloc(42);
+    }
+    "#;
+    let bad_ast = parse(bad_src).expect("parse failed");
+    assert!(Compiler::new("bad_alloc").compile(&bad_ast).is_err());
+
+    // 2. Inside ailewu + ebo, alloc(42) + deref (*p) works and cleans up on epoch exit
+    let ok_src = r#"
+    ayanmo out = 0;
+    ailewu {
+        ebo "e" {
+            ayanmo p = alloc(42);
+            out = *p;
+        }
+    }
+    pada out;
+    "#;
+    let ok_ast = parse(ok_src).expect("parse failed");
+    let bytecode = Compiler::new("ok_alloc")
+        .compile(&ok_ast)
+        .expect("compile failed");
+
+    let mut vm = IfaVM::new();
+    let res = vm
+        .execute_to_completion(&bytecode)
+        .expect("alloc + deref failed");
+    assert_eq!(res, IfaValue::int(42));
+    assert!(vm.ctx.epoch_stack.is_empty());
+    assert_eq!(vm.opon.memory_used(), 0);
 }

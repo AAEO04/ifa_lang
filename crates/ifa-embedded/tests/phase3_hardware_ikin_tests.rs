@@ -37,8 +37,13 @@ fn test_store_local_out_of_bounds_errors_instead_of_hanging() {
     // Regression lock: `locals` has fixed capacity 32 (`0..=31`).
     // `StoreLocal(32)` previously caused an infinite loop in `EmbeddedVm`.
     let code: &[u8] = &[
-        OpCode::PushInt as u8, 7, 0, 0, 0,
-        OpCode::StoreLocal as u8, 32,
+        OpCode::PushInt as u8,
+        7,
+        0,
+        0,
+        0,
+        OpCode::StoreLocal as u8,
+        32,
         OpCode::Halt as u8,
     ];
     let mut vm = EmbeddedVm::<256, 64>::new(EmbeddedConfig::minimal());
@@ -58,11 +63,19 @@ fn test_ifae_image_ikin_pool_and_serial_print() {
     ikin_blob.extend_from_slice(b"OK");
 
     let code: &[u8] = &[
-        OpCode::PushStr as u8, 0, 0,
+        OpCode::PushStr as u8,
+        0,
+        0,
         OpCode::PrintRaw as u8,
-        OpCode::PushInt as u8, 42, 0, 0, 0,
+        OpCode::PushInt as u8,
+        42,
+        0,
+        0,
+        0,
         OpCode::Print as u8,
-        OpCode::PushStr as u8, 1, 0,
+        OpCode::PushStr as u8,
+        1,
+        0,
         OpCode::Print as u8,
         OpCode::Halt as u8,
     ];
@@ -86,7 +99,9 @@ fn test_ifae_image_ikin_pool_and_serial_print() {
     let mut vm = EmbeddedVm::<256, 64>::new(EmbeddedConfig::minimal());
     vm.attach_serial(&mut serial);
 
-    let exit = vm.start(&image).expect("VM execution with IFAE image should succeed");
+    let exit = vm
+        .start(&image)
+        .expect("VM execution with IFAE image should succeed");
     assert!(matches!(exit, VmExit::Halted(_)));
     assert_eq!(String::from_utf8(serial.out).unwrap(), "Hello MCU42\nOK\n");
 }
@@ -116,7 +131,11 @@ fn test_stm32_hsi_clock_af7_mux_shared_bus_and_peripheral_isolation() {
     // verifies there is no simulation split-brain between VM MMIO and `Stm32GpioPin`.
     let bsrr = GPIOA_BASE + GPIO_BSRR_OFFSET;
     let code: &[u8] = &[
-        OpCode::PushInt as u8, 32, 0, 0, 0, // 1 << 5
+        OpCode::PushInt as u8,
+        32,
+        0,
+        0,
+        0, // 1 << 5
         OpCode::Ref as u8,
         (bsrr & 0xFF) as u8,
         ((bsrr >> 8) & 0xFF) as u8,
@@ -154,8 +173,16 @@ fn test_stm32_hsi_clock_af7_mux_shared_bus_and_peripheral_isolation() {
     // Verify `SAFE_PERIPHERALS` blocks writes to STM32 `FLASH_CR` (0x4002_3C10) and `DMA1` (0x4002_6000)
     vm_bus.write(0x4002_3C10, 0xDEAD_BEEF);
     vm_bus.write(0x4002_6000, 0xCAFE_BABE);
-    assert_eq!(raw_inspector.read(0x4002_3C10), 0, "FLASH_CR write must be blocked");
-    assert_eq!(raw_inspector.read(0x4002_6000), 0, "DMA1 write must be blocked");
+    assert_eq!(
+        raw_inspector.read(0x4002_3C10),
+        0,
+        "FLASH_CR write must be blocked"
+    );
+    assert_eq!(
+        raw_inspector.read(0x4002_6000),
+        0,
+        "DMA1 write must be blocked"
+    );
 
     let mut delay = Stm32Delay::default();
     delay.delay_us(250);
@@ -182,7 +209,11 @@ fn test_rp2040_unreset_xosc_sio_gpio_pl011_uart_and_isolation() {
     let mut safe_bus = Rp2040MmioBus::new();
     safe_bus.write(RESETS_RESET, 0xFFFF_FFFF);
     let mut raw_inspector = Rp2040MmioBus::with_grants(EmbeddedGrant::RAW_ALL);
-    assert_eq!(raw_inspector.read(RESETS_RESET), 0, "RESETS_RESET write must be blocked");
+    assert_eq!(
+        raw_inspector.read(RESETS_RESET),
+        0,
+        "RESETS_RESET write must be blocked"
+    );
 
     let mut delay = Rp2040Delay::new();
     delay.delay_us(500);
@@ -214,8 +245,16 @@ fn test_esp32_and_esp32c3_wdt_disarm_gpio_uart_and_isolation() {
     safe_bus.write(0x6000_2000, 0x1234_5678);
     safe_bus.write(0x6003_F000, 0x8765_4321);
     let mut raw_inspector = Esp32MmioBus::with_grants(EmbeddedGrant::RAW_ALL);
-    assert_eq!(raw_inspector.read(0x6000_2000), 0, "SPI0 Flash write must be blocked");
-    assert_eq!(raw_inspector.read(0x6003_F000), 0, "GDMA write must be blocked");
+    assert_eq!(
+        raw_inspector.read(0x6000_2000),
+        0,
+        "SPI0 Flash write must be blocked"
+    );
+    assert_eq!(
+        raw_inspector.read(0x6003_F000),
+        0,
+        "GDMA write must be blocked"
+    );
 
     let mut delay = Esp32Delay::new();
     delay.delay_us(100);

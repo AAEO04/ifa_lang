@@ -34,6 +34,7 @@ pub struct Compiler {
     fn_signatures: HashMap<String, Vec<Param>>,
     aliases: HashMap<String, Box<Expression>>,
     enums: HashMap<String, Vec<ifa_types::ast::EnumVariant>>,
+    in_ailewu: bool,
 }
 
 #[derive(Debug)]
@@ -71,6 +72,7 @@ struct FunctionContext {
     deferred: Vec<Vec<Vec<Statement>>>,
     loop_stack: Vec<LoopContext>,
     try_stack: Vec<TryContext>,
+    ebo_stack: Vec<usize>,
 }
 
 impl FunctionContext {
@@ -89,6 +91,7 @@ impl FunctionContext {
             deferred: Vec::new(),
             loop_stack: Vec::new(),
             try_stack: Vec::new(),
+            ebo_stack: Vec::new(),
         }
     }
 
@@ -129,6 +132,7 @@ impl Compiler {
             fn_signatures: HashMap::new(),
             aliases: HashMap::new(),
             enums: HashMap::new(),
+            in_ailewu: false,
         }
     }
 
@@ -159,8 +163,8 @@ impl Compiler {
         }
 
         let len = program.statements.len();
-        for i in 0..len - 1 {
-            self.compile_statement(&program.statements[i])?;
+        for stmt in program.statements.iter().take(len - 1) {
+            self.compile_statement(stmt)?;
         }
 
         let last_stmt = &program.statements[len - 1];
@@ -247,11 +251,7 @@ impl Compiler {
     }
 
     fn end_scope(&mut self) -> IfaResult<()> {
-        let deferred_stmts = self
-            .current_fn_mut()
-            .deferred
-            .pop()
-            .unwrap_or_default();
+        let deferred_stmts = self.current_fn_mut().deferred.pop().unwrap_or_default();
         // Compile deferred cleanups in reverse (LIFO) while current scope locals are still bound
         for stmts in deferred_stmts.into_iter().rev() {
             for s in stmts {
@@ -317,6 +317,7 @@ impl Compiler {
             saved_const_locals,
             saved_deferred,
             saved_try_stack,
+            saved_ebo_stack,
         ) = {
             let ctx = self.current_fn();
             let loop_ctx = ctx.loop_stack.last().ok_or_else(|| {
@@ -330,16 +331,13 @@ impl Compiler {
                 ctx.const_locals.clone(),
                 ctx.deferred.clone(),
                 ctx.try_stack.clone(),
+                ctx.ebo_stack.clone(),
             )
         };
 
         let unwind_res = (|| -> IfaResult<()> {
             while self.current_fn().scope_depth > target_scope_depth {
-                let deferred_stmts = self
-                    .current_fn_mut()
-                    .deferred
-                    .pop()
-                    .unwrap_or_default();
+                let deferred_stmts = self.current_fn_mut().deferred.pop().unwrap_or_default();
                 for stmts in deferred_stmts.into_iter().rev() {
                     for s in stmts {
                         self.compile_statement(&s)?;
@@ -370,6 +368,15 @@ impl Compiler {
                         self.end_scope()?;
                     }
                 }
+                while self
+                    .current_fn()
+                    .ebo_stack
+                    .last()
+                    .is_some_and(|&d| d == self.current_fn().scope_depth)
+                {
+                    let _ = self.current_fn_mut().ebo_stack.pop();
+                    self.emit(OpCode::EpochEnd);
+                }
             }
             Ok(())
         })();
@@ -380,6 +387,7 @@ impl Compiler {
         ctx.const_locals = saved_const_locals;
         ctx.deferred = saved_deferred;
         ctx.try_stack = saved_try_stack;
+        ctx.ebo_stack = saved_ebo_stack;
 
         unwind_res
     }
@@ -737,23 +745,29 @@ impl Compiler {
                 // Compile all pending deferred cleanups (LIFO: innermost scope first)
                 // Do NOT clear `ctx.deferred`: sibling exit paths and normal fallthrough
                 // in the function still need their lexically scoped defers!
+                let saved_deferred = std::mem::take(&mut self.current_fn_mut().deferred);
                 let (deferred_bodies, can_tail_call) = {
-                    let ctx = self.current_fn();
-                    let bodies: Vec<Vec<Statement>> = ctx
-                        .deferred
+                    let bodies: Vec<Vec<Statement>> = saved_deferred
                         .iter()
                         .rev()
                         .flat_map(|scope_list| scope_list.iter().rev().cloned())
                         .collect();
-                    let tco_ok =
-                        ctx.try_stack.is_empty() && ctx.deferred.iter().all(|s| s.is_empty());
+                    let tco_ok = self.functions.len() > 1
+                        && self.current_fn().try_stack.is_empty()
+                        && self.current_fn().ebo_stack.is_empty()
+                        && saved_deferred.iter().all(|s| s.is_empty());
                     (bodies, tco_ok)
                 };
-                for body in &deferred_bodies {
-                    for s in body {
-                        self.compile_statement(s)?;
+                let defer_compile_res = (|| -> IfaResult<()> {
+                    for body in &deferred_bodies {
+                        for s in body {
+                            self.compile_statement(s)?;
+                        }
                     }
-                }
+                    Ok(())
+                })();
+                self.current_fn_mut().deferred = saved_deferred;
+                defer_compile_res?;
 
                 if let Some(expr) = value {
                     // Tail-call optimization: only safe when no enclosing try/catch/finally
@@ -1181,11 +1195,14 @@ impl Compiler {
                     // Push the epoch name, then begin epoch
                     self.compile_expression(offering)?;
                     self.emit(OpCode::EpochBegin);
+                    let outer_scope = self.current_fn().scope_depth;
+                    self.current_fn_mut().ebo_stack.push(outer_scope);
                     self.begin_scope();
                     for s in body_stmts {
                         self.compile_statement(s)?;
                     }
                     self.end_scope()?;
+                    let _ = self.current_fn_mut().ebo_stack.pop();
                     self.emit(OpCode::EpochEnd);
                 }
                 // Without body: semantic directive, no bytecode emitted
@@ -1201,17 +1218,23 @@ impl Compiler {
             }
 
             Statement::Ailewu { body, .. } => {
-                // Ailewu (unsafe) block - just compile the body
-                // Safety checks are done at static analysis time
+                let was_in_ailewu = self.in_ailewu;
+                self.in_ailewu = true;
                 self.begin_scope();
-                for s in body {
-                    self.compile_statement(s)?;
-                }
-                self.end_scope()?;
+                let res = (|| -> IfaResult<()> {
+                    for s in body {
+                        self.compile_statement(s)?;
+                    }
+                    self.end_scope()?;
+                    Ok(())
+                })();
+                self.in_ailewu = was_in_ailewu;
+                res?;
             }
 
             Statement::Yield { duration, .. } => {
                 self.compile_expression(duration)?;
+                self.emit(OpCode::Pop);
                 self.emit(OpCode::Yield);
             }
 
@@ -1403,7 +1426,8 @@ impl Compiler {
         }
 
         // 2.5. New function context
-        self.functions.push(FunctionContext::with_start_ip(start_ip));
+        self.functions
+            .push(FunctionContext::with_start_ip(start_ip));
 
         // 3. Begin Scope & Bind Params
         self.begin_scope();
@@ -1887,10 +1911,14 @@ impl Compiler {
                         self.emit(OpCode::ToBool);
                         self.emit(OpCode::Not);
                     }
-                    UnaryOperator::AddressOfMut => unimplemented!("AddressOfMut not supported"),
+                    UnaryOperator::AddressOfMut => {
+                        return Err(ifa_types::IfaError::Compile(
+                            "Mutable address-of (&mut) is not supported in hosted mode".to_string(),
+                        ));
+                    }
                     UnaryOperator::AddressOf => {
                         // Only support literal addresses for now: &0x4000
-                        if let ExprKind::Int(addr) = *&expr.kind {
+                        if let ExprKind::Int(addr) = expr.kind {
                             self.emit(OpCode::Ref);
                             self.emit_u32(addr as u32);
                         } else {
@@ -1970,6 +1998,20 @@ impl Compiler {
                 if (name == "ibi" || name == "Ibi") && args.len() == 1 {
                     self.compile_expression(&args[0])?;
                     self.emit(OpCode::MakeIbi);
+                    return Ok(());
+                }
+                if name == "alloc"
+                    && args.len() == 1
+                    && self.resolve_local(name).is_none()
+                    && self.resolve_upvalue(name).is_none()
+                {
+                    if !self.in_ailewu {
+                        return Err(IfaError::Compile(
+                            "'alloc' is only allowed inside an 'ailewu' block".into(),
+                        ));
+                    }
+                    self.compile_expression(&args[0])?;
+                    self.emit(OpCode::Alloc);
                     return Ok(());
                 }
                 // Push function
@@ -2299,7 +2341,6 @@ fn collect_exports(program: &Program) -> Vec<String> {
             Statement::EseDef {
                 name,
                 visibility: Visibility::Public,
-                is_iranti: _,
                 ..
             } => out.push(name.clone()),
             Statement::EnumDef {
@@ -2633,7 +2674,7 @@ fn fold_expression(expr: &Expression) -> Expression {
                 .map(|part| match part {
                     InterpolatedPart::Literal(s) => InterpolatedPart::Literal(s.clone()),
                     InterpolatedPart::Expression(expr) => {
-                        InterpolatedPart::Expression(Box::new(fold_expression(&expr)))
+                        InterpolatedPart::Expression(Box::new(fold_expression(expr)))
                     }
                 })
                 .collect();
@@ -2651,7 +2692,7 @@ fn fold_expression(expr: &Expression) -> Expression {
                         ExprKind::String(s) => {
                             if let Some(InterpolatedPart::Literal(last)) = combined_parts.last_mut()
                             {
-                                last.push_str(&s);
+                                last.push_str(s);
                             } else {
                                 combined_parts.push(InterpolatedPart::Literal(s.to_string()));
                             }

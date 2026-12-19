@@ -201,6 +201,8 @@ pub enum OpCode {
     EpochBegin = 0x5D,
     /// End the current Ẹbọ memory epoch — releases all allocations
     EpochEnd = 0x5E,
+    /// Allocate a value in the current Ẹbọ epoch (or static region) and push `IfaValue::Ptr`
+    Alloc = 0x5F,
 
     // === Type Operations (0x60-0x6F) ===
     /// Convert to Integer
@@ -370,6 +372,7 @@ impl OpCode {
             0x5C => Some(OpCode::ParallelFor),
             0x5D => Some(OpCode::EpochBegin),
             0x5E => Some(OpCode::EpochEnd),
+            0x5F => Some(OpCode::Alloc),
 
             0x60 => Some(OpCode::ToInt),
             0x61 => Some(OpCode::ToFloat),
@@ -535,6 +538,7 @@ impl OpCode {
             OpCode::ParallelFor => "parallel_for",
             OpCode::EpochBegin => "epoch_begin",
             OpCode::EpochEnd => "epoch_end",
+            OpCode::Alloc => "alloc",
             OpCode::SetOriLimit => "set_ori_limit",
             OpCode::MakeIre => "make_ire",
             OpCode::MakeIbi => "make_ibi",
@@ -585,7 +589,9 @@ impl OpCode {
                 OpCode::LoadLocal | OpCode::StoreLocal => Some(1),
 
                 // 2-byte operands on embedded (jump offsets, string indices)
-                OpCode::Jump | OpCode::JumpIfTrue | OpCode::JumpIfFalse | OpCode::PushStr => Some(2),
+                OpCode::Jump | OpCode::JumpIfTrue | OpCode::JumpIfFalse | OpCode::PushStr => {
+                    Some(2)
+                }
 
                 // 3-byte operand for Call: 2-byte target address + 1-byte arg count
                 OpCode::Call => Some(3),
@@ -672,6 +678,7 @@ impl OpCode {
             | OpCode::SetRemove
             | OpCode::EpochBegin
             | OpCode::EpochEnd
+            | OpCode::Alloc
             | OpCode::MakeIre
             | OpCode::MakeIbi
             | OpCode::IsIre
@@ -812,7 +819,8 @@ impl OpCode {
             OpCode::ParallelFor => Some((2, 1)),
             OpCode::EpochBegin => Some((1, 0)), // Pops name from stack
             OpCode::EpochEnd => Some((0, 0)),
-            OpCode::AssertType => Some((1, 1)), // [val] -> [val] (validation only)
+            OpCode::Alloc => Some((1, 1)),       // [val] -> [ptr]
+            OpCode::AssertType => Some((1, 1)),  // [val] -> [val] (validation only)
             OpCode::SetOriLimit => Some((0, 0)), // Modifies VM state
             OpCode::MakeIre | OpCode::MakeIbi => Some((1, 1)),
             OpCode::IsIre | OpCode::IsIbi => Some((1, 1)),

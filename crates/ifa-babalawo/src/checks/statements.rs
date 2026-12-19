@@ -76,6 +76,15 @@ pub(crate) fn check_statement(
             } else {
                 ctx.iso_vars.remove(name);
             }
+
+            // Track epoch declaration depth and second-class pointer origin
+            ctx.var_decl_epoch.insert(name.clone(), ctx.epoch_depth);
+            if let Some(origin) = expr_ptr_origin(value, ctx) {
+                ctx.var_ptr_origin.insert(name.clone(), origin);
+            } else {
+                ctx.var_ptr_origin.remove(name);
+            }
+            check_view_expr(value, Some(name.clone()), ctx, baba, file, span);
         }
 
         Statement::Assignment {
@@ -123,23 +132,63 @@ pub(crate) fn check_statement(
                     }
                 }
 
-                if ctx.iwa_engine.is_borrowed(name) {
-                    baba.error(
-                        "BORROW_ERROR",
-                        &format!("Cannot mutate '{}' because it is borrowed", name),
-                        file,
-                        span.line,
-                        span.column,
-                    );
-                }
-
                 // Revive it now that it has a new value
                 ctx.move_tracker.revive(name);
+                if ctx.in_ailewu
+                    && let Err(msg) = ctx.iwa_engine.check_buffer_access(name, true)
+                {
+                    baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
+                }
 
                 if is_iso_expression(value, ctx) {
                     ctx.iso_vars.insert(name.clone());
                 } else {
                     ctx.iso_vars.remove(name);
+                }
+
+                // Region-escape + flow-sensitive pointer origin tracking
+                if let Some(origin) = expr_ptr_origin(value, ctx) {
+                    let decl_depth = ctx.var_decl_epoch.get(name).copied().unwrap_or(0);
+                    if origin > decl_depth {
+                        baba.error(
+                            "REGION_ESCAPE",
+                            &format!(
+                                "Pointer from epoch depth {} cannot be assigned to outer variable '{}' (declared at depth {})",
+                                origin, name, decl_depth
+                            ),
+                            file,
+                            span.line,
+                            span.column,
+                        );
+                    }
+                    ctx.var_ptr_origin.insert(name.clone(), origin);
+                } else {
+                    ctx.var_ptr_origin.remove(name);
+                }
+            } else {
+                if ctx.in_ailewu
+                    && let ifa_types::ast::AssignTarget::Index { name: buf, .. } = target
+                    && let Err(msg) = ctx.iwa_engine.check_buffer_access(buf, true)
+                {
+                    baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
+                }
+                if expr_ptr_origin(value, ctx).is_some_and(|d| d > 0) {
+                    baba.error(
+                        "REGION_ESCAPE",
+                        "Second-class pointer cannot be stored in a container or field",
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
+                if is_active_view_expr(value, ctx) {
+                    baba.error(
+                        "VIEW_ESCAPE",
+                        "Second-class buffer view cannot be stored in a container or field",
+                        file,
+                        span.line,
+                        span.column,
+                    );
                 }
             }
         }
@@ -156,17 +205,6 @@ pub(crate) fn check_statement(
             check_assign_target(target, ctx, baba, file, span);
 
             if let ifa_types::ast::AssignTarget::Variable(name) = target {
-                // Read-and-write: if name was moved, it is use-after-move!
-                if ctx.iwa_engine.is_borrowed(name) {
-                    baba.error(
-                        "BORROW_ERROR",
-                        &format!("Cannot mutate '{}' because it is borrowed", name),
-                        file,
-                        span.line,
-                        span.column,
-                    );
-                }
-
                 if let Some(result) = ctx.move_tracker.check_use(name) {
                     match result {
                         MoveCheckResult::UseAfterMove {
@@ -223,6 +261,11 @@ pub(crate) fn check_statement(
 
                 // Revive it now that it has a new value
                 ctx.move_tracker.revive(name);
+                if ctx.in_ailewu
+                    && let Err(msg) = ctx.iwa_engine.check_buffer_access(name, true)
+                {
+                    baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
+                }
             }
         }
 
@@ -343,6 +386,7 @@ pub(crate) fn check_statement(
             // A move on only one branch produces MaybeMoved; on both produces Moved.
             let pre_if_move = ctx.move_tracker.snapshot();
             let pre_if_iwa = ctx.iwa_engine.snapshot();
+            let pre_if_ptrs = ctx.var_ptr_origin.clone();
             let pre_if_div = ctx.is_divergent;
 
             // Then branch
@@ -350,35 +394,36 @@ pub(crate) fn check_statement(
             let mut then_iwa = pre_if_iwa.clone();
             std::mem::swap(&mut ctx.move_tracker, &mut then_move);
             std::mem::swap(&mut ctx.iwa_engine, &mut then_iwa);
+            ctx.var_ptr_origin = pre_if_ptrs.clone();
             ctx.is_divergent = false;
 
-            ctx.iwa_engine.enter_scope();
             for s in then_body {
                 check_statement(s, ctx, baba, file);
             }
-            ctx.iwa_engine.exit_scope();
 
             let then_div = ctx.is_divergent;
+            let then_ptrs = ctx.var_ptr_origin.clone();
             std::mem::swap(&mut ctx.move_tracker, &mut then_move);
             std::mem::swap(&mut ctx.iwa_engine, &mut then_iwa);
 
             // Else branch
             let mut else_move = pre_if_move.clone();
             let mut else_iwa = pre_if_iwa.clone();
+            let mut else_ptrs = pre_if_ptrs.clone();
             let mut else_div = false;
 
             if let Some(else_stmts) = else_body {
                 std::mem::swap(&mut ctx.move_tracker, &mut else_move);
                 std::mem::swap(&mut ctx.iwa_engine, &mut else_iwa);
+                ctx.var_ptr_origin = pre_if_ptrs;
                 ctx.is_divergent = false;
 
-                ctx.iwa_engine.enter_scope();
                 for s in else_stmts {
                     check_statement(s, ctx, baba, file);
                 }
-                ctx.iwa_engine.exit_scope();
 
                 else_div = ctx.is_divergent;
+                else_ptrs = ctx.var_ptr_origin.clone();
                 std::mem::swap(&mut ctx.move_tracker, &mut else_move);
                 std::mem::swap(&mut ctx.iwa_engine, &mut else_iwa);
             }
@@ -388,16 +433,19 @@ pub(crate) fn check_statement(
                 // Both branches diverge, code after if is unreachable
                 ctx.move_tracker.apply(&then_move);
                 ctx.iwa_engine.apply(&then_iwa);
+                ctx.var_ptr_origin = then_ptrs;
                 ctx.is_divergent = true;
             } else if then_div {
                 // Then diverges, fallthrough is only Else
                 ctx.move_tracker.apply(&else_move);
                 ctx.iwa_engine.apply(&else_iwa);
+                ctx.var_ptr_origin = else_ptrs;
                 ctx.is_divergent = pre_if_div;
             } else if else_div {
                 // Else diverges, fallthrough is only Then
                 ctx.move_tracker.apply(&then_move);
                 ctx.iwa_engine.apply(&then_iwa);
+                ctx.var_ptr_origin = then_ptrs;
                 ctx.is_divergent = pre_if_div;
             } else {
                 // Neither diverges, merge normally
@@ -408,6 +456,7 @@ pub(crate) fn check_statement(
                 let merged_iwa = crate::iwa::IwaEngine::merge_branches(&then_iwa, &else_iwa);
                 ctx.iwa_engine.apply(&merged_iwa);
 
+                ctx.var_ptr_origin = LintContext::merge_ptr_origins(&then_ptrs, &else_ptrs);
                 ctx.is_divergent = pre_if_div;
             }
         }
@@ -419,8 +468,16 @@ pub(crate) fn check_statement(
         } => {
             check_expression(&condition, ctx, baba, file, span);
 
+            let pre_loop_ptrs = ctx.var_ptr_origin.clone();
             for s in body {
                 check_statement(s, ctx, baba, file);
+            }
+            let joined_ptrs = LintContext::merge_ptr_origins(&pre_loop_ptrs, &ctx.var_ptr_origin);
+            if joined_ptrs != ctx.var_ptr_origin {
+                ctx.var_ptr_origin = joined_ptrs;
+                for s in body {
+                    check_statement(s, ctx, baba, file);
+                }
             }
         }
 
@@ -434,8 +491,10 @@ pub(crate) fn check_statement(
             let mut has_wildcard = false;
             let mut has_ire = false;
             let mut has_ibi = false;
-            let mut matched_variants: std::collections::HashMap<String, std::collections::HashSet<String>> =
-                std::collections::HashMap::new();
+            let mut matched_variants: std::collections::HashMap<
+                String,
+                std::collections::HashSet<String>,
+            > = std::collections::HashMap::new();
             for arm in arms {
                 let mut bound_arm_vars: Vec<String> = Vec::new();
                 match &arm.pattern {
@@ -448,11 +507,7 @@ pub(crate) fn check_statement(
                             if !ctx.defined_vars.contains_key(var) {
                                 bound_arm_vars.push(var.clone());
                             }
-                            ctx.define_var(
-                                var,
-                                span.clone(),
-                                ifa_types::ast::Visibility::Private,
-                            );
+                            ctx.define_var(var, span.clone(), ifa_types::ast::Visibility::Private);
                         }
                     }
                     ifa_types::ast::MatchPattern::Ibi(binding) => {
@@ -461,11 +516,7 @@ pub(crate) fn check_statement(
                             if !ctx.defined_vars.contains_key(var) {
                                 bound_arm_vars.push(var.clone());
                             }
-                            ctx.define_var(
-                                var,
-                                span.clone(),
-                                ifa_types::ast::Visibility::Private,
-                            );
+                            ctx.define_var(var, span.clone(), ifa_types::ast::Visibility::Private);
                         }
                     }
                     ifa_types::ast::MatchPattern::List(bindings) => {
@@ -473,11 +524,7 @@ pub(crate) fn check_statement(
                             if !ctx.defined_vars.contains_key(var) {
                                 bound_arm_vars.push(var.clone());
                             }
-                            ctx.define_var(
-                                var,
-                                span.clone(),
-                                ifa_types::ast::Visibility::Private,
-                            );
+                            ctx.define_var(var, span.clone(), ifa_types::ast::Visibility::Private);
                         }
                     }
                     ifa_types::ast::MatchPattern::Variant {
@@ -495,11 +542,7 @@ pub(crate) fn check_statement(
                             if !ctx.defined_vars.contains_key(var) {
                                 bound_arm_vars.push(var.clone());
                             }
-                            ctx.define_var(
-                                var,
-                                span.clone(),
-                                ifa_types::ast::Visibility::Private,
-                            );
+                            ctx.define_var(var, span.clone(), ifa_types::ast::Visibility::Private);
                         }
                     }
                     _ => {}
@@ -538,8 +581,9 @@ pub(crate) fn check_statement(
                 }
             }
 
-            let is_exhaustive =
-                has_wildcard || (has_ire && has_ibi) || (all_enum_variants_covered && missing_variants.is_empty());
+            let is_exhaustive = has_wildcard
+                || (has_ire && has_ibi)
+                || (all_enum_variants_covered && missing_variants.is_empty());
             if !is_exhaustive {
                 if has_ire || has_ibi {
                     baba.error(
@@ -550,7 +594,7 @@ pub(crate) fn check_statement(
                         span.column,
                     );
                 } else if !missing_variants.is_empty() {
-                    baba.warning(
+                    baba.error(
                         "NON_EXHAUSTIVE_MATCH",
                         &format!(
                             "Match on enum is not exhaustive; missing variant(s): {}",
@@ -602,8 +646,16 @@ pub(crate) fn check_statement(
                 }
             }
 
+            let pre_loop_ptrs = ctx.var_ptr_origin.clone();
             for s in body {
                 check_statement(s, ctx, baba, file);
+            }
+            let joined_ptrs = LintContext::merge_ptr_origins(&pre_loop_ptrs, &ctx.var_ptr_origin);
+            if joined_ptrs != ctx.var_ptr_origin {
+                ctx.var_ptr_origin = joined_ptrs;
+                for s in body {
+                    check_statement(s, ctx, baba, file);
+                }
             }
         }
 
@@ -612,6 +664,29 @@ pub(crate) fn check_statement(
             ctx.is_divergent = true;
             if let Some(v) = value {
                 check_expression(v, ctx, baba, file, span);
+                if let Some(origin) = expr_ptr_origin(v, ctx)
+                    && origin > ctx.fn_epoch_depth
+                {
+                    baba.error(
+                        "REGION_ESCAPE",
+                        &format!(
+                            "Pointer from epoch depth {} cannot be returned out of its epoch",
+                            origin
+                        ),
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
+                if is_active_view_expr(v, ctx) {
+                    baba.error(
+                        "VIEW_ESCAPE",
+                        "Second-class buffer view cannot be returned",
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
             }
         }
 
@@ -641,9 +716,13 @@ pub(crate) fn check_statement(
                     );
                 }
             }
+            ctx.epoch_depth += 1;
             for s in body {
                 check_statement(s, ctx, baba, file);
             }
+            ctx.epoch_depth -= 1;
+            ctx.var_ptr_origin.retain(|_, &mut d| d <= ctx.epoch_depth);
+            ctx.iwa_engine.release_views_above_epoch(ctx.epoch_depth);
         }
 
         Statement::Defer { body, span } => {
@@ -710,10 +789,29 @@ pub(crate) fn check_statement(
 
         Statement::Expr { expr, span } => {
             check_expression(&expr, ctx, baba, file, span);
+            check_view_expr(expr, None, ctx, baba, file, span);
         }
 
         Statement::Throw { value, span } => {
             check_expression(&value, ctx, baba, file, span);
+            if expr_ptr_origin(value, ctx).is_some_and(|d| d > 0) {
+                baba.error(
+                    "REGION_ESCAPE",
+                    "Second-class pointer cannot escape via throw",
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+            if is_active_view_expr(value, ctx) {
+                baba.error(
+                    "VIEW_ESCAPE",
+                    "Second-class buffer view cannot escape via throw",
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
         }
 
         Statement::Ase { .. }

@@ -13,7 +13,13 @@ fn test_reference_creation() {
     ayanmo p = &1234;
     "#;
     let p = run_code_and_get(code, "p");
-    assert_eq!(p, IfaValue::Int(1234));
+    assert_eq!(
+        p,
+        IfaValue::Ptr(ifa_types::value_union::EpochPtr {
+            epoch_id: 0,
+            offset: 1234
+        })
+    );
 }
 
 #[test]

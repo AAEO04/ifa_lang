@@ -136,8 +136,8 @@ pada add_mul(4, 6);
     ];
 
     for (name, source, expected) in programs {
-        let ast = ifa_parser::parse(source)
-            .unwrap_or_else(|e| panic!("parse failed for {name}: {e}"));
+        let ast =
+            ifa_parser::parse(source).unwrap_or_else(|e| panic!("parse failed for {name}: {e}"));
 
         // 1. Standard VM
         let compiler = ifa_compiler::Compiler::new(name);

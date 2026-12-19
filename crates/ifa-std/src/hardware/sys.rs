@@ -16,8 +16,7 @@ pub fn dispatch(method: &str, _args: Vec<IfaValue>) -> IfaResult<IfaValue> {
         #[cfg(feature = "sysinfo")]
         "uptime" | "igba" => Ok(IfaValue::int(ifa_infra::kernel::uptime() as i64)),
         #[cfg(not(feature = "sysinfo"))]
-        "total_memory" | "mem_total" | "available_memory" | "mem_available" | "uptime"
-        | "igba" => {
+        "total_memory" | "mem_total" | "available_memory" | "mem_available" | "uptime" | "igba" => {
             Err(IfaError::Custom("Sys: sysinfo feature not enabled".into()))
         }
         _ => Err(IfaError::Custom(format!(

@@ -71,6 +71,142 @@ struct StoreState {
     crossroads: Option<CrossroadsHandler>,
 }
 
+/// Persistent instantiated Wasm module inside an `OmniBox`.
+///
+/// Reuses a single `Store` and `Instance` across multiple calls so plugin state
+/// persists and each call avoids re-linking/re-instantiating the module.
+pub struct OmniBoxInstance {
+    store: Store<StoreState>,
+    instance: wasmtime::Instance,
+    default_secs: u64,
+}
+
+impl OmniBoxInstance {
+    /// Invoke an exported function on this persistent instance.
+    ///
+    /// Grants `fuel_budget` Wasmtime fuel units (or the default timeout budget if `None`)
+    /// and returns `(result, consumed_wasm_fuel)`.
+    pub fn call_fn(
+        &mut self,
+        fn_name: &str,
+        args: &[OmniBoxVal],
+        fuel_budget: Option<u64>,
+    ) -> (Result<Vec<OmniBoxVal>>, u64) {
+        let granted_fuel =
+            fuel_budget.unwrap_or_else(|| self.default_secs.saturating_mul(50_000_000));
+        if let Err(e) = self.store.set_fuel(granted_fuel) {
+            return (Err(eyre!("Failed to set fuel budget: {e}")), 0);
+        }
+        self.store.set_epoch_deadline(self.default_secs);
+
+        let Some(func) = self.instance.get_func(&mut self.store, fn_name) else {
+            return (
+                Err(eyre!("Exported Wasm function '{fn_name}' not found")),
+                0,
+            );
+        };
+
+        let result_len = func.ty(&self.store).results().len();
+        let wasm_args: Vec<wasmtime::Val> = args.iter().map(OmniBoxVal::to_wasmtime).collect();
+        let mut results = vec![wasmtime::Val::I32(0); result_len];
+        let call_res = func.call(&mut self.store, &wasm_args, &mut results);
+
+        let remaining = self.store.get_fuel().unwrap_or(0);
+        let consumed = granted_fuel.saturating_sub(remaining);
+
+        match call_res {
+            Ok(()) => (
+                results.iter().map(OmniBoxVal::from_wasmtime).collect(),
+                consumed,
+            ),
+            Err(e) => (Err(eyre!("Wasm call '{fn_name}' failed: {e}")), consumed),
+        }
+    }
+
+    /// Invoke a byte-slice exported function using the `(alloc, dealloc)` linear-memory ABI.
+    ///
+    /// Guest exports required:
+    /// - `memory`
+    /// - `alloc(len: i32) -> i32`
+    /// - `dealloc(ptr: i32, len: i32)`
+    /// - `<fn_name>(ptr: i32, len: i32) -> i64` returning `(out_ptr << 32) | out_len`
+    pub fn call_bytes_fn(
+        &mut self,
+        fn_name: &str,
+        input: &[u8],
+        fuel_budget: Option<u64>,
+    ) -> (Result<Vec<u8>>, u64) {
+        const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
+        let granted_fuel =
+            fuel_budget.unwrap_or_else(|| self.default_secs.saturating_mul(50_000_000));
+        if let Err(e) = self.store.set_fuel(granted_fuel) {
+            return (Err(eyre!("Failed to set fuel budget: {e}")), 0);
+        }
+        self.store.set_epoch_deadline(self.default_secs);
+
+        let result: Result<Vec<u8>> = (|| {
+            let memory = self
+                .instance
+                .get_memory(&mut self.store, "memory")
+                .ok_or_else(|| eyre!("Wasm module does not export 'memory'"))?;
+            let alloc = self
+                .instance
+                .get_typed_func::<i32, i32>(&mut self.store, "alloc")
+                .map_err(|e| eyre!("Missing Wasm 'alloc(i32) -> i32': {e}"))?;
+            let dealloc = self
+                .instance
+                .get_typed_func::<(i32, i32), ()>(&mut self.store, "dealloc")
+                .map_err(|e| eyre!("Missing Wasm 'dealloc(i32, i32)': {e}"))?;
+            let func = self
+                .instance
+                .get_typed_func::<(i32, i32), i64>(&mut self.store, fn_name)
+                .map_err(|e| eyre!("Missing Wasm '{fn_name}(i32, i32) -> i64': {e}"))?;
+
+            let in_len = i32::try_from(input.len())
+                .map_err(|_| eyre!("Input buffer exceeds i32::MAX bytes"))?;
+            let in_ptr = if in_len > 0 {
+                let ptr = alloc
+                    .call(&mut self.store, in_len)
+                    .map_err(|e| eyre!("Wasm alloc failed: {e}"))?;
+                let start = usize::try_from(ptr)
+                    .map_err(|_| eyre!("Wasm alloc returned negative pointer {ptr}"))?;
+                memory
+                    .write(&mut self.store, start, input)
+                    .map_err(|e| eyre!("Wasm memory write failed: {e}"))?;
+                ptr
+            } else {
+                0
+            };
+
+            let call_out = func.call(&mut self.store, (in_ptr, in_len));
+            if in_len > 0 {
+                let _ = dealloc.call(&mut self.store, (in_ptr, in_len));
+            }
+            let packed = call_out.map_err(|e| eyre!("Wasm call '{fn_name}' failed: {e}"))?;
+
+            let out_ptr = ((packed as u64) >> 32) as usize;
+            let out_len = ((packed as u64) & 0xffff_ffff) as usize;
+            if out_len == 0 {
+                return Ok(Vec::new());
+            }
+            if out_len > MAX_OUTPUT_BYTES {
+                return Err(eyre!(
+                    "Wasm output size {out_len} exceeds limit of {MAX_OUTPUT_BYTES} bytes"
+                ));
+            }
+            let mut out_buf = vec![0u8; out_len];
+            let read_res = memory.read(&self.store, out_ptr, &mut out_buf);
+            let _ = dealloc.call(&mut self.store, (out_ptr as i32, out_len as i32));
+            read_res.map_err(|e| eyre!("Wasm memory read failed: {e}"))?;
+            Ok(out_buf)
+        })();
+
+        let remaining = self.store.get_fuel().unwrap_or(0);
+        let consumed = granted_fuel.saturating_sub(remaining);
+        (result, consumed)
+    }
+}
+
 impl OmniBox {
     /// Initialize a new OmniBox with high-performance settings
     pub fn new(config: SandboxConfig) -> Result<Self> {
@@ -225,18 +361,18 @@ impl OmniBox {
                             .get(method_ptr as usize..m_end as usize)
                             .ok_or_else(|| wasmtime::Error::msg("method slice out of bounds"))?;
                         let method = std::str::from_utf8(method_bytes)
-                            .map_err(|e| wasmtime::Error::msg(format!("invalid UTF-8 method: {e}")))?
+                            .map_err(|e| {
+                                wasmtime::Error::msg(format!("invalid UTF-8 method: {e}"))
+                            })?
                             .to_string();
                         let args_copy = data
                             .get(args_ptr as usize..a_end as usize)
                             .ok_or_else(|| wasmtime::Error::msg("args slice out of bounds"))?
                             .to_vec();
-                        let handler_ref = caller
-                            .data()
-                            .crossroads
-                            .as_ref()
-                            .cloned()
-                            .ok_or_else(|| wasmtime::Error::msg("crossroads handler not configured"))?;
+                        let handler_ref =
+                            caller.data().crossroads.as_ref().cloned().ok_or_else(|| {
+                                wasmtime::Error::msg("crossroads handler not configured")
+                            })?;
                         (method, args_copy, handler_ref)
                     };
 
@@ -313,7 +449,10 @@ impl OmniBox {
             .map_err(|e| eyre!("Guest output alloc failed: {e}"))?;
 
         let mut written = run_bytecode
-            .call(&mut store, (bc_ptr, bc_len, fuel, quantum, out_ptr, out_cap))
+            .call(
+                &mut store,
+                (bc_ptr, bc_len, fuel, quantum, out_ptr, out_cap),
+            )
             .map_err(|e| eyre!("Guest execution failed: {e:#}"))?;
 
         if written < -1 {
@@ -324,7 +463,10 @@ impl OmniBox {
                 .call(&mut store, out_cap)
                 .map_err(|e| eyre!("Guest output realloc failed: {e}"))?;
             written = run_bytecode
-                .call(&mut store, (bc_ptr, bc_len, fuel, quantum, out_ptr, out_cap))
+                .call(
+                    &mut store,
+                    (bc_ptr, bc_len, fuel, quantum, out_ptr, out_cap),
+                )
                 .map_err(|e| eyre!("Guest execution failed on retry: {e}"))?;
         }
 
@@ -397,16 +539,9 @@ impl OmniBox {
         Ok(())
     }
 
-    /// Invoke a named exported function on a Wasm module inside the sandbox.
-    ///
-    /// Provides typed scalar FFI (`OduDomain::Coop`) without bypassing Wasmtime's
-    /// fuel, epoch, memory, or `Ofun` capability enforcement.
-    pub fn call_wasm_fn(
-        &self,
-        module: &Module,
-        fn_name: &str,
-        args: &[OmniBoxVal],
-    ) -> Result<Vec<OmniBoxVal>> {
+    /// Instantiate a compiled Wasm module once into a persistent `OmniBoxInstance`
+    /// so subsequent calls reuse the same `Store` and `Instance`.
+    pub fn instantiate_persistent(&self, module: &Module) -> Result<OmniBoxInstance> {
         let mut linker = Linker::new(&self.engine);
         p1::add_to_linker_sync(&mut linker, |state: &mut StoreState| &mut state.wasi)
             .map_err(|e| eyre!("Failed to add WASI to linker: {e}"))?;
@@ -425,26 +560,36 @@ impl OmniBox {
         );
         store.limiter(|state| &mut state.limits);
 
-        let secs = self.config.limits.max_execution_time.as_secs().max(1);
+        let default_secs = self.config.limits.max_execution_time.as_secs().max(1);
         store
-            .set_fuel(secs.saturating_mul(50_000_000))
+            .set_fuel(default_secs.saturating_mul(50_000_000))
             .map_err(|e| eyre!("Failed to set fuel budget: {e}"))?;
-        store.set_epoch_deadline(secs);
+        store.set_epoch_deadline(default_secs);
 
         let instance = linker
             .instantiate(&mut store, module)
             .map_err(|e| eyre!("Failed to instantiate: {e}"))?;
-        let func = instance
-            .get_func(&mut store, fn_name)
-            .ok_or_else(|| eyre!("Exported Wasm function '{fn_name}' not found"))?;
 
-        let result_len = func.ty(&store).results().len();
-        let wasm_args: Vec<wasmtime::Val> = args.iter().map(OmniBoxVal::to_wasmtime).collect();
-        let mut results = vec![wasmtime::Val::I32(0); result_len];
-        func.call(&mut store, &wasm_args, &mut results)
-            .map_err(|e| eyre!("Wasm call '{fn_name}' failed: {e}"))?;
+        Ok(OmniBoxInstance {
+            store,
+            instance,
+            default_secs,
+        })
+    }
 
-        results.iter().map(OmniBoxVal::from_wasmtime).collect()
+    /// Invoke a named exported function on a Wasm module inside the sandbox.
+    ///
+    /// Provides typed scalar FFI (`OduDomain::Coop`) without bypassing Wasmtime's
+    /// fuel, epoch, memory, or `Ofun` capability enforcement.
+    pub fn call_wasm_fn(
+        &self,
+        module: &Module,
+        fn_name: &str,
+        args: &[OmniBoxVal],
+    ) -> Result<Vec<OmniBoxVal>> {
+        let mut inst = self.instantiate_persistent(module)?;
+        let (res, _consumed) = inst.call_fn(fn_name, args, None);
+        res
     }
 
     /// Convenience: Load from file and run (Standard JIT path - Slow)
@@ -468,23 +613,19 @@ impl OmniBox {
         // Configure file system access
         for cap in caps.all() {
             match cap {
-                Ofun::ReadFiles { root } => {
-                    if root.exists() && root.is_dir() {
-                        builder
-                            .preopened_dir(root, "/", DirPerms::READ, FilePerms::READ)
-                            .map_err(|e| {
-                                eyre!("Failed to preopen read directory {}: {e}", root.display())
-                            })?;
-                    }
+                Ofun::ReadFiles { root } if root.exists() && root.is_dir() => {
+                    builder
+                        .preopened_dir(root, "/", DirPerms::READ, FilePerms::READ)
+                        .map_err(|e| {
+                            eyre!("Failed to preopen read directory {}: {e}", root.display())
+                        })?;
                 }
-                Ofun::WriteFiles { root } => {
-                    if root.exists() && root.is_dir() {
-                        builder
-                            .preopened_dir(root, "/", DirPerms::all(), FilePerms::all())
-                            .map_err(|e| {
-                                eyre!("Failed to preopen write directory {}: {e}", root.display())
-                            })?;
-                    }
+                Ofun::WriteFiles { root } if root.exists() && root.is_dir() => {
+                    builder
+                        .preopened_dir(root, "/", DirPerms::all(), FilePerms::all())
+                        .map_err(|e| {
+                            eyre!("Failed to preopen write directory {}: {e}", root.display())
+                        })?;
                 }
                 _ => {}
             }
@@ -756,5 +897,86 @@ mod tests {
                 || err.to_string().contains("Execution failed"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn test_persistent_instance_state_and_fuel_accounting() {
+        let config = SandboxConfig::new(SecurityProfile::Untrusted);
+        let omnibox = OmniBox::new(config).unwrap();
+        let wasm = wat::parse_str(
+            r#"(module
+                (global $counter (mut i64) (i64.const 0))
+                (func (export "inc") (result i64)
+                    (global.set $counter (i64.add (global.get $counter) (i64.const 1)))
+                    (global.get $counter)
+                )
+            )"#,
+        )
+        .unwrap();
+        let module = omnibox.compile_module(&wasm).unwrap();
+        let mut inst = omnibox.instantiate_persistent(&module).unwrap();
+
+        let (r1, c1) = inst.call_fn("inc", &[], Some(10_000));
+        assert_eq!(r1.unwrap(), vec![OmniBoxVal::I64(1)]);
+        assert!(c1 > 0, "expected non-zero wasm fuel consumed");
+
+        let (r2, c2) = inst.call_fn("inc", &[], Some(10_000));
+        assert_eq!(r2.unwrap(), vec![OmniBoxVal::I64(2)]);
+        assert!(c2 > 0);
+
+        let (r3, c3) = inst.call_fn("inc", &[], Some(1));
+        assert!(r3.is_err(), "expected out-of-fuel trap on tiny budget");
+        assert_eq!(c3, 1);
+    }
+
+    #[test]
+    fn test_call_bytes_fn_alloc_dealloc_roundtrip() {
+        let config = SandboxConfig::new(SecurityProfile::Untrusted);
+        let omnibox = OmniBox::new(config).unwrap();
+        let wasm = wat::parse_str(
+            r#"(module
+                (memory (export "memory") 1)
+                (global $bump (mut i32) (i32.const 1024))
+                (func (export "alloc") (param $n i32) (result i32)
+                    (local $p i32)
+                    (local.set $p (global.get $bump))
+                    (global.set $bump (i32.add (local.get $p) (local.get $n)))
+                    (local.get $p)
+                )
+                (func (export "dealloc") (param i32 i32))
+                (func (export "to_upper") (param $ptr i32) (param $len i32) (result i64)
+                    (local $i i32)
+                    (local $b i32)
+                    (loop $loop
+                        (if (i32.lt_s (local.get $i) (local.get $len))
+                            (then
+                                (local.set $b (i32.load8_u (i32.add (local.get $ptr) (local.get $i))))
+                                (if (i32.and (i32.ge_s (local.get $b) (i32.const 97))
+                                             (i32.le_s (local.get $b) (i32.const 122)))
+                                    (then
+                                        (i32.store8
+                                            (i32.add (local.get $ptr) (local.get $i))
+                                            (i32.sub (local.get $b) (i32.const 32)))
+                                    )
+                                )
+                                (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                                (br $loop)
+                            )
+                        )
+                    )
+                    (i64.or
+                        (i64.shl (i64.extend_i32_u (local.get $ptr)) (i64.const 32))
+                        (i64.extend_i32_u (local.get $len))
+                    )
+                )
+            )"#,
+        )
+        .unwrap();
+        let module = omnibox.compile_module(&wasm).unwrap();
+        let mut inst = omnibox.instantiate_persistent(&module).unwrap();
+
+        let (res, consumed) = inst.call_bytes_fn("to_upper", b"hello ifa", Some(100_000));
+        assert_eq!(res.unwrap(), b"HELLO IFA");
+        assert!(consumed > 0);
     }
 }

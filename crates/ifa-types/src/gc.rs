@@ -291,7 +291,9 @@ pub fn collect_cycles() -> usize {
     // call add_to_suspect_buffer without panicking.
     let count = reds.len();
     for &s in &reds {
-        unsafe { free_red_node(s); }
+        unsafe {
+            free_red_node(s);
+        }
     }
 
     count

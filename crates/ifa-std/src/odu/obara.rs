@@ -414,9 +414,7 @@ mod tests {
     fn test_bigint() {
         let obara = Obara;
         assert_eq!(
-            obara
-                .big_add("99999999999999999999999999", "1")
-                .unwrap(),
+            obara.big_add("99999999999999999999999999", "1").unwrap(),
             "100000000000000000000000000"
         );
         assert_eq!(

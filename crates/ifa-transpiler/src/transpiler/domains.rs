@@ -434,6 +434,13 @@ impl RustTranspiler {
                 }
             }
 
+            "coop" => {
+                format!(
+                    "compile_error!(\"ifa-transpiler: Coop.{} is VM-only (use `ifa run` instead of `ifa build`)\")",
+                    method
+                )
+            }
+
             // ═══════════════════════════════════════════════════════════════════
             // Unknown domain/method — hard failure in generated code.
             // If you see this panic at runtime, add a transpilation arm above.

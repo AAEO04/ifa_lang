@@ -5,7 +5,7 @@
 //! by default.
 
 use ifa_std::sandbox_shim::{CapabilitySet, Ofun};
-use ifa_std::vm_registry::{domain, StdRegistry};
+use ifa_std::vm_registry::{StdRegistry, domain};
 use ifa_vm::error::IfaError;
 use ifa_vm::native::OduRegistry;
 
@@ -70,12 +70,7 @@ fn network_requires_a_network_grant() {
 #[test]
 fn internal_domains_need_no_grant() {
     let registry = registry_with(CapabilitySet::new());
-    for id in [
-        domain::OYEKU,
-        domain::OGUNDA,
-        domain::OSA,
-        domain::CPU,
-    ] {
+    for id in [domain::OYEKU, domain::OGUNDA, domain::OSA, domain::CPU] {
         assert!(
             registry.check_effect(id).is_ok(),
             "domain {id} is VM-internal and must not need a grant"

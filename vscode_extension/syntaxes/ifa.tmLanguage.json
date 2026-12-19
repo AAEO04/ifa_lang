@@ -153,14 +153,14 @@
                     "match": "\\b(const|loruko|ka|ayanfe|àyànfẹ́)\\b"
                 },
                 {
-                    "comment": "Class/Module Definition Keywords",
+                    "comment": "Enum/Protocol Definition Keywords",
                     "name": "keyword.other.class.ifa",
-                    "match": "\\b(odù|odu|class)\\b"
+                    "match": "\\b(iru|ìrú|enum|iwa|ìwà)\\b"
                 },
                 {
                     "comment": "Function Definition Keywords",
                     "name": "keyword.other.function.ifa",
-                    "match": "\\b(ese|ẹsẹ|fn|function|def)\\b"
+                    "match": "\\b(ese|ẹsẹ|iranti|ìrántí|fn|function|def)\\b"
                 },
                 {
                     "comment": "Control Flow - Conditionals",
@@ -218,9 +218,19 @@
                     "match": "\\b(gbe|defer)\\b"
                 },
                 {
-                    "comment": "Unsafe Block",
+                    "comment": "Unsafe Block & Explicit Memory",
                     "name": "keyword.other.unsafe.ifa",
-                    "match": "\\b(ailewu|àìléwu|unsafe)\\b"
+                    "match": "\\b(ailewu|àìléwu|unsafe|alloc)\\b"
+                },
+                {
+                    "comment": "Ownership & Isolation",
+                    "name": "keyword.other.ownership.ifa",
+                    "match": "\\b(yanda|free|iso)\\b"
+                },
+                {
+                    "comment": "Result Constructors",
+                    "name": "keyword.other.result.ifa",
+                    "match": "\\b(ire|Ire|ibi|Ibi)\\b"
                 },
                 {
                     "comment": "Async/Await",
@@ -263,11 +273,6 @@
                     "match": "\\b(ebo|ẹbọ|Ebo|Ẹbọ|EboScope|sacrifice)\\b"
                 },
                 {
-                    "comment": "Àjọṣe Reactive - Signal/Effect/Computed",
-                    "name": "keyword.other.ajose.ifa",
-                    "match": "\\b(ajose|àjọṣe|Ajose|Àjọṣe|Signal|Effect|Computed|effect)\\b"
-                },
-                {
                     "comment": "Ìwà Pẹ̀lẹ́ - Graceful error handling",
                     "name": "keyword.other.iwa.ifa",
                     "match": "\\b(iwa_pele|ìwà_pẹ̀lẹ́|or_gentle|with_patience)\\b"
@@ -284,7 +289,7 @@
                 {
                     "comment": "Type Names - matching pest grammar type_name",
                     "name": "support.type.ifa",
-                    "match": "\\b(Int|Float|Str|Bool|List|Map|Any|int|float|str|bool|list|map|any|i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|void)\\b"
+                    "match": "\\b(Int|Float|Str|Bool|List|Map|Ptr|Result|Any|int|float|str|bool|list|map|any|i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|void)\\b"
                 }
             ]
         },
@@ -312,7 +317,7 @@
                 {
                     "comment": "Odù Domains - Yoruba names",
                     "name": "support.class.ifa",
-                    "match": "\\b(Ogbe|Ogbè|Oyeku|Oyẹkú|Ọ̀yẹ̀kú|Iwori|Ìwòrì|Odi|Òdí|Irosu|Ìrosù|Owonrin|Ọ̀wọ́nrín|Obara|Ọ̀bàrà|Okanran|Ọ̀kànràn|Ogunda|Ògúndá|Osa|Ọ̀sá|Ika|Ìká|Oturupon|Òtúúrúpọ̀n|Otura|Òtúrá|Irete|Ìrẹtẹ̀|Ose|Ọ̀ṣẹ́|Ofun|Òfún|Opele|Ọpẹlẹ|ọpẹlẹ|Coop|coop|Ajose|ajose|Àjọṣe|àjọṣe)\\b"
+                    "match": "\\b(Ogbe|Ogbè|Oyeku|Oyẹkú|Ọ̀yẹ̀kú|Iwori|Ìwòrì|Odi|Òdí|Irosu|Ìrosù|Owonrin|Ọ̀wọ́nrín|Obara|Ọ̀bàrà|Okanran|Ọ̀kànràn|Ogunda|Ògúndá|Osa|Ọ̀sá|Ika|Ìká|Oturupon|Òtúúrúpọ̀n|Otura|Òtúrá|Irete|Ìrẹtẹ̀|Ose|Ọ̀ṣẹ́|Ofun|Òfún|Opele|Ọpẹlẹ|ọpẹlẹ|Coop|coop)\\b"
                 },
                 {
                     "comment": "Odù Domains - English aliases from lexer.rs",

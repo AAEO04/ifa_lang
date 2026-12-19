@@ -33,6 +33,14 @@ use crate::token::ResourceToken;
 /// Layout on 64-bit systems: currently 32 bytes.
 /// This is a regular Rust enum, so the final size is driven by the
 /// discriminator plus the largest variant payload, not a hand-packed union.
+/// Opaque epoch-scoped pointer handle packed into 8 bytes.
+/// `epoch_id == 0` is reserved for static/Ikin/MMIO regions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EpochPtr {
+    pub epoch_id: u32,
+    pub offset: u32,
+}
+
 #[derive(Clone, Debug)]
 pub enum IfaValue {
     // 1. Primitives (Inline, No Alloc)
@@ -40,6 +48,7 @@ pub enum IfaValue {
     Bool(bool),
     Int(i64),
     Float(f64),
+    Ptr(EpochPtr),
 
     // 2. Heap Objects (Ref-Counted, Shared)
     Str(Box<String>),
@@ -187,6 +196,10 @@ impl IfaValue {
         IfaValue::Float(f)
     }
 
+    pub fn ptr(epoch_id: u32, offset: u32) -> Self {
+        IfaValue::Ptr(EpochPtr { epoch_id, offset })
+    }
+
     // --- Heap Types ---
     pub fn str(s: impl Into<String>) -> Self {
         IfaValue::Str(Box::new(s.into()))
@@ -204,7 +217,7 @@ impl IfaValue {
         IfaValue::Map(IfaGc::new(internal))
     }
 
-    #[allow(clippy::mutable_key_type)]
+    #[allow(clippy::mutable_key_type, clippy::arc_with_non_send_sync)]
     pub fn set(s: std::collections::HashSet<IfaValue>) -> Self {
         IfaValue::Set(Arc::new(s))
     }
@@ -225,16 +238,19 @@ impl IfaValue {
     }
 
     #[cfg(feature = "vm")]
+    #[allow(clippy::arc_with_non_send_sync)]
     pub fn return_value(val: IfaValue) -> Self {
         IfaValue::Return(Arc::new(val))
     }
 
     #[cfg(feature = "vm")]
+    #[allow(clippy::arc_with_non_send_sync)]
     pub fn future_ready(val: IfaValue) -> Self {
         IfaValue::Future(Arc::new(std::sync::RwLock::new(FutureState::Ready(val))))
     }
 
     #[cfg(feature = "vm")]
+    #[allow(clippy::arc_with_non_send_sync)]
     pub fn future_pending() -> Self {
         IfaValue::Future(Arc::new(std::sync::RwLock::new(FutureState::Pending)))
     }
@@ -286,6 +302,7 @@ impl IfaValue {
             IfaValue::Bool(_) => "Bool",
             IfaValue::Int(_) => "Int",
             IfaValue::Float(_) => "Float",
+            IfaValue::Ptr(_) => "Ptr",
             IfaValue::Str(_) => "Str",
             IfaValue::List(_) => "List",
             IfaValue::Map(_) => "Map",
@@ -315,6 +332,7 @@ impl IfaValue {
             IfaValue::Bool(b) => *b,
             IfaValue::Int(i) => *i != 0,
             IfaValue::Float(f) => *f != 0.0 && !f.is_nan(),
+            IfaValue::Ptr(_) => true,
             IfaValue::Str(s) => !s.is_empty(),
             IfaValue::List(l) => !l.is_empty(),
             IfaValue::Map(m) => !m.is_empty(),
@@ -352,6 +370,7 @@ impl IfaValue {
             (IfaValue::Null, IfaValue::Null) => true,
             (IfaValue::Bool(a), IfaValue::Bool(b)) => a == b,
             (IfaValue::Int(a), IfaValue::Int(b)) => a == b,
+            (IfaValue::Ptr(a), IfaValue::Ptr(b)) => a == b,
             (IfaValue::Float(a), IfaValue::Float(b)) => {
                 if a.is_nan() && b.is_nan() {
                     true
@@ -469,6 +488,7 @@ impl std::hash::Hash for IfaValue {
             IfaValue::Null => {}
             IfaValue::Bool(b) => b.hash(state),
             IfaValue::Int(i) => i.hash(state),
+            IfaValue::Ptr(p) => p.hash(state),
             IfaValue::Float(f) => {
                 if f.is_nan() {
                     f64::NAN.to_bits().hash(state);
@@ -570,6 +590,7 @@ impl fmt::Display for IfaValue {
             IfaValue::Bool(b) => write!(f, "{}", b),
             IfaValue::Int(i) => write!(f, "{}", i),
             IfaValue::Float(fl) => write!(f, "{}", fl),
+            IfaValue::Ptr(p) => write!(f, "<ptr:{}:{}>", p.epoch_id, p.offset),
             IfaValue::Str(s) => write!(f, "{}", s),
             IfaValue::List(_) => write!(f, "[List]"),
             IfaValue::Map(_) => write!(f, "{{Map}}"),
@@ -710,6 +731,11 @@ mod tests {
         let err = bincode::serialize(&value).expect_err("expected serialization failure");
         let msg = err.to_string();
         assert!(msg.contains("not serializable"));
+
+        let ptr = IfaValue::ptr(1, 0);
+        let ptr_err = bincode::serialize(&ptr).expect_err("Ptr must fail serialization");
+        assert!(ptr_err.to_string().contains("not serializable"));
+        assert!(ptr.freeze().is_err(), "Ptr must fail freeze()");
     }
 
     #[test]
@@ -737,8 +763,8 @@ mod layout_tests {
 
     #[test]
     fn set_of_maps_hashes_by_content() {
-        use std::collections::hash_map::DefaultHasher;
         use std::collections::HashSet;
+        use std::collections::hash_map::DefaultHasher;
 
         let mut map1 = HashMap::new();
         map1.insert(CompactString::new("a"), IfaValue::Int(1));
@@ -790,14 +816,20 @@ mod layout_tests {
             const IS_SYNC: bool = true;
         }
 
-        assert!(!CheckSend::<IfaValue>::IS_SEND, "IfaValue must remain !Send");
-        assert!(!CheckSync::<IfaValue>::IS_SYNC, "IfaValue must remain !Sync");
+        assert!(
+            !CheckSend::<IfaValue>::IS_SEND,
+            "IfaValue must remain !Send"
+        );
+        assert!(
+            !CheckSync::<IfaValue>::IS_SYNC,
+            "IfaValue must remain !Sync"
+        );
     }
 
     #[test]
     fn set_of_sets_hashes_by_content() {
-        use std::collections::hash_map::DefaultHasher;
         use std::collections::HashSet;
+        use std::collections::hash_map::DefaultHasher;
 
         let inner1: HashSet<IfaValue> = [IfaValue::Int(1), IfaValue::Int(2)].into_iter().collect();
         let inner2: HashSet<IfaValue> = [IfaValue::Int(2), IfaValue::Int(1)].into_iter().collect();

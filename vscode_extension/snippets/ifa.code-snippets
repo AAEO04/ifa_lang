@@ -175,16 +175,15 @@
         ],
         "description": "For-each loop (English)"
     },
-    "Domain/Class": {
-        "prefix": "domain",
+    "Enum (Iru)": {
+        "prefix": "iru",
         "body": [
-            "odù ${1:Name} {",
-            "    ẹsẹ ${2:method}() {",
-            "        ${0}",
-            "    }",
+            "iru ${1:Name} {",
+            "    ${2:VariantA},",
+            "    ${3:VariantB}(${4:Int})",
             "}"
         ],
-        "description": "Define a domain/class (Yoruba: odu)"
+        "description": "Define an enum / algebraic data type (Yoruba: iru)"
     },
     "Match": {
         "prefix": "match",
@@ -420,29 +419,6 @@
             "${0}"
         ],
         "description": "Typed RAII scope with resource access"
-    },
-    "Àjọṣe Signal": {
-        "prefix": "signal",
-        "body": "ayanmọ ${1:name} = Signal.new(${2:initial_value});",
-        "description": "Create reactive signal"
-    },
-    "Àjọṣe Effect": {
-        "prefix": "effect",
-        "body": [
-            "effect(|| {",
-            "    ${1:// reactive code - runs when dependencies change}",
-            "});"
-        ],
-        "description": "Create reactive effect"
-    },
-    "Àjọṣe Computed": {
-        "prefix": "computed",
-        "body": [
-            "ayanmọ ${1:derived} = Computed.new(|| {",
-            "    ${2:// compute derived value}",
-            "});"
-        ],
-        "description": "Create computed (derived) reactive value"
     },
     "Èèwọ̀ (Taboo Directive)": {
         "prefix": "ewọ",

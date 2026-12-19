@@ -159,9 +159,9 @@ pub struct IfaManifest {
     pub dependencies: HashMap<String, Dependency>,
     #[serde(default, alias = "dev-dependencies")]
     pub dev_dependencies: HashMap<String, Dependency>,
-    /// Authority the project declares it needs, checked by `ifa check`.
-    #[serde(default, skip_serializing_if = "CapabilityDeclarations::is_default")]
-    pub capabilities: CapabilityDeclarations,
+    /// Authority the project declares it needs, checked by `ifa check` and enforced as a ceiling when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<CapabilityDeclarations>,
 }
 
 /// The `[capabilities]` table.
@@ -281,10 +281,12 @@ impl CapabilityDeclarations {
                 programs: vec![program.clone()],
             });
         }
-        for language in &self.bridge {
-            caps.grant(Ofun::Bridge {
-                language: language.clone(),
-            });
+        for entry in &self.bridge {
+            let (language, target) = match entry.split_once(':') {
+                Some((lang, tgt)) => (lang.to_string(), tgt.to_string()),
+                None => (entry.clone(), "*".to_string()),
+            };
+            caps.grant(Ofun::Bridge { language, target });
         }
 
         caps
@@ -401,7 +403,7 @@ impl Oja {
             workspace: None,
             dependencies: HashMap::new(),
             dev_dependencies: HashMap::new(),
-            capabilities: CapabilityDeclarations::default(),
+            capabilities: None,
         };
 
         if !self.project_root.exists() {
@@ -484,7 +486,7 @@ Irosu.fo("Ẹ káàbọ̀ sí Ifá-Lang!");
             }),
             dependencies: HashMap::new(),
             dev_dependencies: HashMap::new(),
-            capabilities: CapabilityDeclarations::default(),
+            capabilities: None,
         };
 
         if !self.project_root.exists() {
@@ -707,42 +709,56 @@ opt-level = 3
         // Load existing lockfile for integrity verification
         let existing_lock = self.load_lockfile();
 
-        // Build a lookup map from locked packages for checksum verification
-        let locked_checksums: HashMap<String, String> = existing_lock
+        // Build a lookup map from locked packages for checksum + signature verification
+        let existing_locked: HashMap<String, LockedPackage> = existing_lock
             .as_ref()
             .map(|lf| {
                 lf.packages
                     .iter()
-                    .map(|p| (p.name.clone(), p.checksum.clone()))
+                    .map(|p| (p.name.clone(), p.clone()))
                     .collect()
             })
             .unwrap_or_default();
 
         // Resolve the full dependency graph (direct + transitive)
-        let resolved = self.resolve_transitive(&manifest, &lib_dir)?;
+        let mut resolved = self.resolve_transitive(&manifest, &lib_dir)?;
 
         println!(
             "   Resolved {} packages (including transitive)",
             resolved.len()
         );
 
-        // Verify checksums against lockfile
-        for pkg in &resolved {
-            if let Some(expected) = locked_checksums.get(&pkg.name)
-                && &pkg.checksum != expected
-            {
-                return Err(eyre!(
-                    "OjaIntegrityError: checksum mismatch for '{}'\n  \
-                         expected: {}\n  \
-                         got:      {}\n  \
-                         The lockfile does not match the downloaded artifact. \
-                         This may indicate tampering or a version change. \
-                         Run `ifa oja update {}` to re-resolve.",
-                    pkg.name,
-                    expected,
-                    pkg.checksum,
-                    pkg.name
-                ));
+        // Verify checksums and existing Ed25519 signatures against lockfile
+        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+
+        for pkg in &mut resolved {
+            if let Some(expected) = existing_locked.get(&pkg.name) {
+                if pkg.checksum != expected.checksum {
+                    return Err(eyre!(
+                        "OjaIntegrityError: checksum mismatch for '{}'\n  \
+                             expected: {}\n  \
+                             got:      {}\n  \
+                             The lockfile does not match the downloaded artifact. \
+                             This may indicate tampering or a version change. \
+                             Run `ifa oja update {}` to re-resolve.",
+                        pkg.name,
+                        expected.checksum,
+                        pkg.checksum,
+                        pkg.name
+                    ));
+                }
+                if let (Some(pk_hex), Some(sig_hex)) = (&expected.public_key, &expected.signature) {
+                    if !verify_package_signature(&irete, expected, pk_hex, sig_hex)? {
+                        return Err(eyre!(
+                            "OjaIntegrityError: INVALID Ed25519 signature for '{}' in oja.lock",
+                            pkg.name
+                        ));
+                    }
+                    pkg.public_key = Some(pk_hex.clone());
+                    pkg.signature = Some(sig_hex.clone());
+                }
             }
         }
 
@@ -1510,11 +1526,73 @@ opt-level = 3
                 lockfile.packages.len(),
                 unsigned
             );
+            Ok(())
         } else {
-            println!("   ⚠ {} issue(s) found.", issues);
+            Err(eyre!(
+                "OjaAuditError: {} integrity/signature issue(s) found",
+                issues
+            ))
         }
+    }
+
+    /// Sign every package in `oja.lock` with an Ed25519 private key.
+    pub fn sign_lockfile(&self, key_path: Option<&Path>) -> Result<()> {
+        let mut lockfile = self
+            .load_lockfile()
+            .ok_or_else(|| eyre!("No oja.lock found. Run `ifa oja install` first."))?;
+
+        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+
+        let (priv_key, pub_key_opt) = if let Some(kp) = key_path {
+            let bytes = std::fs::read(kp)
+                .wrap_err_with(|| format!("Failed to read signing key '{}'", kp.display()))?;
+            (bytes, None)
+        } else {
+            let (priv_k, pub_k) = irete
+                .ed25519_generate()
+                .map_err(|e| eyre!("Ed25519 keygen failed: {e}"))?;
+            let pub_out = self.project_root.join(".ifa-signing.pub");
+            std::fs::write(&pub_out, &pub_k)?;
+            let priv_out = self.project_root.join(".ifa-signing.key");
+            std::fs::write(&priv_out, &priv_k)?;
+            println!(
+                "🔑 Generated Ed25519 signing keypair ({} / {})",
+                priv_out.display(),
+                pub_out.display()
+            );
+            (priv_k, Some(pub_k))
+        };
+
+        let pub_hex = pub_key_opt.as_deref().map(encode_hex).unwrap_or_default();
+
+        for pkg in &mut lockfile.packages {
+            let payload = package_signing_payload(&pkg.name, &pkg.version, &pkg.checksum);
+            let sig = irete
+                .ed25519_sign(&priv_key, &payload)
+                .map_err(|e| eyre!("Failed to sign {}: {e}", pkg.name))?;
+            pkg.signature = Some(encode_hex(&sig));
+            if !pub_hex.is_empty() {
+                pkg.public_key = Some(pub_hex.clone());
+            }
+        }
+
+        let lock_path = self.project_root.join("oja.lock");
+        let toml_out =
+            toml::to_string_pretty(&lockfile).wrap_err("Failed to serialize signed oja.lock")?;
+        std::fs::write(&lock_path, toml_out)?;
+        println!(
+            "✍️  Signed {} package(s) in {}",
+            lockfile.packages.len(),
+            lock_path.display()
+        );
         Ok(())
     }
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{:02x}", b)).collect()
 }
 
 fn package_signing_payload(name: &str, version: &str, checksum: &str) -> Vec<u8> {
@@ -1585,7 +1663,7 @@ mod capability_manifest_tests {
     #[test]
     fn absent_table_declares_nothing() {
         let manifest = parse_manifest("[package]\nname = \"x\"\nversion = \"0.1.0\"\n");
-        assert!(manifest.capabilities.to_capability_set().all().is_empty());
+        assert!(manifest.capabilities.is_none());
     }
 
     #[test]
@@ -1610,17 +1688,34 @@ bridge = ["js"]
 "#,
         );
 
-        let caps = manifest.capabilities.to_capability_set();
+        let caps = manifest
+            .capabilities
+            .as_ref()
+            .expect("capabilities table should be present")
+            .to_capability_set();
         assert!(caps.check(&Ofun::Stdio));
         assert!(caps.check(&Ofun::Time));
         assert!(caps.check(&Ofun::Random));
         assert!(caps.check(&Ofun::Crypto));
-        assert!(caps.check(&Ofun::ReadFiles { root: "src/main.ifa".into() }));
-        assert!(caps.check(&Ofun::WriteFiles { root: "out/x.txt".into() }));
-        assert!(caps.check(&Ofun::Network { domains: vec!["api.example.com".into()] }));
-        assert!(caps.check(&Ofun::Environment { keys: vec!["HOME".into()] }));
-        assert!(caps.check(&Ofun::Execute { programs: vec!["git".into()] }));
-        assert!(caps.check(&Ofun::Bridge { language: "js".into() }));
+        assert!(caps.check(&Ofun::ReadFiles {
+            root: "src/main.ifa".into()
+        }));
+        assert!(caps.check(&Ofun::WriteFiles {
+            root: "out/x.txt".into()
+        }));
+        assert!(caps.check(&Ofun::Network {
+            domains: vec!["api.example.com".into()]
+        }));
+        assert!(caps.check(&Ofun::Environment {
+            keys: vec!["HOME".into()]
+        }));
+        assert!(caps.check(&Ofun::Execute {
+            programs: vec!["git".into()]
+        }));
+        assert!(caps.check(&Ofun::Bridge {
+            language: "js".into(),
+            target: "*".into(),
+        }));
     }
 
     #[test]
@@ -1636,10 +1731,20 @@ read = ["src"]
 "#,
         );
 
-        let caps = manifest.capabilities.to_capability_set();
-        assert!(caps.check(&Ofun::ReadFiles { root: "src/a.ifa".into() }));
-        assert!(!caps.check(&Ofun::WriteFiles { root: "src/a.ifa".into() }));
-        assert!(!caps.check(&Ofun::Network { domains: vec!["example.com".into()] }));
+        let caps = manifest
+            .capabilities
+            .as_ref()
+            .expect("capabilities table should be present")
+            .to_capability_set();
+        assert!(caps.check(&Ofun::ReadFiles {
+            root: "src/a.ifa".into()
+        }));
+        assert!(!caps.check(&Ofun::WriteFiles {
+            root: "src/a.ifa".into()
+        }));
+        assert!(!caps.check(&Ofun::Network {
+            domains: vec!["example.com".into()]
+        }));
         assert!(!caps.check(&Ofun::Stdio));
     }
 
@@ -1667,7 +1772,12 @@ read = ["src"]
         // declares nothing, so nothing may be granted by accident.
         let round_trip = parse_manifest(&text);
         assert!(
-            round_trip.capabilities.to_capability_set().all().is_empty(),
+            round_trip
+                .capabilities
+                .unwrap_or_default()
+                .to_capability_set()
+                .all()
+                .is_empty(),
             "scaffolding must not grant authority"
         );
     }
@@ -1676,10 +1786,22 @@ read = ["src"]
     fn all_scaffold_templates_parse_cleanly() {
         let templates = [
             ("default", "Irosu.fo(\"Ẹ káàbọ̀ sí Ifá-Lang!\");\n"),
-            ("game", "// Game Domain Project\nIrosu.fo(\"🎮 Starting Game Engine...\");\n"),
-            ("ml", "// ML Domain Project\nIrosu.fo(\"🧠 Initializing Neural Network...\");\n"),
-            ("fusion", "// Fusion Hybrid Project\nIrosu.fo(\"🚀 Launching Fusion Runtime...\");\n"),
-            ("iot", "// IoT Domain Project\nIrosu.fo(\"⚡ Initializing IoT Controller...\");\n"),
+            (
+                "game",
+                "// Game Domain Project\nIrosu.fo(\"🎮 Starting Game Engine...\");\n",
+            ),
+            (
+                "ml",
+                "// ML Domain Project\nIrosu.fo(\"🧠 Initializing Neural Network...\");\n",
+            ),
+            (
+                "fusion",
+                "// Fusion Hybrid Project\nIrosu.fo(\"🚀 Launching Fusion Runtime...\");\n",
+            ),
+            (
+                "iot",
+                "// IoT Domain Project\nIrosu.fo(\"⚡ Initializing IoT Controller...\");\n",
+            ),
         ];
 
         for (name, code) in templates {
@@ -1691,5 +1813,45 @@ read = ["src"]
                 res.err()
             );
         }
+    }
+
+    #[test]
+    fn signed_lockfile_passes_audit_and_tamper_fails() {
+        let dir = std::env::temp_dir().join("ifa_oja_signed_lockfile_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("ifa.toml"),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+
+        let checksum = format!("sha256:{}", "a".repeat(64));
+        let lockfile = Lockfile {
+            packages: vec![LockedPackage {
+                name: "dep".to_string(),
+                version: "1.0.0".to_string(),
+                source: "local".to_string(),
+                checksum,
+                dependencies: vec![],
+                public_key: None,
+                signature: None,
+            }],
+        };
+        let lock_path = dir.join("oja.lock");
+        std::fs::write(&lock_path, toml::to_string_pretty(&lockfile).unwrap()).unwrap();
+
+        let mgr = Oja::new(dir.clone());
+        mgr.sign_lockfile(None).expect("sign_lockfile failed");
+        mgr.audit().expect("signed lockfile must pass audit");
+
+        // Tamper with checksum and verify audit fails closed
+        let mut tampered: Lockfile =
+            toml::from_str(&std::fs::read_to_string(&lock_path).unwrap()).unwrap();
+        tampered.packages[0].checksum = format!("sha256:{}", "b".repeat(64));
+        std::fs::write(&lock_path, toml::to_string_pretty(&tampered).unwrap()).unwrap();
+        assert!(mgr.audit().is_err(), "tampered lockfile must fail audit");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

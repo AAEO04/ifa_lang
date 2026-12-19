@@ -184,6 +184,62 @@ impl Ika {
         s.ends_with(suffix)
     }
 
+    /// Normalize Yoruba & Latin combining diacritics to canonical NFC form (`ṣe_deede`).
+    pub fn normalize_nfc(&self, s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut base: Option<char> = None;
+        let mut marks: Vec<char> = Vec::new();
+
+        let flush = |out: &mut String, base: &mut Option<char>, marks: &mut Vec<char>| {
+            if let Some(mut b) = base.take() {
+                // Canonical combining class ordering: dot-below (220) before tone marks (230)
+                marks.sort_by_key(|&m| match m {
+                    '\u{0323}' => 220u16,
+                    '\u{0300}' | '\u{0301}' | '\u{0302}' | '\u{0304}' => 230,
+                    _ => 240,
+                });
+                let mut rest = Vec::new();
+                for &m in marks.iter() {
+                    if let Some(composed) = compose_yoruba_latin(b, m) {
+                        b = composed;
+                    } else {
+                        rest.push(m);
+                    }
+                }
+                out.push(b);
+                for m in rest {
+                    out.push(m);
+                }
+                marks.clear();
+            }
+        };
+
+        for ch in s.chars() {
+            if is_combining_mark(ch) {
+                if base.is_some() {
+                    marks.push(ch);
+                } else {
+                    out.push(ch);
+                }
+            } else {
+                flush(&mut out, &mut base, &mut marks);
+                base = Some(ch);
+            }
+        }
+        flush(&mut out, &mut base, &mut marks);
+        out
+    }
+
+    /// Count user-perceived grapheme clusters (combining marks attach to base chars).
+    pub fn grapheme_len(&self, s: &str) -> usize {
+        s.chars().filter(|&c| !is_combining_mark(c)).count()
+    }
+
+    /// Compare two strings after Yoruba/Latin NFC normalization.
+    pub fn unicode_eq(&self, a: &str, b: &str) -> bool {
+        self.normalize_nfc(a) == self.normalize_nfc(b)
+    }
+
     // =========================================================================
     // SERIALIZATION (Native Speed)
     // =========================================================================
@@ -354,19 +410,6 @@ impl Ika {
     // =========================================================================
 
     #[cfg(feature = "html")]
-    /// Attempt to parse HTML into a reusable DOM handle.
-    ///
-    /// **Not yet implemented.** `tl::VDom` has a lifetime tied to the input `&str`,
-    /// making it impossible to store in an opaque `ResourceToken` without unsafe
-    /// self-referential structs. Use the one-shot extraction methods below
-    /// (`mo` / `wa` / `oruko`) which parse and extract in a single pass instead.
-    ///
-    /// Returns `IfaValue::Null` — callers must check for this.
-    pub fn tumo(&self, _html: &str) -> IfaValue {
-        IfaValue::ibi(IfaValue::str("DOM parse handles are not implemented"))
-    }
-
-    #[cfg(feature = "html")]
     /// Strip all HTML tags and return the plain text content (mọ́ — to clean).
     pub fn mo(&self, html: &str) -> IfaResult<String> {
         self.tumo_html(html)
@@ -413,11 +456,6 @@ impl Ika {
             .into_iter()
             .next()
             .unwrap_or_default())
-    }
-
-    #[cfg(not(feature = "html"))]
-    pub fn tumo(&self, _html: &str) -> IfaValue {
-        IfaValue::ibi(IfaValue::str("HTML feature disabled"))
     }
 
     #[cfg(not(feature = "html"))]
@@ -491,9 +529,7 @@ mod tests {
         let ika = Ika;
         let rows = IfaValue::List(
             vec![
-                IfaValue::List(
-                    vec![IfaValue::str("Name"), IfaValue::str("Age")].into(),
-                ),
+                IfaValue::List(vec![IfaValue::str("Name"), IfaValue::str("Age")].into()),
                 IfaValue::List(vec![IfaValue::str("Alice"), IfaValue::Int(30)].into()),
                 IfaValue::List(vec![IfaValue::str("Bob"), IfaValue::Int(25)].into()),
             ]
@@ -524,5 +560,66 @@ mod tests {
 
         let decoded = ika.titu_asiri_url(&encoded).unwrap();
         assert_eq!(decoded, text);
+    }
+
+    #[test]
+    fn test_yoruba_unicode_nfc_and_graphemes() {
+        let ika = Ika;
+        let composed = "ẹ̀";
+        let decomposed_dot_first = "e\u{0323}\u{0300}";
+        let decomposed_tone_first = "e\u{0300}\u{0323}";
+        assert_eq!(ika.normalize_nfc(decomposed_dot_first), composed);
+        assert_eq!(ika.normalize_nfc(decomposed_tone_first), composed);
+        assert!(ika.unicode_eq(composed, decomposed_dot_first));
+        assert!(ika.unicode_eq(composed, decomposed_tone_first));
+        assert_eq!(ika.grapheme_len(composed), 1);
+        assert_eq!(ika.grapheme_len(decomposed_dot_first), 1);
+        assert_eq!(ika.grapheme_len("Ifá-Ọ̀rọ̀"), 7);
+    }
+}
+
+fn is_combining_mark(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0xFE20..=0xFE2F
+    )
+}
+
+fn compose_yoruba_latin(base: char, mark: char) -> Option<char> {
+    match (base, mark) {
+        // Dot-below (U+0323)
+        ('e', '\u{0323}') => Some('ẹ'),
+        ('E', '\u{0323}') => Some('Ẹ'),
+        ('o', '\u{0323}') => Some('ọ'),
+        ('O', '\u{0323}') => Some('Ọ'),
+        ('s', '\u{0323}') => Some('ṣ'),
+        ('S', '\u{0323}') => Some('Ṣ'),
+        // Grave (U+0300)
+        ('a', '\u{0300}') => Some('à'),
+        ('A', '\u{0300}') => Some('À'),
+        ('e', '\u{0300}') => Some('è'),
+        ('E', '\u{0300}') => Some('È'),
+        ('i', '\u{0300}') => Some('ì'),
+        ('I', '\u{0300}') => Some('Ì'),
+        ('o', '\u{0300}') => Some('ò'),
+        ('O', '\u{0300}') => Some('Ò'),
+        ('u', '\u{0300}') => Some('ù'),
+        ('U', '\u{0300}') => Some('Ù'),
+        // Acute (U+0301)
+        ('a', '\u{0301}') => Some('á'),
+        ('A', '\u{0301}') => Some('Á'),
+        ('e', '\u{0301}') => Some('é'),
+        ('E', '\u{0301}') => Some('É'),
+        ('i', '\u{0301}') => Some('í'),
+        ('I', '\u{0301}') => Some('Í'),
+        ('o', '\u{0301}') => Some('ó'),
+        ('O', '\u{0301}') => Some('Ó'),
+        ('u', '\u{0301}') => Some('ú'),
+        ('U', '\u{0301}') => Some('Ú'),
+        ('n', '\u{0301}') => Some('ń'),
+        ('N', '\u{0301}') => Some('Ń'),
+        ('n', '\u{0300}') => Some('ǹ'),
+        ('N', '\u{0300}') => Some('Ǹ'),
+        _ => None,
     }
 }

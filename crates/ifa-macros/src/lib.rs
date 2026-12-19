@@ -55,8 +55,12 @@ pub fn derive_ebo(input: TokenStream) -> TokenStream {
             continue;
         }
         // Extract method name from cleanup = "method_name"
-        let Some(start) = tokens.find('"') else { continue };
-        let Some(end) = tokens.rfind('"') else { continue };
+        let Some(start) = tokens.find('"') else {
+            continue;
+        };
+        let Some(end) = tokens.rfind('"') else {
+            continue;
+        };
         cleanup_method = Some(tokens[start + 1..end].to_string());
     }
 

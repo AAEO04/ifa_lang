@@ -335,7 +335,11 @@ impl Stm32Serial {
             usart_base,
             baud,
             bus,
-            #[cfg(not(any(target_arch = "arm", target_arch = "riscv32", target_arch = "xtensa")))]
+            #[cfg(not(any(
+                target_arch = "arm",
+                target_arch = "riscv32",
+                target_arch = "xtensa"
+            )))]
             tx_log: heapless::Vec::new(),
         }
     }
@@ -413,7 +417,12 @@ impl DelayUs for Stm32Delay {
         let start = self.bus.read(TIM2_BASE + TIM_CNT_OFFSET);
         #[cfg(any(target_arch = "arm", target_arch = "riscv32", target_arch = "xtensa"))]
         {
-            while self.bus.read(TIM2_BASE + TIM_CNT_OFFSET).wrapping_sub(start) < us {
+            while self
+                .bus
+                .read(TIM2_BASE + TIM_CNT_OFFSET)
+                .wrapping_sub(start)
+                < us
+            {
                 core::hint::spin_loop();
             }
         }

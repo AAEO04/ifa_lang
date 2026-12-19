@@ -94,6 +94,7 @@ pub struct FuelBudget {
     remaining: u64,
     initial: u64,
     spent: u64,
+    sub_tick_remainder: u64,
     parent_refund: Option<Arc<AtomicU64>>,
     refund_pool: Arc<AtomicU64>,
 }
@@ -105,6 +106,7 @@ impl FuelBudget {
             remaining: amount,
             initial: amount,
             spent: 0,
+            sub_tick_remainder: 0,
             parent_refund: None,
             refund_pool: Arc::new(AtomicU64::new(0)),
         }
@@ -133,6 +135,22 @@ impl FuelBudget {
         }
     }
 
+    /// Consume `units` of sub-tick work at `scale` units per VM tick, carrying
+    /// any remainder across calls so tiny foreign calls aren't rounded up to 1 tick each.
+    #[inline]
+    pub fn consume_sub_tick(&mut self, units: u64, scale: u64) -> Result<(), (u64, u64)> {
+        if units == 0 || scale == 0 {
+            return Ok(());
+        }
+        let total = self.sub_tick_remainder.saturating_add(units);
+        let ticks = total / scale;
+        self.sub_tick_remainder = total % scale;
+        if ticks > 0 {
+            self.consume(ticks)?;
+        }
+        Ok(())
+    }
+
     /// Split `child_amount` units into an isolated child budget whose unspent
     /// fuel will be refunded to `self` on drop.
     pub fn split(&mut self, child_amount: u64) -> Option<Self> {
@@ -145,6 +163,7 @@ impl FuelBudget {
             remaining: child_amount,
             initial: child_amount,
             spent: 0,
+            sub_tick_remainder: 0,
             parent_refund: Some(Arc::clone(&self.refund_pool)),
             refund_pool: Arc::new(AtomicU64::new(0)),
         })
@@ -170,11 +189,11 @@ impl FuelBudget {
 impl Drop for FuelBudget {
     fn drop(&mut self) {
         self.reclaim_refunds();
-        if let Some(parent) = &self.parent_refund {
-            if self.remaining > 0 {
-                parent.fetch_add(self.remaining, Ordering::Release);
-                self.remaining = 0;
-            }
+        if let Some(parent) = &self.parent_refund
+            && self.remaining > 0
+        {
+            parent.fetch_add(self.remaining, Ordering::Release);
+            self.remaining = 0;
         }
     }
 }

@@ -25,7 +25,7 @@ pub const ACTIVE_MMIO_BASE: u32 = ESP32C3_MMIO_BASE;
 pub const ACTIVE_MMIO_BASE: u32 = ESP32_MMIO_BASE;
 
 pub const ESP_UART0_OFFSET: u32 = 0x0004_0000; // 0x3FF4_0000 on ESP32; 0x6000_0000 on C3 handled via variant
-pub const ESP_GPIO_OFFSET: u32 = 0x0004_4000;  // 0x3FF4_4000 on ESP32; 0x6000_4000 on C3
+pub const ESP_GPIO_OFFSET: u32 = 0x0004_4000; // 0x3FF4_4000 on ESP32; 0x6000_4000 on C3
 
 // --- GPIO Register Offsets (ESP32 & ESP32-C3 TRM §IO_MUX / GPIO) ---
 pub const GPIO_OUT_OFFSET: u32 = 0x04;
@@ -281,7 +281,10 @@ impl Esp32GpioPin {
 
 impl InputPin for Esp32GpioPin {
     fn is_high(&self) -> bool {
-        let in_reg = self.bus.raw.read32(self.variant.gpio_base() + GPIO_IN_OFFSET);
+        let in_reg = self
+            .bus
+            .raw
+            .read32(self.variant.gpio_base() + GPIO_IN_OFFSET);
         ((in_reg >> self.pin) & 1) != 0
     }
 }
@@ -289,15 +292,19 @@ impl InputPin for Esp32GpioPin {
 impl OutputPin for Esp32GpioPin {
     fn set_high(&mut self) {
         if self.is_output {
-            self.bus
-                .write(self.variant.gpio_base() + GPIO_OUT_W1TS_OFFSET, 1u32 << self.pin);
+            self.bus.write(
+                self.variant.gpio_base() + GPIO_OUT_W1TS_OFFSET,
+                1u32 << self.pin,
+            );
         }
     }
 
     fn set_low(&mut self) {
         if self.is_output {
-            self.bus
-                .write(self.variant.gpio_base() + GPIO_OUT_W1TC_OFFSET, 1u32 << self.pin);
+            self.bus.write(
+                self.variant.gpio_base() + GPIO_OUT_W1TC_OFFSET,
+                1u32 << self.pin,
+            );
         }
     }
 
@@ -338,7 +345,11 @@ impl Esp32Serial {
             baud,
             variant,
             bus,
-            #[cfg(not(any(target_arch = "arm", target_arch = "riscv32", target_arch = "xtensa")))]
+            #[cfg(not(any(
+                target_arch = "arm",
+                target_arch = "riscv32",
+                target_arch = "xtensa"
+            )))]
             tx_log: heapless::Vec::new(),
         }
     }
@@ -406,7 +417,10 @@ impl Esp32Delay {
         let mut bus = Esp32MmioBus::new();
         let timg = variant.timg0_base();
         // Enable 1 MHz divider (80 MHz APB / 80) + counter enable (bit 31) + increase (bit 30)
-        bus.write(timg + TIMG0_T0CONFIG_OFFSET, (1 << 31) | (1 << 30) | (80 << 13));
+        bus.write(
+            timg + TIMG0_T0CONFIG_OFFSET,
+            (1 << 31) | (1 << 30) | (80 << 13),
+        );
         Self { variant, bus }
     }
 }

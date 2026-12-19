@@ -1,10 +1,14 @@
+//! Fixed-class atomic slab tracker shared across embedded and host GPU/memory backends.
+
 #[cfg(target_has_atomic = "ptr")]
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-#[cfg(feature = "alloc")]
-extern crate alloc;
+#[cfg(all(feature = "alloc", not(feature = "std")))]
+use alloc::vec::Vec;
+#[cfg(feature = "std")]
+use std::vec::Vec;
 
-/// Slab size classes for the slab allocator
+/// Slab size classes for the slab allocator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlabClass {
     Tiny = 0,   // 256 bytes
@@ -57,10 +61,10 @@ impl SlabClass {
 pub struct SlabTracker {
     pub slot_size: u64,
     pub slot_count: usize,
-    #[cfg(feature = "alloc")]
-    pub free_bitmap: alloc::vec::Vec<AtomicUsize>,
-    #[cfg(not(feature = "alloc"))]
-    pub free_bitmap: heapless::Vec<AtomicUsize, 64>, // supports up to 4096 slots
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub free_bitmap: Vec<AtomicUsize>,
+    #[cfg(not(any(feature = "alloc", feature = "std")))]
+    pub free_bitmap: [AtomicUsize; 64],
 }
 
 #[cfg(target_has_atomic = "ptr")]
@@ -68,18 +72,17 @@ impl SlabTracker {
     pub fn new(slot_size: u64, slot_count: usize) -> Self {
         let words = slot_count.div_ceil(64);
 
-        #[cfg(feature = "alloc")]
-        let free_bitmap: alloc::vec::Vec<AtomicUsize> =
-            (0..words).map(|_| AtomicUsize::new(!0)).collect();
+        #[cfg(any(feature = "alloc", feature = "std"))]
+        let free_bitmap: Vec<AtomicUsize> = (0..words).map(|_| AtomicUsize::new(!0)).collect();
 
-        #[cfg(not(feature = "alloc"))]
-        let mut free_bitmap = heapless::Vec::new();
-        #[cfg(not(feature = "alloc"))]
-        {
-            for _ in 0..words {
-                let _ = free_bitmap.push(AtomicUsize::new(!0));
+        #[cfg(not(any(feature = "alloc", feature = "std")))]
+        let free_bitmap: [AtomicUsize; 64] = core::array::from_fn(|i| {
+            if i < words {
+                AtomicUsize::new(!0)
+            } else {
+                AtomicUsize::new(0)
             }
-        }
+        });
 
         Self {
             slot_size,
@@ -116,8 +119,6 @@ impl SlabTracker {
                     Err(_) => {
                         retries += 1;
                         if retries > 100 {
-                            // On non-std targets, yield_now is not easily available,
-                            // but spin loops can just yield hint.
                             core::hint::spin_loop();
                             if retries > 200 {
                                 break;
@@ -141,7 +142,7 @@ impl SlabTracker {
     }
 }
 
-/// Handle for a slab allocation
+/// Handle for a slab allocation.
 #[derive(Debug, Clone)]
 pub struct SlabAllocation {
     pub class: SlabClass,

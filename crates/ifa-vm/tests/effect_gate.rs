@@ -34,6 +34,7 @@ fn arithmetic_bytecode_without_registry_still_runs() {
     let bytecode = compile("ayanmo r = 1 + 2;", "arithmetic.ifa");
 
     let mut vm = IfaVM::new();
-    vm.execute(&bytecode).expect("arithmetic needs no capability");
+    vm.execute(&bytecode)
+        .expect("arithmetic needs no capability");
     assert_eq!(vm.get_global("r").cloned(), Some(ifa_vm::IfaValue::Int(3)));
 }

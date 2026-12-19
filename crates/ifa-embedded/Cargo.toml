@@ -18,7 +18,7 @@ default = []
 # --- Runtime Tiers ---
 # Tier 0 (Micro): default (no_std, no_alloc, stack-only)
 # Tier 1 (IoT): enables heap allocation and rich features
-alloc = [] 
+alloc = ["ifa-types/alloc"] 
 
 # --- IoT Stack Modules ---
 # Requires 'alloc'
@@ -37,6 +37,7 @@ heapless = "0.8"
 # Interrupt-safe critical sections
 critical-section = "1.1"
 ifa-bytecode = { path = "../ifa-bytecode", default-features = false }
+ifa-types = { path = "../ifa-types", default-features = false }
 
 # --- Optional Dependencies (Tier 1/IoT) ---
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"], optional = true }

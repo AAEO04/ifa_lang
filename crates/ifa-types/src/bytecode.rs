@@ -130,6 +130,12 @@ pub struct Bytecode {
     /// Start IPs of pure `ìrántí` (memoized) functions
     #[cfg_attr(feature = "serde", serde(default))]
     pub memo_fns: Vec<u32>,
+    /// Optional SHA-256 hash of the `.ifa` source file that produced this bytecode.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub source_hash: Option<[u8; 32]>,
+    /// Optional `IfaVM` / compiler package version pin (e.g. "1.3.1").
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub vm_version: Option<String>,
 }
 
 // SAFETY: Bytecode constants only contain primitives and strings (no IfaGc cycles).
@@ -154,6 +160,8 @@ impl Bytecode {
             opon_size: OponSize::default(),
             taboos: Vec::new(),
             memo_fns: Vec::new(),
+            source_hash: None,
+            vm_version: None,
         }
     }
 
@@ -290,6 +298,20 @@ impl Bytecode {
             output.extend_from_slice(name_bytes);
         }
 
+        if self.source_hash.is_some() || self.vm_version.is_some() {
+            output.extend_from_slice(b"IFAM");
+            match self.source_hash {
+                Some(h) => {
+                    output.push(1);
+                    output.extend_from_slice(&h);
+                }
+                None => output.push(0),
+            }
+            let ver_bytes = self.vm_version.as_deref().unwrap_or_default().as_bytes();
+            output.extend_from_slice(&(ver_bytes.len() as u16).to_le_bytes());
+            output.extend_from_slice(ver_bytes);
+        }
+
         output
     }
 
@@ -401,6 +423,8 @@ impl Bytecode {
         let mut lines = Vec::new();
         let mut local_symbols = Vec::new();
         let mut upvalue_symbols = Vec::new();
+        let mut source_hash = None;
+        let mut vm_version = None;
 
         if bytes.len() >= constants_end + 4 {
             let mut offset = constants_end;
@@ -474,14 +498,11 @@ impl Bytecode {
                                     bytes[offset + 10],
                                     bytes[offset + 11],
                                 ]);
-                                let slot = u16::from_le_bytes([
-                                    bytes[offset + 12],
-                                    bytes[offset + 13],
-                                ]);
-                                let name_len = u16::from_le_bytes([
-                                    bytes[offset + 14],
-                                    bytes[offset + 15],
-                                ]) as usize;
+                                let slot =
+                                    u16::from_le_bytes([bytes[offset + 12], bytes[offset + 13]]);
+                                let name_len =
+                                    u16::from_le_bytes([bytes[offset + 14], bytes[offset + 15]])
+                                        as usize;
                                 offset += 16;
                                 if bytes.len() < offset + name_len {
                                     break;
@@ -545,6 +566,27 @@ impl Bytecode {
                     }
                 }
             }
+            if bytes.len() >= offset + 5 && &bytes[offset..offset + 4] == b"IFAM" {
+                offset += 4;
+                let has_hash = bytes[offset];
+                offset += 1;
+                if has_hash == 1 && bytes.len() >= offset + 32 {
+                    let mut h = [0u8; 32];
+                    h.copy_from_slice(&bytes[offset..offset + 32]);
+                    source_hash = Some(h);
+                    offset += 32;
+                }
+                if bytes.len() >= offset + 2 {
+                    let vlen = u16::from_le_bytes([bytes[offset], bytes[offset + 1]]) as usize;
+                    offset += 2;
+                    if vlen > 0
+                        && bytes.len() >= offset + vlen
+                        && let Ok(v) = String::from_utf8(bytes[offset..offset + vlen].to_vec())
+                    {
+                        vm_version = Some(v);
+                    }
+                }
+            }
         }
 
         Ok(Self {
@@ -561,6 +603,8 @@ impl Bytecode {
             opon_size: OponSize::from_u8(header.opon_size),
             taboos: Vec::new(),
             memo_fns: Vec::new(),
+            source_hash,
+            vm_version,
         })
     }
 
@@ -814,5 +858,18 @@ mod tests {
         assert_eq!(decoded.locals_at(8, 10), vec![(0, "x")]);
         assert_eq!(decoded.locals_at(8, 16), vec![(0, "x"), (1, "y")]);
         assert_eq!(decoded.locals_at(0, 16), Vec::<(u16, &str)>::new());
+    }
+
+    #[test]
+    fn test_source_hash_and_vm_version_roundtrip() {
+        let mut bc = Bytecode::new("pinned.ifa");
+        bc.code = vec![0x01, 0x00];
+        bc.source_hash = Some([0xAB; 32]);
+        bc.vm_version = Some("1.3.1".to_string());
+
+        let bytes = bc.to_bytes();
+        let decoded = Bytecode::from_bytes(&bytes).unwrap();
+        assert_eq!(decoded.source_hash, Some([0xAB; 32]));
+        assert_eq!(decoded.vm_version.as_deref(), Some("1.3.1"));
     }
 }

@@ -80,6 +80,14 @@ pub struct LintContext {
     pub is_divergent: bool,
     /// Domains already called in the current program/scope (for `taboo: A -> B;` sequence checks)
     pub seen_domains: HashSet<String>,
+    /// Current lexical Ẹbọ epoch nesting depth
+    pub epoch_depth: usize,
+    /// Epoch nesting depth at entry of the current function
+    pub fn_epoch_depth: usize,
+    /// Epoch depth at which each variable was declared
+    pub var_decl_epoch: HashMap<String, usize>,
+    /// Flow-sensitive epoch origin depth for variables holding second-class pointers
+    pub var_ptr_origin: HashMap<String, usize>,
 }
 
 impl Default for LintContext {
@@ -118,7 +126,25 @@ impl LintContext {
             iso_vars: HashSet::new(),
             is_divergent: false,
             seen_domains: HashSet::new(),
+            epoch_depth: 0,
+            fn_epoch_depth: 0,
+            var_decl_epoch: HashMap::new(),
+            var_ptr_origin: HashMap::new(),
         }
+    }
+
+    pub fn merge_ptr_origins(
+        a: &HashMap<String, usize>,
+        b: &HashMap<String, usize>,
+    ) -> HashMap<String, usize> {
+        let mut merged = a.clone();
+        for (k, &v) in b {
+            merged
+                .entry(k.clone())
+                .and_modify(|cur| *cur = (*cur).max(v))
+                .or_insert(v);
+        }
+        merged
     }
 
     pub fn define_var(&mut self, name: &str, span: ifa_types::ast::Span, visibility: Visibility) {
@@ -126,6 +152,8 @@ impl LintContext {
         self.var_visibility.insert(name.to_string(), visibility);
         self.var_domain
             .insert(name.to_string(), self.current_domain.clone());
+        self.var_decl_epoch
+            .insert(name.to_string(), self.epoch_depth);
         self.move_tracker.declare(name);
     }
 
@@ -184,12 +212,14 @@ impl LintContext {
         self.current_function = Some(name.to_string());
         self.has_return = false;
         self.in_async_function = is_async;
+        self.fn_epoch_depth = self.epoch_depth;
     }
 
     pub fn exit_function(&mut self) {
         self.current_function = None;
         self.has_return = false;
         self.in_async_function = false;
+        self.fn_epoch_depth = 0;
     }
 
     pub fn enter_domain(&mut self, name: &str) {
@@ -464,7 +494,17 @@ fn collect_definitions(stmt: &Statement, ctx: &mut LintContext) {
 fn is_builtin(name: &str) -> bool {
     matches!(
         name,
-        "true" | "false" | "nil" | "otito" | "iro" | "ohunkohun" | "RoundingMode" | "ire" | "Ire" | "ibi" | "Ibi"
+        "true"
+            | "false"
+            | "nil"
+            | "otito"
+            | "iro"
+            | "ohunkohun"
+            | "RoundingMode"
+            | "ire"
+            | "Ire"
+            | "ibi"
+            | "Ibi"
     )
 }
 

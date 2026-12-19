@@ -82,9 +82,11 @@ impl Ofun {
                 .iter()
                 .any(|c| matches!(c, crate::sandbox_shim::Ofun::Crypto)),
             s if s.starts_with("bridge:") => {
-                let lang = &s[7..];
+                let spec = &s[7..];
+                let (lang, tgt) = spec.split_once(':').unwrap_or((spec, "*"));
                 self.capabilities.check(&crate::sandbox_shim::Ofun::Bridge {
                     language: lang.to_string(),
+                    target: tgt.to_string(),
                 })
             }
             _ => false,
@@ -113,10 +115,11 @@ impl Ofun {
                 .capabilities
                 .remove_matching(|c| matches!(c, crate::sandbox_shim::Ofun::Crypto)),
             s if s.starts_with("bridge:") => {
-                let lang = &s[7..];
+                let spec = &s[7..];
+                let (lang, tgt) = spec.split_once(':').unwrap_or((spec, "*"));
                 self.capabilities.remove_matching(|c| {
-                    if let crate::sandbox_shim::Ofun::Bridge { language } = c {
-                        language == lang
+                    if let crate::sandbox_shim::Ofun::Bridge { language, target } = c {
+                        language == lang && (tgt == "*" || target == tgt)
                     } else {
                         false
                     }

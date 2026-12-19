@@ -184,9 +184,8 @@ fn main() {
 
     let payload_bytes = if let Ok(custom_path) = env::var("IFA_BYTECODE_PATH") {
         println!("cargo:rerun-if-changed={}", custom_path);
-        fs::read(&custom_path).unwrap_or_else(|e| {
-            panic!("Failed to read IFA_BYTECODE_PATH '{}': {}", custom_path, e)
-        })
+        fs::read(&custom_path)
+            .unwrap_or_else(|e| panic!("Failed to read IFA_BYTECODE_PATH '{}': {}", custom_path, e))
     } else {
         default_halt_image()
     };

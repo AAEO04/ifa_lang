@@ -45,6 +45,7 @@ pub mod domain {
     pub const IRETE: u8 = 13; // Crypto
     pub const OSE: u8 = 14; // Graphics / TUI
     pub const OFUN: u8 = 15; // Permissions
+    pub const COOP: u8 = 16; // Polyglot Wasm & Host FFI bridge
     // Hardware domains (18+)
     pub const CPU: u8 = 18;
     pub const GPU: u8 = 19;
@@ -55,6 +56,16 @@ pub mod domain {
 // ---------------------------------------------------------------------------
 // StdRegistry
 // ---------------------------------------------------------------------------
+
+/// Host bridge callback invoked through `Coop.host(namespace, fn_name, args)`.
+pub type BridgeFnHandler = std::sync::Arc<dyn Fn(&[IfaValue]) -> IfaResult<IfaValue> + Send + Sync>;
+
+#[derive(Clone)]
+struct BridgeFnEntry {
+    required_cap: Ofun,
+    is_secret: bool,
+    handler: BridgeFnHandler,
+}
 
 /// Standard library registry for the bytecode VM.
 pub struct StdRegistry {
@@ -68,6 +79,13 @@ pub struct StdRegistry {
     /// Persistent tokio runtime for networking.
     #[cfg(feature = "network")]
     net_runtime: OnceLock<tokio::runtime::Runtime>,
+    /// Shared Wasmtime OmniBox engine/epoch-ticker for `Coop` Wasm plugins.
+    #[cfg(all(feature = "wasm_ffi", not(target_arch = "wasm32")))]
+    coop_omnibox: std::sync::Mutex<Option<std::sync::Arc<ifa_sandbox::OmniBox>>>,
+    /// Host-registered bridge functions for "outside-in" embedding (`Coop.host`).
+    bridge_fns: std::sync::Arc<
+        std::sync::RwLock<std::collections::HashMap<(String, String), BridgeFnEntry>>,
+    >,
     esu: Esu,
 }
 
@@ -89,11 +107,7 @@ impl StdRegistry {
 
     /// Capability gate for the random-number domain, which is dispatched by a
     /// stateless helper that has no access to `self`.
-    fn dispatch_owonrin_entry(
-        &self,
-        method: &str,
-        args: Vec<IfaValue>,
-    ) -> IfaResult<IfaValue> {
+    fn dispatch_owonrin_entry(&self, method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
         self.require(&Ofun::Random, &format!("Owonrin.{method}"))?;
         dispatch_owonrin(method, args)
     }
@@ -123,11 +137,13 @@ impl StdRegistry {
             0x07 => "cwd",
             0x08 => "ibi_isisiyi"
         },
-        domain 1 => self.dispatch_oyeku, {
+        domain 1 ctx => self.dispatch_oyeku, {
             0x01 => "jade",
             0x02 => "sun",
             0x03 => "pid",
-            0x04 => "is_alive"
+            0x04 => "is_alive",
+            0x05 => "fipamo",
+            0x06 => "pada_si"
         },
         domain 2 => self.dispatch_iwori, {
             0x01 => "sise",
@@ -139,7 +155,14 @@ impl StdRegistry {
             0x03 => "so_po",
             0x04 => "pa_re",
             0x05 => "is_file",
-            0x06 => "is_dir"
+            0x06 => "is_dir",
+            0x07 => "copy",
+            0x08 => "rename",
+            0x09 => "remove_dir_all",
+            0x0a => "path_join",
+            0x0b => "dirname",
+            0x0c => "basename",
+            0x0d => "ext"
         },
         domain 4 ctx => self.dispatch_irosu, {
             0x01 => "fo",
@@ -196,12 +219,19 @@ impl StdRegistry {
             0x0b => "titipe",
             0x0c => "ti_ka",
             0x0d => "ti_ko",
-            0x0e => "pelu_akoko"
+            0x0e => "pelu_akoko",
+            0x0f => "kaka",
+            0x10 => "kaka_ka",
+            0x11 => "kaka_ko",
+            0x12 => "ije"
         },
         domain 10 ctx => dispatch_ika, {
             0x01 => "ka",
             0x02 => "ko",
-            0x03 => "split"
+            0x03 => "split",
+            0x04 => "normalize_nfc",
+            0x05 => "grapheme_len",
+            0x06 => "unicode_eq"
         },
         domain 11 => dispatch_oturupon, {
             0x01 => "ru",
@@ -223,7 +253,9 @@ impl StdRegistry {
             0x0c => "fetch_json",
             0x0d => "check_host",
             0x0e => "get_async",
-            0x0f => "post_async"
+            0x0f => "post_async",
+            0x10 => "request",
+            0x11 => "request_async"
         },
         domain 13 => self.dispatch_irete, {
             0x01 => "te",
@@ -261,7 +293,39 @@ impl StdRegistry {
             storage: crate::hardware::storage::StorageWorker::new(),
             #[cfg(feature = "network")]
             net_runtime: OnceLock::new(),
+            #[cfg(all(feature = "wasm_ffi", not(target_arch = "wasm32")))]
+            coop_omnibox: std::sync::Mutex::new(None),
+            bridge_fns: std::sync::Arc::new(std::sync::RwLock::new(
+                std::collections::HashMap::new(),
+            )),
             esu,
+        }
+    }
+
+    /// Register a host-provided bridge function callable from Ifá via
+    /// `Coop.host(namespace, name, args)`.
+    ///
+    /// Every invocation is gated by `required_cap`, metered by `FuelBudget`,
+    /// and recorded in `WitnessLog` (redacted to `__REDACTED__:<sha256>` when `is_secret` is true).
+    pub fn register_bridge_fn<F>(
+        &self,
+        namespace: impl Into<String>,
+        name: impl Into<String>,
+        required_cap: Ofun,
+        is_secret: bool,
+        handler: F,
+    ) where
+        F: Fn(&[IfaValue]) -> IfaResult<IfaValue> + Send + Sync + 'static,
+    {
+        if let Ok(mut map) = self.bridge_fns.write() {
+            map.insert(
+                (namespace.into(), name.into()),
+                BridgeFnEntry {
+                    required_cap,
+                    is_secret,
+                    handler: std::sync::Arc::new(handler),
+                },
+            );
         }
     }
 
@@ -271,8 +335,10 @@ impl StdRegistry {
     /// Must be called before any domain is first accessed — all OnceLocks are reset.
     pub fn set_capabilities(&mut self, caps: CapabilitySet) {
         let storage = self.storage.clone();
+        let bridge_fns = self.bridge_fns.clone();
         *self = Self::new_with_caps(caps);
         self.storage = storage;
+        self.bridge_fns = bridge_fns;
     }
 
     fn irosu(&self) -> &Irosu {
@@ -313,18 +379,56 @@ impl StdRegistry {
         args: Vec<IfaValue>,
         ctx: &mut VmContext,
     ) -> IfaResult<IfaValue> {
-        self.require(
-            &Ofun::Bridge {
-                language: "wasm".into(),
-            },
-            &format!("Coop.{method}"),
-        )?;
+        if matches!(method, "host" | "call_host") {
+            let namespace = args.first().map(|v| v.to_string()).ok_or_else(|| {
+                IfaError::ArgumentError("Coop.host expects (namespace, fn_name, args)".into())
+            })?;
+            let fn_name = args.get(1).map(|v| v.to_string()).ok_or_else(|| {
+                IfaError::ArgumentError("Coop.host expects (namespace, fn_name, args)".into())
+            })?;
+            let fn_args: Vec<IfaValue> = match args.get(2) {
+                Some(IfaValue::List(items)) => items.iter().cloned().collect(),
+                None => Vec::new(),
+                Some(other) => vec![other.clone()],
+            };
+
+            let entry = {
+                let guard = self
+                    .bridge_fns
+                    .read()
+                    .map_err(|_| IfaError::Runtime("Host bridge registry lock poisoned".into()))?;
+                guard.get(&(namespace.clone(), fn_name.clone())).cloned()
+            }
+            .ok_or_else(|| {
+                IfaError::Runtime(format!(
+                    "Coop.host: no host function registered for '{namespace}:{fn_name}'"
+                ))
+            })?;
+
+            self.require(
+                &entry.required_cap,
+                &format!("Coop.host({namespace}:{fn_name})"),
+            )?;
+            let result = (entry.handler)(&fn_args)?;
+            if matches!(result, IfaValue::Resource(_)) {
+                return Err(IfaError::Runtime(
+                    "Coop.host bridge functions cannot return raw ResourceToken handles; return values or bytes instead".into(),
+                ));
+            }
+            if entry.is_secret {
+                ctx.mark_secret_output();
+            }
+            return Ok(result);
+        }
 
         #[cfg(all(feature = "wasm_ffi", not(target_arch = "wasm32")))]
         {
+            const WASM_FUEL_PER_IFA_TICK: u64 = 1_000;
+
             struct CoopModuleResource {
-                omnibox: ifa_sandbox::OmniBox,
-                module: Box<dyn std::any::Any + Send + Sync>,
+                _omnibox: std::sync::Arc<ifa_sandbox::OmniBox>,
+                instance: std::sync::Mutex<ifa_sandbox::OmniBoxInstance>,
+                target: String,
             }
 
             match method {
@@ -332,25 +436,55 @@ impl StdRegistry {
                     let path = args.first().map(|v| v.to_string()).ok_or_else(|| {
                         IfaError::ArgumentError("Coop.load expects a Wasm file path".into())
                     })?;
+                    let target = path.clone();
+                    self.require(
+                        &Ofun::Bridge {
+                            language: "wasm".into(),
+                            target: target.clone(),
+                        },
+                        &format!("Coop.load({target})"),
+                    )?;
                     self.require(
                         &Ofun::ReadFiles {
                             root: std::path::PathBuf::from(&path),
                         },
                         "Coop.load",
                     )?;
-                    let bytes = std::fs::read(&path)
-                        .map_err(|e| IfaError::IoError(format!("Failed to read Wasm '{path}': {e}")))?;
-                    let mut config =
-                        ifa_sandbox::SandboxConfig::new(ifa_sandbox::SecurityProfile::Untrusted);
-                    config.capabilities = self.esu.world_state();
-                    let omnibox = ifa_sandbox::OmniBox::new(config)
-                        .map_err(|e| IfaError::Runtime(format!("OmniBox init failed: {e}")))?;
+                    let bytes = std::fs::read(&path).map_err(|e| {
+                        IfaError::IoError(format!("Failed to read Wasm '{path}': {e}"))
+                    })?;
+
+                    let omnibox = {
+                        let mut guard = self
+                            .coop_omnibox
+                            .lock()
+                            .map_err(|_| IfaError::Runtime("Coop OmniBox lock poisoned".into()))?;
+                        if let Some(existing) = guard.as_ref() {
+                            existing.clone()
+                        } else {
+                            let mut config = ifa_sandbox::SandboxConfig::new(
+                                ifa_sandbox::SecurityProfile::Untrusted,
+                            );
+                            config.capabilities = self.esu.world_state();
+                            let created =
+                                std::sync::Arc::new(ifa_sandbox::OmniBox::new(config).map_err(
+                                    |e| IfaError::Runtime(format!("OmniBox init failed: {e}")),
+                                )?);
+                            *guard = Some(created.clone());
+                            created
+                        }
+                    };
+
                     let module = omnibox
                         .compile_module(&bytes)
                         .map_err(|e| IfaError::Runtime(format!("Wasm compile failed: {e}")))?;
-                    let token = ctx.resource_registry().register(CoopModuleResource {
-                        omnibox,
-                        module: Box::new(module),
+                    let instance = omnibox
+                        .instantiate_persistent(&module)
+                        .map_err(|e| IfaError::Runtime(format!("Wasm instantiate failed: {e}")))?;
+                    let token = ctx.register_scoped_resource(CoopModuleResource {
+                        _omnibox: omnibox,
+                        instance: std::sync::Mutex::new(instance),
+                        target,
                     });
                     Ok(IfaValue::Resource(std::sync::Arc::new(token)))
                 }
@@ -372,7 +506,9 @@ impl StdRegistry {
                             .map(|v| match v {
                                 IfaValue::Int(i) => Ok(ifa_sandbox::OmniBoxVal::I64(*i)),
                                 IfaValue::Float(f) => Ok(ifa_sandbox::OmniBoxVal::F64(*f)),
-                                IfaValue::Bool(b) => Ok(ifa_sandbox::OmniBoxVal::I32(i32::from(*b))),
+                                IfaValue::Bool(b) => {
+                                    Ok(ifa_sandbox::OmniBoxVal::I32(i32::from(*b)))
+                                }
                                 other => Err(IfaError::TypeError {
                                     expected: "Int, Float, or Bool".into(),
                                     got: other.type_name().into(),
@@ -389,17 +525,46 @@ impl StdRegistry {
                     };
 
                     let registry = ctx.resource_registry();
-                    let res = registry
-                        .get::<CoopModuleResource>(token)
-                        .ok_or_else(|| IfaError::Runtime("Coop Wasm module handle not found".into()))?;
-                    let module = res
-                        .module
-                        .downcast_ref::<ifa_sandbox::CompiledModule>()
-                        .ok_or_else(|| IfaError::Runtime("Invalid Coop module payload".into()))?;
-                    let out = res
-                        .omnibox
-                        .call_wasm_fn(module, &fn_name, &arg_vals)
-                        .map_err(|e| IfaError::Runtime(format!("Coop.call '{fn_name}' failed: {e}")))?;
+                    let res = registry.get::<CoopModuleResource>(token).ok_or_else(|| {
+                        IfaError::Runtime("Coop Wasm module handle not found".into())
+                    })?;
+                    self.require(
+                        &Ofun::Bridge {
+                            language: "wasm".into(),
+                            target: format!("{}:{}", res.target, fn_name),
+                        },
+                        &format!("Coop.call({fn_name})"),
+                    )?;
+
+                    let wasm_fuel_budget = match ctx.remaining_fuel() {
+                        Some(0) => {
+                            ctx.consume_fuel(1)?;
+                            Some(0)
+                        }
+                        Some(rem) => Some(rem.saturating_mul(WASM_FUEL_PER_IFA_TICK)),
+                        None => None,
+                    };
+
+                    let (call_res, consumed_wasm_fuel) = {
+                        let mut inst = res.instance.lock().map_err(|_| {
+                            IfaError::Runtime("Coop Wasm instance lock poisoned".into())
+                        })?;
+                        inst.call_fn(&fn_name, &arg_vals, wasm_fuel_budget)
+                    };
+
+                    if consumed_wasm_fuel > 0 {
+                        ctx.consume_sub_tick_fuel(consumed_wasm_fuel, WASM_FUEL_PER_IFA_TICK)?;
+                    }
+                    if let Some(budget) = wasm_fuel_budget
+                        && consumed_wasm_fuel >= budget
+                        && call_res.is_err()
+                    {
+                        ctx.consume_fuel(1)?;
+                    }
+
+                    let out = call_res.map_err(|e| {
+                        IfaError::Runtime(format!("Coop.call '{fn_name}' failed: {e}"))
+                    })?;
                     let to_ifa = |v: &ifa_sandbox::OmniBoxVal| match *v {
                         ifa_sandbox::OmniBoxVal::I32(i) => IfaValue::int(i as i64),
                         ifa_sandbox::OmniBoxVal::I64(i) => IfaValue::int(i),
@@ -412,11 +577,110 @@ impl StdRegistry {
                         _ => Ok(IfaValue::list(out.iter().map(to_ifa).collect())),
                     }
                 }
+                "call_bytes" | "call_str" => {
+                    let token = match args.first() {
+                        Some(IfaValue::Resource(r)) => **r,
+                        _ => {
+                            return Err(IfaError::ArgumentError(format!(
+                                "Coop.{method}: first arg must be a Wasm module resource"
+                            )));
+                        }
+                    };
+                    let fn_name = args.get(1).map(|v| v.to_string()).ok_or_else(|| {
+                        IfaError::ArgumentError(format!(
+                            "Coop.{method} expects (module, fn_name, input)"
+                        ))
+                    })?;
+                    let input_bytes: Vec<u8> = match args.get(2) {
+                        Some(IfaValue::Str(s)) => s.as_bytes().to_vec(),
+                        Some(IfaValue::List(items)) => items
+                            .iter()
+                            .map(|v| match v {
+                                IfaValue::Int(i) if (0..=255).contains(i) => Ok(*i as u8),
+                                IfaValue::Int(i) => Err(IfaError::ArgumentError(format!(
+                                    "Coop.{method}: byte value {i} out of range 0..=255"
+                                ))),
+                                other => Err(IfaError::TypeError {
+                                    expected: "Int (0..=255)".into(),
+                                    got: other.type_name().into(),
+                                }),
+                            })
+                            .collect::<IfaResult<Vec<u8>>>()?,
+                        None => Vec::new(),
+                        Some(other) => {
+                            return Err(IfaError::TypeError {
+                                expected: "Str or List<Int>".into(),
+                                got: other.type_name().into(),
+                            });
+                        }
+                    };
+
+                    let registry = ctx.resource_registry();
+                    let res = registry.get::<CoopModuleResource>(token).ok_or_else(|| {
+                        IfaError::Runtime("Coop Wasm module handle not found".into())
+                    })?;
+                    self.require(
+                        &Ofun::Bridge {
+                            language: "wasm".into(),
+                            target: format!("{}:{}", res.target, fn_name),
+                        },
+                        &format!("Coop.{method}({fn_name})"),
+                    )?;
+
+                    let wasm_fuel_budget = match ctx.remaining_fuel() {
+                        Some(0) => {
+                            ctx.consume_fuel(1)?;
+                            Some(0)
+                        }
+                        Some(rem) => Some(rem.saturating_mul(WASM_FUEL_PER_IFA_TICK)),
+                        None => None,
+                    };
+
+                    let (call_res, consumed_wasm_fuel) = {
+                        let mut inst = res.instance.lock().map_err(|_| {
+                            IfaError::Runtime("Coop Wasm instance lock poisoned".into())
+                        })?;
+                        inst.call_bytes_fn(&fn_name, &input_bytes, wasm_fuel_budget)
+                    };
+
+                    if consumed_wasm_fuel > 0 {
+                        ctx.consume_sub_tick_fuel(consumed_wasm_fuel, WASM_FUEL_PER_IFA_TICK)?;
+                    }
+                    if let Some(budget) = wasm_fuel_budget
+                        && consumed_wasm_fuel >= budget
+                        && call_res.is_err()
+                    {
+                        ctx.consume_fuel(1)?;
+                    }
+
+                    let bytes = call_res.map_err(|e| {
+                        IfaError::Runtime(format!("Coop.{method} '{fn_name}' failed: {e}"))
+                    })?;
+                    if method == "call_str" {
+                        let s = String::from_utf8(bytes).map_err(|e| {
+                            IfaError::Runtime(format!(
+                                "Coop.call_str '{fn_name}' returned invalid UTF-8: {e}"
+                            ))
+                        })?;
+                        Ok(IfaValue::str(s))
+                    } else {
+                        Ok(IfaValue::list(
+                            bytes.into_iter().map(|b| IfaValue::int(b as i64)).collect(),
+                        ))
+                    }
+                }
                 _ => Err(IfaError::Custom(format!("Coop: unknown method '{method}'"))),
             }
         }
         #[cfg(not(all(feature = "wasm_ffi", not(target_arch = "wasm32"))))]
         {
+            self.require(
+                &Ofun::Bridge {
+                    language: "wasm".into(),
+                    target: "*".into(),
+                },
+                &format!("Coop.{method}"),
+            )?;
             let _ = (args, ctx);
             Err(IfaError::NotImplemented(
                 "Coop Wasm FFI requires the `wasm_ffi` feature on a native target".into(),
@@ -450,6 +714,9 @@ impl OduRegistry for StdRegistry {
             storage: self.storage.clone(),
             #[cfg(feature = "network")]
             net_runtime: OnceLock::new(),
+            #[cfg(all(feature = "wasm_ffi", not(target_arch = "wasm32")))]
+            coop_omnibox: std::sync::Mutex::new(None),
+            bridge_fns: self.bridge_fns.clone(),
             esu: Esu::new(self.esu.world_state()),
         })
     }
@@ -481,8 +748,7 @@ impl OduRegistry for StdRegistry {
         };
 
         if allowed {
-            self.esu
-                .check_and_record_odu(domain_id, "opcode_effect")?;
+            self.esu.check_and_record_odu(domain_id, "opcode_effect")?;
             Ok(())
         } else {
             Err(IfaError::PermissionDenied(format!(
@@ -504,8 +770,7 @@ impl OduRegistry for StdRegistry {
                 "OduGrid blocked domain {domain_id}.{method_name}"
             )));
         }
-        self.esu
-            .check_and_record_odu(domain_id, method_name)?;
+        self.esu.check_and_record_odu(domain_id, method_name)?;
         self.generated_call(domain_id, method_name, args, ctx)
     }
 
@@ -516,9 +781,10 @@ impl OduRegistry for StdRegistry {
         args: Vec<IfaValue>,
         ctx: &mut VmContext,
     ) -> IfaResult<IfaValue> {
-        if method_id < 16 && !self.esu.allows_odu(domain_id, method_id as u8) {
+        let required_mask = ifa_types::odu_metadata::method_effect_mask_by_id(domain_id, method_id);
+        if required_mask != 0 && !self.esu.allows_odu_mask(domain_id, required_mask) {
             return Err(IfaError::PermissionDenied(format!(
-                "OduGrid blocked domain {domain_id} method {method_id}"
+                "OduGrid blocked domain {domain_id} method {method_id} (effect mask {required_mask:#06x})"
             )));
         }
         self.esu
@@ -603,7 +869,12 @@ impl StdRegistry {
         }
     }
 
-    fn dispatch_oyeku(&self, method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
+    fn dispatch_oyeku(
+        &self,
+        method: &str,
+        args: Vec<IfaValue>,
+        ctx: &mut VmContext,
+    ) -> IfaResult<IfaValue> {
         let oyeku = crate::odu::oyeku::Oyeku::new(self.esu.world_state());
         match method {
             "jade" | "exit" | "quit" | "halt" => {
@@ -623,6 +894,91 @@ impl StdRegistry {
                 Ok(IfaValue::null())
             }
             "gbale" | "gc" => Ok(IfaValue::null()),
+            "fipamo" | "checkpoint" | "snapshot" => {
+                let key = args
+                    .first()
+                    .map(|v| v.to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "default".to_string());
+                let blob = ctx.vm.snapshot_state()?;
+                if let Some(path) = args.get(1).map(|v| v.to_string()).filter(|s| !s.is_empty()) {
+                    #[cfg(feature = "persistence")]
+                    {
+                        self.require(
+                            &Ofun::WriteFiles {
+                                root: std::path::PathBuf::from(&path),
+                            },
+                            "Oyeku.fipamo",
+                        )?;
+                        let rt = ifa_infra::runtime::SysRuntime::new()
+                            .map_err(|e| IfaError::Runtime(format!("SysRuntime: {e}")))?;
+                        rt.block_on(async {
+                            let mut store = ifa_infra::storage::OduStore::open(&path)
+                                .await
+                                .map_err(|e| IfaError::Runtime(format!("OduStore open: {e}")))?;
+                            store
+                                .set(&key, &blob)
+                                .await
+                                .map_err(|e| IfaError::Runtime(format!("OduStore set: {e}")))?;
+                            Ok::<(), IfaError>(())
+                        })??;
+                    }
+                    #[cfg(not(feature = "persistence"))]
+                    {
+                        let _ = path;
+                        return Err(IfaError::Custom(
+                            "Oyeku.fipamo to disk requires `ifa-std/persistence` feature".into(),
+                        ));
+                    }
+                } else {
+                    ctx.vm.checkpoints.insert(key, blob);
+                }
+                Ok(IfaValue::bool(true))
+            }
+            "pada_si" | "restore" => {
+                let key = args
+                    .first()
+                    .map(|v| v.to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "default".to_string());
+                let blob = if let Some(path) =
+                    args.get(1).map(|v| v.to_string()).filter(|s| !s.is_empty())
+                {
+                    #[cfg(feature = "persistence")]
+                    {
+                        self.require(
+                            &Ofun::ReadFiles {
+                                root: std::path::PathBuf::from(&path),
+                            },
+                            "Oyeku.pada_si",
+                        )?;
+                        let rt = ifa_infra::runtime::SysRuntime::new()
+                            .map_err(|e| IfaError::Runtime(format!("SysRuntime: {e}")))?;
+                        rt.block_on(async {
+                            let store = ifa_infra::storage::OduStore::open(&path)
+                                .await
+                                .map_err(|e| IfaError::Runtime(format!("OduStore open: {e}")))?;
+                            store
+                                .get::<Vec<u8>>(&key)
+                                .await
+                                .map_err(|e| IfaError::Runtime(format!("OduStore get: {e}")))
+                        })??
+                    }
+                    #[cfg(not(feature = "persistence"))]
+                    {
+                        let _ = path;
+                        return Err(IfaError::Custom(
+                            "Oyeku.pada_si from disk requires `ifa-std/persistence` feature".into(),
+                        ));
+                    }
+                } else {
+                    ctx.vm.checkpoints.get(&key).cloned().ok_or_else(|| {
+                        IfaError::Runtime(format!("Oyeku checkpoint '{}' not found", key))
+                    })?
+                };
+                ctx.vm.restore_state(&blob)?;
+                Ok(IfaValue::bool(true))
+            }
             _ => Err(IfaError::Custom(format!(
                 "Oyeku: unknown method '{}'",
                 method
@@ -655,7 +1011,47 @@ impl StdRegistry {
         }
     }
 
-        fn dispatch_otura(&self, method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaResult<IfaValue> {
+    #[cfg(feature = "network")]
+    fn socket_bytes_to_value(buf: Vec<u8>) -> IfaValue {
+        match String::from_utf8(buf) {
+            Ok(s) => IfaValue::str(s),
+            Err(e) => IfaValue::list(
+                e.as_bytes()
+                    .iter()
+                    .map(|b| IfaValue::int(*b as i64))
+                    .collect(),
+            ),
+        }
+    }
+
+    #[cfg(feature = "network")]
+    fn parse_socket_write_bytes(arg: Option<&IfaValue>) -> IfaResult<Vec<u8>> {
+        match arg {
+            None | Some(IfaValue::Null) => Ok(Vec::new()),
+            Some(IfaValue::List(items)) => {
+                let mut bytes = Vec::with_capacity(items.len());
+                for item in items.iter() {
+                    match item {
+                        IfaValue::Int(b) if (0..=255).contains(b) => bytes.push(*b as u8),
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "otura.write: byte list elements must be Int in 0..=255".into(),
+                            ));
+                        }
+                    }
+                }
+                Ok(bytes)
+            }
+            Some(other) => Ok(other.to_string().into_bytes()),
+        }
+    }
+
+    fn dispatch_otura(
+        &self,
+        method: &str,
+        args: Vec<IfaValue>,
+        ctx: &mut VmContext,
+    ) -> IfaResult<IfaValue> {
         #[cfg(feature = "network")]
         {
             // Coarse domain gate: the concrete host/stream check happens below
@@ -688,7 +1084,9 @@ impl StdRegistry {
                             Ok(body) => ifa_types::value_union::NativeFutureState::Ready(
                                 bincode::serialize(&IfaValue::str(body)).unwrap_or_default(),
                             ),
-                            Err(e) => ifa_types::value_union::NativeFutureState::Error(e.to_string()),
+                            Err(e) => {
+                                ifa_types::value_union::NativeFutureState::Error(e.to_string())
+                            }
                         };
                         *cell_clone.write().unwrap_or_else(|e| e.into_inner()) = state;
                     });
@@ -700,7 +1098,7 @@ impl StdRegistry {
                     let result = self.net_runtime().block_on(self.otura().ran(&url, &body))?;
                     Ok(IfaValue::str(result))
                 }
-                "post_async" => {
+                "post_async" | "ran_ni_ifarabale" => {
                     let url = args.first().map(|v| v.to_string()).unwrap_or_default();
                     let body = args.get(1).map(|v| v.to_string()).unwrap_or_default();
                     let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
@@ -713,7 +1111,88 @@ impl StdRegistry {
                             Ok(resp) => ifa_types::value_union::NativeFutureState::Ready(
                                 bincode::serialize(&IfaValue::str(resp)).unwrap_or_default(),
                             ),
-                            Err(e) => ifa_types::value_union::NativeFutureState::Error(e.to_string()),
+                            Err(e) => {
+                                ifa_types::value_union::NativeFutureState::Error(e.to_string())
+                            }
+                        };
+                        *cell_clone.write().unwrap_or_else(|e| e.into_inner()) = state;
+                    });
+                    Ok(IfaValue::NativeFuture(cell))
+                }
+                "request" | "ibeere" => {
+                    let method_str = args
+                        .first()
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "GET".into());
+                    let url = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+                    let mut headers = Vec::new();
+                    if let Some(IfaValue::Map(map)) = args.get(2) {
+                        for (k, v) in map.iter() {
+                            headers.push((k.to_string(), v.to_string()));
+                        }
+                    }
+                    let body = args.get(3).and_then(|v| match v {
+                        IfaValue::Null => None,
+                        other => Some(other.to_string()),
+                    });
+                    let (status, resp_headers, resp_body) = self.net_runtime().block_on(
+                        self.otura()
+                            .request(&method_str, &url, &headers, body.as_deref()),
+                    )?;
+                    let header_list: Vec<IfaValue> = resp_headers
+                        .into_iter()
+                        .map(|(k, v)| IfaValue::list(vec![IfaValue::str(k), IfaValue::str(v)]))
+                        .collect();
+                    let mut out = std::collections::HashMap::new();
+                    out.insert("status".to_string(), IfaValue::int(status as i64));
+                    out.insert("headers".to_string(), IfaValue::list(header_list));
+                    out.insert("body".to_string(), IfaValue::str(resp_body));
+                    Ok(IfaValue::map(out))
+                }
+                "request_async" | "ibeere_ifarabale" => {
+                    let method_str = args
+                        .first()
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "GET".into());
+                    let url = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+                    let mut headers = Vec::new();
+                    if let Some(IfaValue::Map(map)) = args.get(2) {
+                        for (k, v) in map.iter() {
+                            headers.push((k.to_string(), v.to_string()));
+                        }
+                    }
+                    let body = args.get(3).and_then(|v| match v {
+                        IfaValue::Null => None,
+                        other => Some(other.to_string()),
+                    });
+                    let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
+                        std::sync::RwLock::new(ifa_types::value_union::NativeFutureState::Pending),
+                    );
+                    let cell_clone = cell.clone();
+                    let otura = crate::odu::otura::Otura::new(self.esu.clone());
+                    self.net_runtime().spawn(async move {
+                        let state = match otura
+                            .request(&method_str, &url, &headers, body.as_deref())
+                            .await
+                        {
+                            Ok((status, resp_headers, resp_body)) => {
+                                let header_list: Vec<IfaValue> = resp_headers
+                                    .into_iter()
+                                    .map(|(k, v)| {
+                                        IfaValue::list(vec![IfaValue::str(k), IfaValue::str(v)])
+                                    })
+                                    .collect();
+                                let mut out = std::collections::HashMap::new();
+                                out.insert("status".to_string(), IfaValue::int(status as i64));
+                                out.insert("headers".to_string(), IfaValue::list(header_list));
+                                out.insert("body".to_string(), IfaValue::str(resp_body));
+                                ifa_types::value_union::NativeFutureState::Ready(
+                                    bincode::serialize(&IfaValue::map(out)).unwrap_or_default(),
+                                )
+                            }
+                            Err(e) => {
+                                ifa_types::value_union::NativeFutureState::Error(e.to_string())
+                            }
                         };
                         *cell_clone.write().unwrap_or_else(|e| e.into_inner()) = state;
                     });
@@ -730,7 +1209,7 @@ impl StdRegistry {
                     let addr = args.first().map(|v| v.to_string()).unwrap_or_default();
                     let stream = self.net_runtime().block_on(self.otura().soro(&addr))?;
                     let resource = crate::odu::otura::TcpStreamResource {
-                        stream: std::sync::Mutex::new(stream),
+                        stream: std::sync::Arc::new(tokio::sync::Mutex::new(stream)),
                     };
                     let token = ctx.resource_registry().register(resource);
                     Ok(IfaValue::Resource(std::sync::Arc::new(token)))
@@ -738,19 +1217,24 @@ impl StdRegistry {
                 "gba_sile" | "accept" => {
                     let token = match args.first() {
                         Some(IfaValue::Resource(r)) => **r,
-                        _ => return Err(IfaError::ArgumentError(
-                            "otura.accept: first arg must be TcpListener resource".into(),
-                        )),
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "otura.accept: first arg must be TcpListener resource".into(),
+                            ));
+                        }
                     };
                     let registry = ctx.resource_registry();
                     let resource = registry
                         .get::<crate::odu::otura::TcpListenerResource>(token)
                         .ok_or_else(|| IfaError::Runtime("TcpListener handle not found".into()))?;
-                    let (stream, _addr) = self.net_runtime()
+                    let (stream, _addr) = self
+                        .net_runtime()
                         .block_on(resource.listener.accept())
-                        .map_err(|e| IfaError::ConnectionFailed(format!("Accept failed: {e}")))?;
+                        .map_err(|e| {
+                        IfaError::ConnectionFailed(format!("Accept failed: {e}"))
+                    })?;
                     let stream_resource = crate::odu::otura::TcpStreamResource {
-                        stream: std::sync::Mutex::new(stream),
+                        stream: std::sync::Arc::new(tokio::sync::Mutex::new(stream)),
                     };
                     let stream_token = ctx.resource_registry().register(stream_resource);
                     Ok(IfaValue::Resource(std::sync::Arc::new(stream_token)))
@@ -758,64 +1242,188 @@ impl StdRegistry {
                 "ka" | "read" => {
                     let token = match args.first() {
                         Some(IfaValue::Resource(r)) => **r,
-                        _ => return Err(IfaError::ArgumentError(
-                            "otura.read: first arg must be TcpStream resource".into(),
-                        )),
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "otura.read: first arg must be TcpStream resource".into(),
+                            ));
+                        }
                     };
-                    let max_bytes = args.get(1).and_then(|v| match v {
-                        IfaValue::Int(i) => Some(*i as usize),
-                        _ => None,
-                    }).unwrap_or(4096);
+                    let max_bytes = args
+                        .get(1)
+                        .and_then(|v| match v {
+                            IfaValue::Int(i) if *i >= 0 => Some(*i as usize),
+                            _ => None,
+                        })
+                        .unwrap_or(4096)
+                        .min(crate::odu::otura::MAX_RESPONSE_BYTES);
                     let registry = ctx.resource_registry();
                     let resource = registry
                         .get::<crate::odu::otura::TcpStreamResource>(token)
                         .ok_or_else(|| IfaError::Runtime("TcpStream handle not found".into()))?;
                     use tokio::io::AsyncReadExt;
                     let mut buf = vec![0u8; max_bytes];
-                    let n = {
-                        let mut stream = resource.stream.lock().map_err(|_| {
-                            IfaError::Runtime("TcpStream lock poisoned".into())
-                        })?;
-                        self.net_runtime().block_on(stream.read(&mut buf))
-                            .map_err(|e| IfaError::IoError(format!("Read failed: {e}")))?
-                    };
+                    let stream_arc = resource.stream.clone();
+                    let n = self.net_runtime().block_on(async move {
+                        let mut stream = stream_arc.lock().await;
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(
+                                crate::odu::otura::DEFAULT_HTTP_TIMEOUT_SECS,
+                            ),
+                            stream.read(&mut buf),
+                        )
+                        .await
+                        .map_err(|_| IfaError::IoError("Socket read timed out".into()))?
+                        .map_err(|e| IfaError::IoError(format!("Read failed: {e}")))
+                        .map(|n| (n, buf))
+                    })?;
+                    let (n, mut buf) = n;
                     buf.truncate(n);
-                    match String::from_utf8(buf) {
-                        Ok(s) => Ok(IfaValue::str(s)),
-                        Err(e) => Ok(IfaValue::list(
-                            e.as_bytes().iter().map(|b| IfaValue::int(*b as i64)).collect(),
-                        )),
-                    }
+                    Ok(Self::socket_bytes_to_value(buf))
                 }
-                "ko" | "write" => {
+                "ka_ni_ifarabale" | "read_async" => {
                     let token = match args.first() {
                         Some(IfaValue::Resource(r)) => **r,
-                        _ => return Err(IfaError::ArgumentError(
-                            "otura.write: first arg must be TcpStream resource".into(),
-                        )),
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "otura.read_async: first arg must be TcpStream resource".into(),
+                            ));
+                        }
                     };
-                    let data = args.get(1).map(|v| v.to_string().into_bytes()).unwrap_or_default();
+                    let max_bytes = args
+                        .get(1)
+                        .and_then(|v| match v {
+                            IfaValue::Int(i) if *i >= 0 => Some(*i as usize),
+                            _ => None,
+                        })
+                        .unwrap_or(4096)
+                        .min(crate::odu::otura::MAX_RESPONSE_BYTES);
                     let registry = ctx.resource_registry();
                     let resource = registry
                         .get::<crate::odu::otura::TcpStreamResource>(token)
                         .ok_or_else(|| IfaError::Runtime("TcpStream handle not found".into()))?;
-                    use tokio::io::AsyncWriteExt;
-                    let n = {
-                        let mut stream = resource.stream.lock().map_err(|_| {
-                            IfaError::Runtime("TcpStream lock poisoned".into())
-                        })?;
-                        self.net_runtime().block_on(stream.write_all(&data))
-                            .map_err(|e| IfaError::IoError(format!("Write failed: {e}")))?;
-                        data.len()
+                    let stream_arc = resource.stream.clone();
+                    let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
+                        std::sync::RwLock::new(ifa_types::value_union::NativeFutureState::Pending),
+                    );
+                    let cell_clone = cell.clone();
+                    self.net_runtime().spawn(async move {
+                        use tokio::io::AsyncReadExt;
+                        let mut buf = vec![0u8; max_bytes];
+                        let res = {
+                            let mut stream = stream_arc.lock().await;
+                            tokio::time::timeout(
+                                std::time::Duration::from_secs(
+                                    crate::odu::otura::DEFAULT_HTTP_TIMEOUT_SECS,
+                                ),
+                                stream.read(&mut buf),
+                            )
+                            .await
+                        };
+                        let state = match res {
+                            Ok(Ok(n)) => {
+                                buf.truncate(n);
+                                let val = Self::socket_bytes_to_value(buf);
+                                ifa_types::value_union::NativeFutureState::Ready(
+                                    bincode::serialize(&val).unwrap_or_default(),
+                                )
+                            }
+                            Ok(Err(e)) => ifa_types::value_union::NativeFutureState::Error(
+                                format!("Read failed: {e}"),
+                            ),
+                            Err(_) => ifa_types::value_union::NativeFutureState::Error(
+                                "Socket read timed out".into(),
+                            ),
+                        };
+                        *cell_clone.write().unwrap_or_else(|e| e.into_inner()) = state;
+                    });
+                    Ok(IfaValue::NativeFuture(cell))
+                }
+                "ko" | "write" => {
+                    let token = match args.first() {
+                        Some(IfaValue::Resource(r)) => **r,
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "otura.write: first arg must be TcpStream resource".into(),
+                            ));
+                        }
                     };
-                    Ok(IfaValue::int(n as i64))
+                    let data = Self::parse_socket_write_bytes(args.get(1))?;
+                    let registry = ctx.resource_registry();
+                    let resource = registry
+                        .get::<crate::odu::otura::TcpStreamResource>(token)
+                        .ok_or_else(|| IfaError::Runtime("TcpStream handle not found".into()))?;
+                    let stream_arc = resource.stream.clone();
+                    let len = data.len();
+                    self.net_runtime().block_on(async move {
+                        use tokio::io::AsyncWriteExt;
+                        let mut stream = stream_arc.lock().await;
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(
+                                crate::odu::otura::DEFAULT_HTTP_TIMEOUT_SECS,
+                            ),
+                            stream.write_all(&data),
+                        )
+                        .await
+                        .map_err(|_| IfaError::IoError("Socket write timed out".into()))?
+                        .map_err(|e| IfaError::IoError(format!("Write failed: {e}")))
+                    })?;
+                    Ok(IfaValue::int(len as i64))
+                }
+                "ko_ni_ifarabale" | "write_async" => {
+                    let token = match args.first() {
+                        Some(IfaValue::Resource(r)) => **r,
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "otura.write_async: first arg must be TcpStream resource".into(),
+                            ));
+                        }
+                    };
+                    let data = Self::parse_socket_write_bytes(args.get(1))?;
+                    let registry = ctx.resource_registry();
+                    let resource = registry
+                        .get::<crate::odu::otura::TcpStreamResource>(token)
+                        .ok_or_else(|| IfaError::Runtime("TcpStream handle not found".into()))?;
+                    let stream_arc = resource.stream.clone();
+                    let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
+                        std::sync::RwLock::new(ifa_types::value_union::NativeFutureState::Pending),
+                    );
+                    let cell_clone = cell.clone();
+                    self.net_runtime().spawn(async move {
+                        use tokio::io::AsyncWriteExt;
+                        let len = data.len();
+                        let res = {
+                            let mut stream = stream_arc.lock().await;
+                            tokio::time::timeout(
+                                std::time::Duration::from_secs(
+                                    crate::odu::otura::DEFAULT_HTTP_TIMEOUT_SECS,
+                                ),
+                                stream.write_all(&data),
+                            )
+                            .await
+                        };
+                        let state = match res {
+                            Ok(Ok(())) => ifa_types::value_union::NativeFutureState::Ready(
+                                bincode::serialize(&IfaValue::int(len as i64)).unwrap_or_default(),
+                            ),
+                            Ok(Err(e)) => ifa_types::value_union::NativeFutureState::Error(
+                                format!("Write failed: {e}"),
+                            ),
+                            Err(_) => ifa_types::value_union::NativeFutureState::Error(
+                                "Socket write timed out".into(),
+                            ),
+                        };
+                        *cell_clone.write().unwrap_or_else(|e| e.into_inner()) = state;
+                    });
+                    Ok(IfaValue::NativeFuture(cell))
                 }
                 "pa" | "close" => {
                     let token = match args.first() {
                         Some(IfaValue::Resource(r)) => **r,
-                        _ => return Err(IfaError::ArgumentError(
-                            "otura.close: first arg must be a network resource".into(),
-                        )),
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "otura.close: first arg must be a network resource".into(),
+                            ));
+                        }
                     };
                     ctx.resource_registry().close(token);
                     Ok(IfaValue::null())
@@ -824,17 +1432,23 @@ impl StdRegistry {
                     let host = args.first().map(|v| v.to_string()).unwrap_or_default();
                     Ok(IfaValue::bool(self.otura().ṣàyẹ̀wò(&host)))
                 }
-                _ => Err(IfaError::Custom(format!("Otura: unknown method '{}'", method))),
+                _ => Err(IfaError::Custom(format!(
+                    "Otura: unknown method '{}'",
+                    method
+                ))),
             }
         }
         #[cfg(not(feature = "network"))]
         {
             let _ = (args, ctx);
-            Err(IfaError::Runtime(format!("Otura requires the network feature (method: {})", method)))
+            Err(IfaError::Runtime(format!(
+                "Otura requires the network feature (method: {})",
+                method
+            )))
         }
     }
 
-#[cfg(feature = "crypto")]
+    #[cfg(feature = "crypto")]
     fn dispatch_irete(&self, method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
         let to_bytes = |val: &IfaValue| -> Vec<u8> {
             match val {
@@ -1034,11 +1648,12 @@ impl StdRegistry {
                 let prompt = args.first().map(|v| v.to_string()).unwrap_or_default();
                 Ok(IfaValue::str(self.irosu().gbo(&prompt)))
             }
-            "log_info" | "log_warn" | "log_error" | "log_debug" => {
+            "log_info" | "log_warn" | "log_error" | "log_debug" | "iroyin" | "ikilo" | "asise"
+            | "ayesi" => {
                 let level = match method {
-                    "log_warn" => "WARN",
-                    "log_error" => "ERROR",
-                    "log_debug" => "DEBUG",
+                    "log_warn" | "ikilo" => "WARN",
+                    "log_error" | "asise" => "ERROR",
+                    "log_debug" | "ayesi" => "DEBUG",
                     _ => "INFO",
                 };
                 let msg = args.first().map(|v| v.to_string()).unwrap_or_default();
@@ -1110,6 +1725,68 @@ impl StdRegistry {
                     "Odi.pa_iwe",
                 )?;
                 self.odi().pa_faili(&path).map(|_| IfaValue::null())
+            }
+            "da_ko" | "copy" => {
+                let src = args.first().map(|v| v.to_string()).unwrap_or_default();
+                let dst = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+                self.require(
+                    &Ofun::ReadFiles {
+                        root: std::path::PathBuf::from(&src),
+                    },
+                    "Odi.copy",
+                )?;
+                self.require(
+                    &Ofun::WriteFiles {
+                        root: std::path::PathBuf::from(&dst),
+                    },
+                    "Odi.copy",
+                )?;
+                self.odi().copy(&src, &dst).map(|n| IfaValue::int(n as i64))
+            }
+            "yi_oruko" | "rename" => {
+                let src = args.first().map(|v| v.to_string()).unwrap_or_default();
+                let dst = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+                self.require(
+                    &Ofun::WriteFiles {
+                        root: std::path::PathBuf::from(&src),
+                    },
+                    "Odi.rename",
+                )?;
+                self.require(
+                    &Ofun::WriteFiles {
+                        root: std::path::PathBuf::from(&dst),
+                    },
+                    "Odi.rename",
+                )?;
+                self.odi().rename(&src, &dst).map(|_| IfaValue::null())
+            }
+            "pa_apoti" | "remove_dir_all" => {
+                let path = args.first().map(|v| v.to_string()).unwrap_or_default();
+                self.require(
+                    &Ofun::WriteFiles {
+                        root: std::path::PathBuf::from(&path),
+                    },
+                    "Odi.remove_dir_all",
+                )?;
+                self.odi().remove_dir_all(&path).map(|_| IfaValue::null())
+            }
+            // Pure path string helpers (no filesystem I/O, no capability required)
+            "darapo_ona" | "path_join" => {
+                let a = args.first().map(|v| v.to_string()).unwrap_or_default();
+                let b = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+                Ok(IfaValue::str(self.odi().path_join(&a, &b)))
+            }
+            "apoti_ona" | "dirname" => {
+                let p = args.first().map(|v| v.to_string()).unwrap_or_default();
+                Ok(IfaValue::str(self.odi().dirname(&p)))
+            }
+            "oruko_faili" | "basename" => {
+                let p = args.first().map(|v| v.to_string()).unwrap_or_default();
+                Ok(IfaValue::str(self.odi().basename(&p)))
+            }
+            "opin_faili" | "ext" => {
+                let p = args.first().map(|v| v.to_string()).unwrap_or_default();
+                Ok(IfaValue::str(self.odi().ext(&p)))
             }
             _ => Err(IfaError::Custom(format!(
                 "Odi: unknown method '{}'",
@@ -1209,6 +1886,19 @@ fn dispatch_ika(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                     .map(IfaValue::str)
                     .collect(),
             ))
+        }
+        "se_deede" | "normalize_nfc" => {
+            let s = args.first().map(|v| v.to_string()).unwrap_or_default();
+            Ok(IfaValue::str(ika.normalize_nfc(&s)))
+        }
+        "iwon_ami" | "grapheme_len" => {
+            let s = args.first().map(|v| v.to_string()).unwrap_or_default();
+            Ok(IfaValue::int(ika.grapheme_len(&s) as i64))
+        }
+        "dogba_ami" | "unicode_eq" => {
+            let a = args.first().map(|v| v.to_string()).unwrap_or_default();
+            let b = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+            Ok(IfaValue::bool(ika.unicode_eq(&a, &b)))
         }
         "nla" | "uppercase" => {
             let s = args.first().map(|v| v.to_string()).unwrap_or_default();
@@ -1501,22 +2191,22 @@ fn dispatch_obara(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
             Ok(IfaValue::float(obara.yika(a, decimals)))
         }
         "iyoku" | "modulo" | "mod" => Ok(IfaValue::float(obara.iyoku(a, b))),
-        "big_add" => {
+        "big_add" | "fikunnla" => {
             let sa = args.first().map(|v| v.to_string()).unwrap_or_default();
             let sb = args.get(1).map(|v| v.to_string()).unwrap_or_default();
             Ok(IfaValue::str(obara.big_add(&sa, &sb)?))
         }
-        "big_sub" => {
+        "big_sub" | "yokunla" => {
             let sa = args.first().map(|v| v.to_string()).unwrap_or_default();
             let sb = args.get(1).map(|v| v.to_string()).unwrap_or_default();
             Ok(IfaValue::str(obara.big_sub(&sa, &sb)?))
         }
-        "big_mul" => {
+        "big_mul" | "isodipuponla" => {
             let sa = args.first().map(|v| v.to_string()).unwrap_or_default();
             let sb = args.get(1).map(|v| v.to_string()).unwrap_or_default();
             Ok(IfaValue::str(obara.big_mul(&sa, &sb)?))
         }
-        "big_cmp" => {
+        "big_cmp" | "fiwenla" => {
             let sa = args.first().map(|v| v.to_string()).unwrap_or_default();
             let sb = args.get(1).map(|v| v.to_string()).unwrap_or_default();
             Ok(IfaValue::int(obara.big_cmp(&sa, &sb)?))
@@ -1557,6 +2247,8 @@ struct OsaChannelResource {
 }
 
 struct OsaMutexResource(std::sync::Mutex<ifa_types::shared::IfaShared>);
+
+struct OsaRwLockResource(std::sync::RwLock<ifa_types::shared::IfaShared>);
 
 fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaResult<IfaValue> {
     match method {
@@ -1646,17 +2338,11 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
             ctx.actor_send(&actor, value)?;
             Ok(IfaValue::null())
         }
-        "duro" | "await" => {
-            match args.into_iter().next() {
-                Some(v @ (IfaValue::Future(_) | IfaValue::NativeFuture(_))) => {
-                    ctx.await_value(&v)
-                }
-                Some(other) => Ok(other),
-                None => Err(IfaError::ArgumentError(
-                    "Osa.duro expects a Future".into(),
-                )),
-            }
-        }
+        "duro" | "await" => match args.into_iter().next() {
+            Some(v @ (IfaValue::Future(_) | IfaValue::NativeFuture(_))) => ctx.await_value(&v),
+            Some(other) => Ok(other),
+            None => Err(IfaError::ArgumentError("Osa.duro expects a Future".into())),
+        },
         "jeki" | "yield" => {
             std::thread::yield_now();
             Ok(IfaValue::null())
@@ -1793,6 +2479,116 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                 },
                 IfaValue::Future(_) => ctx.await_value(&target),
                 other => Ok(other),
+            }
+        }
+        "kaka" | "rwlock" => {
+            let initial = args.first().cloned().unwrap_or(IfaValue::Null).freeze()?;
+            let token = ctx
+                .resource_registry()
+                .register(OsaRwLockResource(std::sync::RwLock::new(initial)));
+            Ok(IfaValue::Resource(std::sync::Arc::new(token)))
+        }
+        "kaka_ka" | "rlock_get" => {
+            let token = match args.first() {
+                Some(IfaValue::Resource(r)) => **r,
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Osa.rlock_get: first arg must be an rwlock resource".into(),
+                    ));
+                }
+            };
+            let registry = ctx.resource_registry();
+            let rw = registry
+                .get::<OsaRwLockResource>(token)
+                .ok_or_else(|| IfaError::Runtime("RwLock handle not found".into()))?;
+            let guard =
+                rw.0.read()
+                    .map_err(|_| IfaError::Runtime("RwLock poisoned".into()))?;
+            Ok(guard.thaw())
+        }
+        "kaka_ko" | "wlock_set" => {
+            let token = match args.first() {
+                Some(IfaValue::Resource(r)) => **r,
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Osa.wlock_set: first arg must be an rwlock resource".into(),
+                    ));
+                }
+            };
+            let val = args.get(1).cloned().unwrap_or(IfaValue::Null).freeze()?;
+            let registry = ctx.resource_registry();
+            let rw = registry
+                .get::<OsaRwLockResource>(token)
+                .ok_or_else(|| IfaError::Runtime("RwLock handle not found".into()))?;
+            let mut guard =
+                rw.0.write()
+                    .map_err(|_| IfaError::Runtime("RwLock poisoned".into()))?;
+            *guard = val;
+            Ok(IfaValue::null())
+        }
+        "ije" | "race" => {
+            let list = match args.first() {
+                Some(IfaValue::List(l)) => l.clone(),
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Osa.race expects a list of futures".into(),
+                    ));
+                }
+            };
+            if list.is_empty() {
+                return Ok(IfaValue::Null);
+            }
+            loop {
+                // Deterministic tie-break: check in index order 0..len
+                for (idx, item) in list.iter().enumerate() {
+                    match item {
+                        IfaValue::Future(cell) => {
+                            let state = cell
+                                .read()
+                                .map_err(|_| IfaError::Runtime("Future lock poisoned".into()))?
+                                .clone();
+                            if let ifa_types::value_union::FutureState::Ready(val) = state {
+                                let mut out = std::collections::HashMap::new();
+                                out.insert("index".to_string(), IfaValue::int(idx as i64));
+                                out.insert("value".to_string(), val);
+                                return Ok(IfaValue::map(out));
+                            }
+                        }
+                        IfaValue::NativeFuture(cell) => {
+                            let state = cell
+                                .read()
+                                .map_err(|_| {
+                                    IfaError::Runtime("Native future lock poisoned".into())
+                                })?
+                                .clone();
+                            match state {
+                                ifa_types::value_union::NativeFutureState::Ready(bytes) => {
+                                    let val: IfaValue =
+                                        bincode::deserialize(&bytes).map_err(|e| {
+                                            IfaError::Runtime(format!(
+                                                "NativeFuture deserialize failed: {e}"
+                                            ))
+                                        })?;
+                                    let mut out = std::collections::HashMap::new();
+                                    out.insert("index".to_string(), IfaValue::int(idx as i64));
+                                    out.insert("value".to_string(), val);
+                                    return Ok(IfaValue::map(out));
+                                }
+                                ifa_types::value_union::NativeFutureState::Error(err) => {
+                                    return Err(IfaError::Runtime(err));
+                                }
+                                ifa_types::value_union::NativeFutureState::Pending => {}
+                            }
+                        }
+                        other => {
+                            let mut out = std::collections::HashMap::new();
+                            out.insert("index".to_string(), IfaValue::int(idx as i64));
+                            out.insert("value".to_string(), other.clone());
+                            return Ok(IfaValue::map(out));
+                        }
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
             }
         }
         _ => Err(IfaError::Custom(format!(
@@ -2562,10 +3358,13 @@ impl StdRegistry {
                         .esu
                         .ju_match(|c| matches!(c, crate::sandbox_shim::Ofun::Crypto)),
                     s if s.starts_with("bridge:") => {
-                        let lang = s[7..].to_string();
+                        let spec = &s[7..];
+                        let (lang, tgt) = spec.split_once(':').unwrap_or((spec, "*"));
+                        let lang = lang.to_string();
+                        let tgt = tgt.to_string();
                         self.esu.ju_match(move |c| {
-                            if let crate::sandbox_shim::Ofun::Bridge { language } = c {
-                                language == &lang
+                            if let crate::sandbox_shim::Ofun::Bridge { language, target } = c {
+                                language == &lang && (tgt == "*" || target == &tgt)
                             } else {
                                 false
                             }
@@ -2602,8 +3401,12 @@ impl StdRegistry {
                             crate::sandbox_shim::Ofun::Random => "random".to_string(),
                             crate::sandbox_shim::Ofun::Stdio => "stdio".to_string(),
                             crate::sandbox_shim::Ofun::Crypto => "crypto".to_string(),
-                            crate::sandbox_shim::Ofun::Bridge { language } => {
-                                format!("bridge:{}", language)
+                            crate::sandbox_shim::Ofun::Bridge { language, target } => {
+                                if target == "*" {
+                                    format!("bridge:{}", language)
+                                } else {
+                                    format!("bridge:{}:{}", language, target)
+                                }
                             }
                         };
                         IfaValue::str(s)
@@ -2741,5 +3544,31 @@ mod tests {
         .expect("par_reduce should succeed");
 
         assert_eq!(result, IfaValue::float(7.0));
+    }
+
+    #[cfg(feature = "network")]
+    #[test]
+    fn otura_socket_binary_write_and_read_helpers() {
+        let raw = StdRegistry::parse_socket_write_bytes(Some(&IfaValue::list(vec![
+            IfaValue::int(0x48),
+            IfaValue::int(0x69),
+            IfaValue::int(0xFF),
+        ])))
+        .expect("valid byte list");
+        assert_eq!(raw, vec![0x48, 0x69, 0xFF]);
+
+        assert!(
+            StdRegistry::parse_socket_write_bytes(Some(&IfaValue::list(vec![IfaValue::int(256)])))
+                .is_err()
+        );
+
+        assert_eq!(
+            StdRegistry::socket_bytes_to_value(b"OK".to_vec()),
+            IfaValue::str("OK")
+        );
+        assert_eq!(
+            StdRegistry::socket_bytes_to_value(vec![0xFF, 0x00]),
+            IfaValue::list(vec![IfaValue::int(0xFF), IfaValue::int(0x00)])
+        );
     }
 }

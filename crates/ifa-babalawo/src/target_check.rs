@@ -23,7 +23,10 @@ pub fn check_statement_target(stmt: &Statement, target: &Target, baba: &mut Baba
             if !target.allows_exceptions() {
                 baba.error(
                     "EMBEDDED_FEATURE",
-                    &format!("Try/Catch exception handling is not supported on target '{:?}'", target),
+                    &format!(
+                        "Try/Catch exception handling is not supported on target '{:?}'",
+                        target
+                    ),
                     file,
                     span.line,
                     span.column,
@@ -34,7 +37,10 @@ pub fn check_statement_target(stmt: &Statement, target: &Target, baba: &mut Baba
             if !target.allows_exceptions() {
                 baba.error(
                     "EMBEDDED_FEATURE",
-                    &format!("Throw statements are not supported on target '{:?}'", target),
+                    &format!(
+                        "Throw statements are not supported on target '{:?}'",
+                        target
+                    ),
                     file,
                     span.line,
                     span.column,
@@ -61,7 +67,10 @@ pub fn check_expression_target(
             if !target.allows_strings() {
                 baba.error(
                     "EMBEDDED_FEATURE",
-                    &format!("Dynamic interpolated strings are not supported on target '{:?}'", target),
+                    &format!(
+                        "Dynamic interpolated strings are not supported on target '{:?}'",
+                        target
+                    ),
                     file,
                     span.line,
                     span.column,
@@ -115,11 +124,28 @@ pub fn check_expression_target(
                 );
             }
         }
+        ExprKind::OduCall(call) => {
+            if !target.allows_odu_domain(call.domain) {
+                baba.error(
+                    "EMBEDDED_FEATURE",
+                    &format!(
+                        "Odù domain '{:?}' is not enabled in target manifest '{:?}'",
+                        call.domain, target
+                    ),
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+        }
         ExprKind::Await(_) => {
             if !target.allows_async() {
                 baba.error(
                     "EMBEDDED_FEATURE",
-                    &format!("Async/Await syntax is not supported on target '{:?}'", target),
+                    &format!(
+                        "Async/Await syntax is not supported on target '{:?}'",
+                        target
+                    ),
                     file,
                     span.line,
                     span.column,

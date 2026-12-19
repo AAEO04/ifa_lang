@@ -22,10 +22,10 @@ pub fn tap(vm: &mut IfaVM, bytecode: &Bytecode) -> IfaResult<OpCode> {
         ifa_types::gc::collect_cycles();
     }
 
-    if let Some(ref mut fuel) = vm.fuel {
-        if let Err((budget, spent)) = fuel.consume(1) {
-            return Err(IfaError::FuelExhausted { budget, spent });
-        }
+    if let Some(ref mut fuel) = vm.fuel
+        && let Err((budget, spent)) = fuel.consume(1)
+    {
+        return Err(IfaError::FuelExhausted { budget, spent });
     }
     vm.ticks = vm.ticks.wrapping_add(1);
 

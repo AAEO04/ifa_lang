@@ -196,7 +196,7 @@ impl EmbeddedCodegen {
                     let next_idx = self.locals.len();
                     if next_idx >= 32 {
                         return Err(
-                            "Too many local variables for embedded target (max 32)".to_string(),
+                            "Too many local variables for embedded target (max 32)".to_string()
                         );
                     }
                     let idx = next_idx as u8;
@@ -319,10 +319,7 @@ impl EmbeddedCodegen {
                 self.emit(OpCode::Return)?;
             }
             Statement::EseDef {
-                name,
-                params,
-                body,
-                ..
+                name, params, body, ..
             } => {
                 let fn_entry = self.bytecode.len();
                 self.functions.insert(name.clone(), fn_entry);
@@ -451,12 +448,17 @@ impl EmbeddedCodegen {
             }
             (OduDomain::Oyeku, "sun" | "duro" | "sleep") => {
                 if call.args.len() != 1 {
-                    return Err("Oyeku.sun expects 1 constant millisecond duration on embedded".to_string());
+                    return Err(
+                        "Oyeku.sun expects 1 constant millisecond duration on embedded".to_string(),
+                    );
                 }
                 let ms = match &call.args[0].kind {
                     ExprKind::Int(v) => u32::try_from(*v)
                         .map_err(|_| "Sleep duration out of u32 range".to_string())?,
-                    _ => return Err("Oyeku.sun requires an integer literal duration on embedded".to_string()),
+                    _ => {
+                        return Err("Oyeku.sun requires an integer literal duration on embedded"
+                            .to_string());
+                    }
                 };
                 self.emit(OpCode::Yield)?;
                 self.emit_u32(ms.saturating_mul(1000));
@@ -478,14 +480,18 @@ impl EmbeddedCodegen {
         match &expr.kind {
             ExprKind::Int(val) => {
                 let v = i32::try_from(*val).map_err(|_| {
-                    format!("Integer literal {} out of i32 range for embedded target", val)
+                    format!(
+                        "Integer literal {} out of i32 range for embedded target",
+                        val
+                    )
                 })?;
                 self.emit(OpCode::PushInt)?;
                 self.emit_i32(v);
             }
             ExprKind::Float(val) => {
                 self.emit(OpCode::PushFloat)?;
-                self.bytecode.extend_from_slice(&(*val as f32).to_le_bytes());
+                self.bytecode
+                    .extend_from_slice(&(*val as f32).to_le_bytes());
             }
             ExprKind::Bool(true) => {
                 self.emit(OpCode::PushTrue)?;

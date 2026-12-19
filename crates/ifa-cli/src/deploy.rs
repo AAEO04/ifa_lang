@@ -88,7 +88,13 @@ pub fn scan_and_generate(path: &Path) -> Result<()> {
             Ofun::Time => println!("time = true"),
             Ofun::Random => println!("random = true"),
             Ofun::Stdio => println!("stdio = true"),
-            Ofun::Bridge { language } => println!("bridge = [\"{}\"]", language),
+            Ofun::Bridge { language, target } => {
+                if target == "*" {
+                    println!("bridge = [\"{}\"]", language);
+                } else {
+                    println!("bridge = [\"{}:{}\"]", language, target);
+                }
+            }
             Ofun::Execute { programs } => println!("execute = {:?}", programs),
             _ => {}
         }

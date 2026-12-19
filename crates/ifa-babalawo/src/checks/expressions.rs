@@ -13,15 +13,6 @@ pub(crate) fn check_expression(
 
     match &expr.kind {
         ExprKind::Identifier(name) => {
-            if ctx.iwa_engine.is_mutably_borrowed(name) {
-                baba.error(
-                    "BORROW_ERROR",
-                    &format!("Cannot read '{}' because it is mutably borrowed", name),
-                    file,
-                    span.line,
-                    span.column,
-                );
-            }
             ctx.use_var(name);
 
             // H1: Check for use-after-move before any other checks.
@@ -154,6 +145,24 @@ pub(crate) fn check_expression(
         ExprKind::List(items) => {
             for item in items {
                 check_expression(item, ctx, baba, file, span);
+                if expr_ptr_origin(item, ctx).is_some_and(|d| d > 0) {
+                    baba.error(
+                        "REGION_ESCAPE",
+                        "Second-class pointer cannot be stored in a List",
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
+                if is_active_view_expr(item, ctx) {
+                    baba.error(
+                        "VIEW_ESCAPE",
+                        "Second-class buffer view cannot be stored in a List",
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
             }
         }
 
@@ -161,12 +170,36 @@ pub(crate) fn check_expression(
             for (k, v) in entries {
                 check_expression(k, ctx, baba, file, span);
                 check_expression(v, ctx, baba, file, span);
+                if expr_ptr_origin(v, ctx).is_some_and(|d| d > 0) {
+                    baba.error(
+                        "REGION_ESCAPE",
+                        "Second-class pointer cannot be stored in a Map",
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
+                if is_active_view_expr(v, ctx) {
+                    baba.error(
+                        "VIEW_ESCAPE",
+                        "Second-class buffer view cannot be stored in a Map",
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
             }
         }
 
         ExprKind::Index { object, index, .. } => {
             check_expression(object, ctx, baba, file, span);
             check_expression(&index, ctx, baba, file, span);
+            if ctx.in_ailewu
+                && let ExprKind::Identifier(buf) = &object.kind
+                && let Err(msg) = ctx.iwa_engine.check_buffer_access(buf, false)
+            {
+                baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
+            }
         }
 
         ExprKind::Iso(inner) => {
@@ -178,17 +211,7 @@ pub(crate) fn check_expression(
             let inner_peeled = &**inner;
 
             if let ExprKind::Identifier(name) = &inner_peeled.kind {
-                if ctx.iwa_engine.is_borrowed(name) {
-                    baba.error(
-                        "MOVE_WHILE_BORROWED",
-                        &format!("Cannot move '{}' while it is borrowed", name),
-                        file,
-                        span.line,
-                        span.column,
-                    );
-                } else {
-                    ctx.move_tracker.record_move(name, span.line, span.column);
-                }
+                ctx.move_tracker.record_move(name, span.line, span.column);
             }
 
             // H2: Enforce acyclic uniquely-owned data for yanda
@@ -299,9 +322,42 @@ pub(crate) fn check_expression(
             check_unsafe_ffi_call(call, baba, file, span);
             check_escape_hazards(call, ctx, baba, file, span);
 
+            if call.domain == ifa_types::OduDomain::Osa
+                && (call.method == "ise" || call.method == "send")
+                && call
+                    .args
+                    .iter()
+                    .any(|a| expr_ptr_origin(a, ctx).is_some_and(|d| d > 0))
+            {
+                baba.error(
+                    "REGION_ESCAPE",
+                    "Second-class pointer cannot be sent across Osa/actors",
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+            if call.domain == ifa_types::OduDomain::Osa
+                && (call.method == "ise" || call.method == "send")
+                && call.args.iter().any(|a| is_active_view_expr(a, ctx))
+            {
+                baba.error(
+                    "VIEW_ESCAPE",
+                    "Second-class buffer view cannot be sent across Osa/actors",
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+            if ctx.in_ailewu {
+                handle_view_odu_call(call, None, ctx, baba, file, span);
+            }
+
             // Validate domain method
             if !call.domain.is_reserved() {
-                if let Some(_err_msg) = crate::metadata::validate_odu_call(&call.domain, &call.method) {
+                if let Some(_err_msg) =
+                    crate::metadata::validate_odu_call(&call.domain, &call.method)
+                {
                     baba.error(
                         "UNKNOWN_MODULE_METHOD",
                         &format!(
@@ -431,12 +487,48 @@ pub(crate) fn check_expression(
             }
         }
 
+        ExprKind::Try(inner) => {
+            check_expression(inner, ctx, baba, file, span);
+            if let Some(inferred) = infer_expression_type(inner, ctx)
+                && matches!(
+                    inferred,
+                    TypeHint::Int
+                        | TypeHint::Float
+                        | TypeHint::Str
+                        | TypeHint::Bool
+                        | TypeHint::List
+                        | TypeHint::Map
+                )
+            {
+                baba.warning(
+                    "TRY_ON_NON_RESULT",
+                    &format!(
+                        "'?' applied to non-Result expression of type {:?}; this is a silent no-op at runtime",
+                        inferred
+                    ),
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+        }
+
         ExprKind::Await(inner) => {
             // §ASYNC_SAFETY: reti (await) is only valid inside a daro (async) function.
             if !ctx.in_async_function {
                 baba.error(
                     "AWAIT_OUTSIDE_ASYNC",
                     "'reti' (await) used outside an async function. Declare function with 'daro ese' to use await.",
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+
+            if ctx.in_ailewu && ctx.iwa_engine.has_active_views() {
+                baba.error(
+                    "VIEW_CONFLICT",
+                    "Active buffer view cannot be held across an await suspension point",
                     file,
                     span.line,
                     span.column,
@@ -520,6 +612,15 @@ pub(crate) fn check_expression(
         }
 
         ExprKind::Call { name, args } => {
+            if name == "alloc" && !ctx.in_ailewu {
+                baba.error(
+                    "UNSAFE_OUTSIDE_AILEWU",
+                    "'alloc' is only allowed inside an 'ailewu' block",
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
             ctx.use_var(name);
 
             // Check visibility
@@ -551,96 +652,66 @@ pub(crate) fn check_expression(
                 }
             }
         }
-        ExprKind::UnaryOp { expr, op } => {
-            let mut is_address_of_id = false;
-            let mut target_name = None;
-
-            if matches!(
-                op,
-                ifa_types::ast::UnaryOperator::AddressOf
-                    | ifa_types::ast::UnaryOperator::AddressOfMut
-            ) {
-                let inner = &**expr;
-
-                if let ExprKind::Identifier(name) = &inner.kind {
-                    is_address_of_id = true;
-                    target_name = Some(name.clone());
+        ExprKind::UnaryOp { expr, op } => match op {
+            ifa_types::ast::UnaryOperator::AddressOfMut => {
+                baba.error(
+                    "UNSUPPORTED_BORROW",
+                    "Mutable address-of (&mut) is not supported in hosted mode",
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+            ifa_types::ast::UnaryOperator::AddressOf => {
+                if !matches!(&expr.kind, ExprKind::Int(_)) {
+                    baba.error(
+                        "UNSUPPORTED_BORROW",
+                        "Only literal addresses are supported for AddressOf (&) in hosted mode",
+                        file,
+                        span.line,
+                        span.column,
+                    );
                 }
             }
-
-            if !is_address_of_id {
+            _ => {
                 check_expression(&expr, ctx, baba, file, span);
-            } else if let Some(name) = target_name {
-                // We still need to check if it's undefined
-                if !ctx.defined_vars.contains_key(AsRef::<str>::as_ref(&name)) && !is_builtin(&name)
+            }
+        },
+        ExprKind::Lambda { params, body } => {
+            for (var, &origin) in &ctx.var_ptr_origin {
+                if origin > 0
+                    && !params.iter().any(|p| p.name == *var)
+                    && body.iter().any(|s| statement_uses_var(s, var))
                 {
                     baba.error(
-                        "UNDEFINED_VARIABLE",
-                        &format!("Variable '{}' used before declaration", name),
+                        "REGION_ESCAPE",
+                        &format!(
+                            "Second-class pointer '{}' (epoch depth {}) cannot be captured by a closure",
+                            var, origin
+                        ),
                         file,
                         span.line,
                         span.column,
                     );
-                }
-
-                if ctx.iso_vars.contains(AsRef::<str>::as_ref(&name)) {
-                    baba.error(
-                        "ISO_ALIAS_HAZARD",
-                        &format!("Cannot create reference to 'iso' variable '{}'", name),
-                        file,
-                        span.line,
-                        span.column,
-                    );
-                } else {
-                    if *op == ifa_types::ast::UnaryOperator::AddressOfMut {
-                        if let Err(err) = ctx.iwa_engine.borrow_mut(&name, span.line, span.column) {
-                            match err {
-                                crate::iwa::BorrowError::AlreadyMutablyBorrowed {
-                                    existing_line,
-                                    ..
-                                } => {
-                                    baba.error(
-                                        "BORROW_ERROR",
-                                        &format!("Cannot mutably borrow '{}' because it is already mutably borrowed at line {}.\nState transition history:\n  - {} (line {})\n  - Borrowed (Mutable) (line {})", name, existing_line, name, span.line, existing_line),
-                                        file,
-                                        span.line,
-                                        span.column,
-                                    );
-                                }
-                                crate::iwa::BorrowError::ImmutableBorrowExists {
-                                    existing_line,
-                                    ..
-                                } => {
-                                    baba.error(
-                                        "BORROW_ERROR",
-                                        &format!("Cannot mutably borrow '{}' because it is already immutably borrowed at line {}.", name, existing_line),
-                                        file,
-                                        span.line,
-                                        span.column,
-                                    );
-                                }
-                                _ => {}
-                            }
-                        }
-                    } else {
-                        if let Err(crate::iwa::BorrowError::AlreadyMutablyBorrowed {
-                            existing_line,
-                            ..
-                        }) = ctx.iwa_engine.borrow(&name, span.line, span.column)
-                        {
-                            baba.error(
-                                "BORROW_ERROR",
-                                &format!("Cannot borrow '{}' because it is already mutably borrowed at line {}.", name, existing_line),
-                                file,
-                                span.line,
-                                span.column,
-                            );
-                        }
-                    }
                 }
             }
-        }
-        ExprKind::Lambda { params, body } => {
+            for view in &ctx.iwa_engine.view_ledger {
+                if let Some(ref var) = view.view_var
+                    && !params.iter().any(|p| p.name == *var)
+                    && body.iter().any(|s| statement_uses_var(s, var))
+                {
+                    baba.error(
+                        "VIEW_ESCAPE",
+                        &format!(
+                            "Second-class buffer view '{}' cannot be captured by a closure",
+                            var
+                        ),
+                        file,
+                        span.line,
+                        span.column,
+                    );
+                }
+            }
             for param in params {
                 // If in parallel body, lambda params are parallel locals
                 if ctx.in_parallel_body {
@@ -648,9 +719,12 @@ pub(crate) fn check_expression(
                 }
                 ctx.define_var(&param.name, span.clone(), Visibility::Private);
             }
+            let prev_fn_epoch = ctx.fn_epoch_depth;
+            ctx.fn_epoch_depth = ctx.epoch_depth;
             for stmt in body {
                 check_statement(stmt, ctx, baba, file);
             }
+            ctx.fn_epoch_depth = prev_fn_epoch;
         }
 
         _ => {}
@@ -715,6 +789,186 @@ pub(crate) fn check_escape_hazards(
     }
 }
 
+/// Returns true if `expr` refers to an active second-class buffer view.
+pub(crate) fn is_active_view_expr(expr: &Expression, ctx: &LintContext) -> bool {
+    matches!(&expr.kind, ExprKind::Identifier(name) if ctx.iwa_engine.is_active_view(name))
+}
+
+fn handle_view_odu_call(
+    call: &ifa_types::ast::OduCall,
+    view_var: Option<String>,
+    ctx: &mut LintContext,
+    baba: &mut Babalawo,
+    file: &str,
+    span: &Span,
+) {
+    if call.domain == ifa_types::OduDomain::Odi
+        && (call.method == "mmap" || call.method == "mmap_mut")
+    {
+        let mode = if call.method == "mmap_mut" {
+            crate::iwa::ViewMode::WriteView
+        } else {
+            crate::iwa::ViewMode::ReadView
+        };
+        if let Some(ExprKind::Identifier(buf)) = call.args.first().map(|a| &a.kind)
+            && let Err(msg) = ctx.iwa_engine.acquire_view(
+                view_var,
+                buf,
+                mode,
+                span.line,
+                span.column,
+                ctx.epoch_depth,
+            )
+        {
+            baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
+        }
+    } else if (call.domain == ifa_types::OduDomain::Cpu || call.domain == ifa_types::OduDomain::Gpu)
+        && (call.method == "launch" || call.method == "dispatch")
+    {
+        for arg in &call.args {
+            if let ExprKind::Identifier(buf) = &arg.kind
+                && let Err(msg) = ctx.iwa_engine.acquire_view(
+                    None,
+                    buf,
+                    crate::iwa::ViewMode::DeviceInFlight,
+                    span.line,
+                    span.column,
+                    ctx.epoch_depth,
+                )
+            {
+                baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
+            }
+        }
+    } else if (call.domain == ifa_types::OduDomain::Cpu || call.domain == ifa_types::OduDomain::Gpu)
+        && call.method == "sync"
+    {
+        ctx.iwa_engine.release_device_views();
+    }
+}
+
+/// Handle view-acquiring or view-releasing expressions in `ailewu`.
+pub(crate) fn check_view_expr(
+    expr: &Expression,
+    view_var: Option<String>,
+    ctx: &mut LintContext,
+    baba: &mut Babalawo,
+    file: &str,
+    span: &Span,
+) {
+    if !ctx.in_ailewu {
+        return;
+    }
+    match &expr.kind {
+        ExprKind::Call { name, args } => {
+            if name == "alloc" && !ctx.in_ailewu {
+                baba.error(
+                    "UNSAFE_OUTSIDE_AILEWU",
+                    "'alloc' is only allowed inside an 'ailewu' block",
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+            if name == "read_view" || name == "write_view" {
+                let mode = if name == "write_view" {
+                    crate::iwa::ViewMode::WriteView
+                } else {
+                    crate::iwa::ViewMode::ReadView
+                };
+                if let Some(ExprKind::Identifier(buf)) = args.first().map(|a| &a.kind)
+                    && let Err(msg) = ctx.iwa_engine.acquire_view(
+                        view_var,
+                        buf,
+                        mode,
+                        span.line,
+                        span.column,
+                        ctx.epoch_depth,
+                    )
+                {
+                    baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
+                }
+            } else if name == "release_view" || name == "release" {
+                if let Some(ExprKind::Identifier(v)) = args.first().map(|a| &a.kind) {
+                    ctx.iwa_engine.release_view(v);
+                }
+            } else if name == "gpu_launch" {
+                for arg in args {
+                    if let ExprKind::Identifier(buf) = &arg.kind
+                        && let Err(msg) = ctx.iwa_engine.acquire_view(
+                            None,
+                            buf,
+                            crate::iwa::ViewMode::DeviceInFlight,
+                            span.line,
+                            span.column,
+                            ctx.epoch_depth,
+                        )
+                    {
+                        baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
+                    }
+                }
+            } else if name == "gpu_sync" {
+                ctx.iwa_engine.release_device_views();
+            }
+        }
+        ExprKind::OduCall(call) => {
+            if view_var.is_some() {
+                handle_view_odu_call(call, view_var, ctx, baba, file, span);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Infer the epoch origin depth of a pointer expression, if it produces a second-class pointer.
+pub(crate) fn expr_ptr_origin(expr: &Expression, ctx: &LintContext) -> Option<usize> {
+    match &expr.kind {
+        ExprKind::Identifier(name) => ctx.var_ptr_origin.get(name).copied(),
+        ExprKind::BinaryOp { left, op, right } => match op {
+            ifa_types::ast::BinaryOperator::Add => {
+                match (expr_ptr_origin(left, ctx), expr_ptr_origin(right, ctx)) {
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                    (Some(a), None) => Some(a),
+                    (None, Some(b)) => Some(b),
+                    (None, None) => None,
+                }
+            }
+            ifa_types::ast::BinaryOperator::Sub => expr_ptr_origin(left, ctx),
+            _ => None,
+        },
+        ExprKind::Call { name, args } => {
+            if ctx.in_ailewu && (name == "alloc" || name == "opon_alloc") {
+                Some(ctx.epoch_depth)
+            } else {
+                args.iter().filter_map(|a| expr_ptr_origin(a, ctx)).max()
+            }
+        }
+        ExprKind::OduCall(call) => {
+            if ctx.in_ailewu
+                && call.domain == ifa_types::OduDomain::Ogunda
+                && (call.method == "ge" || call.method == "alloc" || call.method == "da")
+            {
+                Some(ctx.epoch_depth)
+            } else {
+                call.args
+                    .iter()
+                    .filter_map(|a| expr_ptr_origin(a, ctx))
+                    .max()
+            }
+        }
+        ExprKind::UnaryOp {
+            op: ifa_types::ast::UnaryOperator::AddressOf,
+            expr,
+        } => {
+            if matches!(&expr.kind, ExprKind::Int(_)) {
+                Some(0)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
 /// Check if an expression uses a variable
 pub(crate) fn expression_uses_var(expr: &Expression, var_name: &str) -> bool {
     match &expr.kind {
@@ -722,10 +976,56 @@ pub(crate) fn expression_uses_var(expr: &Expression, var_name: &str) -> bool {
         ExprKind::BinaryOp { left, right, .. } => {
             expression_uses_var(left, var_name) || expression_uses_var(right, var_name)
         }
+        ExprKind::UnaryOp { expr, .. } => expression_uses_var(expr, var_name),
+        ExprKind::Call { args, .. } => args.iter().any(|a| expression_uses_var(a, var_name)),
+        ExprKind::OduCall(call) => call.args.iter().any(|a| expression_uses_var(a, var_name)),
         ExprKind::List(items) => items.iter().any(|i| expression_uses_var(i, var_name)),
+        ExprKind::Map(entries) => entries
+            .iter()
+            .any(|(k, v)| expression_uses_var(k, var_name) || expression_uses_var(v, var_name)),
         ExprKind::Index { object, index, .. } => {
             expression_uses_var(object, var_name) || expression_uses_var(index, var_name)
         }
+        _ => false,
+    }
+}
+
+/// Check if a statement uses a variable (used for closure capture checks)
+pub(crate) fn statement_uses_var(stmt: &Statement, var_name: &str) -> bool {
+    match stmt {
+        Statement::Expr { expr, .. } => expression_uses_var(expr, var_name),
+        Statement::VarDecl { value, .. } => expression_uses_var(value, var_name),
+        Statement::Assignment { value, .. } => expression_uses_var(value, var_name),
+        Statement::Return { value, .. } => value
+            .as_ref()
+            .is_some_and(|v| expression_uses_var(v, var_name)),
+        Statement::Throw { value, .. } => expression_uses_var(value, var_name),
+        Statement::If {
+            condition,
+            then_body,
+            else_body,
+            ..
+        } => {
+            expression_uses_var(condition, var_name)
+                || then_body.iter().any(|s| statement_uses_var(s, var_name))
+                || else_body
+                    .as_ref()
+                    .is_some_and(|b| b.iter().any(|s| statement_uses_var(s, var_name)))
+        }
+        Statement::While {
+            condition, body, ..
+        } => {
+            expression_uses_var(condition, var_name)
+                || body.iter().any(|s| statement_uses_var(s, var_name))
+        }
+        Statement::For { iterable, body, .. } => {
+            expression_uses_var(iterable, var_name)
+                || body.iter().any(|s| statement_uses_var(s, var_name))
+        }
+        Statement::Ebo { body, .. } => body
+            .as_ref()
+            .is_some_and(|b| b.iter().any(|s| statement_uses_var(s, var_name))),
+        Statement::Ailewu { body, .. } => body.iter().any(|s| statement_uses_var(s, var_name)),
         _ => false,
     }
 }

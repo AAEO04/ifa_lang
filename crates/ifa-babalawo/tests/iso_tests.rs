@@ -18,8 +18,8 @@ fn test_iso_alias_hazard() {
     assert!(
         baba.diagnostics
             .iter()
-            .any(|d| d.error.code == "ISO_ALIAS_HAZARD"),
-        "Expected ISO_ALIAS_HAZARD but got {:?}",
+            .any(|d| d.error.code == "UNSUPPORTED_BORROW"),
+        "Expected UNSUPPORTED_BORROW but got {:?}",
         baba.diagnostics
     );
 }
@@ -36,8 +36,8 @@ fn test_iso_alias_hazard_mut() {
     assert!(
         baba.diagnostics
             .iter()
-            .any(|d| d.error.code == "ISO_ALIAS_HAZARD"),
-        "Expected ISO_ALIAS_HAZARD but got {:?}",
+            .any(|d| d.error.code == "UNSUPPORTED_BORROW"),
+        "Expected UNSUPPORTED_BORROW but got {:?}",
         baba.diagnostics
     );
 }

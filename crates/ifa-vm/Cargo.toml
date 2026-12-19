@@ -37,8 +37,6 @@ num_cpus = "1.16"
 # Sandbox is only for native builds (not WASM)
 ifa-sandbox = { path = "../ifa-sandbox", optional = true }
 
-ifa-infra = { path = "../ifa-infra" }
-
 # Error handling
 thiserror.workspace = true
 eyre.workspace = true

@@ -44,6 +44,9 @@ pub struct CallFrame {
     /// Memoization cache key `(fn_start_ip, serialized_args)` for `ìrántí` functions.
     #[serde(skip)]
     pub memo_key: Option<(usize, Vec<u8>)>,
+    /// Active epoch stack depth when this frame was entered.
+    #[serde(default)]
+    pub epoch_depth: usize,
 }
 
 /// Resolved stack frame entry for debugging and stack traces (ordered innermost -> outermost).
@@ -74,6 +77,7 @@ impl CallFrame {
             async_return,
             fn_data,
             memo_key: None,
+            epoch_depth: 0,
         }
     }
 }
@@ -94,6 +98,9 @@ pub struct RecoveryFrame {
     /// After control has entered catch, the frame remains only to ensure
     /// `nipari` still runs on return/throw/error from the catch body.
     pub can_catch: bool,
+    /// Active epoch stack depth when this try block was entered.
+    #[serde(default)]
+    pub epoch_depth: usize,
 }
 
 /// Typed continuation stored when a `Return` or `Throw` is intercepted
@@ -218,10 +225,6 @@ pub struct IfaVM {
     #[serde(skip)]
     pub actor_id: Option<u64>,
 
-    /// Active epoch cleanups to manage reactivity subscription lifespans
-    #[serde(skip)]
-    pub epoch_guards: Vec<crate::idahun::EpochCleanupGuard>,
-
     /// Spiritual Capacity/Time Limit (Ori limit)
     #[serde(skip)]
     pub ori_limit: Option<u64>,
@@ -238,6 +241,10 @@ pub struct IfaVM {
     #[serde(skip)]
     pub witness: Option<crate::witness::WitnessLog>,
 
+    /// Set by host bridge functions marked `is_secret` so `WitnessLog` redacts the return value.
+    #[serde(skip)]
+    pub witness_redact_next: bool,
+
     /// Per-VM memoization cache for pure `ìrántí` (`memoize`) functions
     #[serde(skip)]
     pub memo_cache: std::collections::HashMap<(usize, Vec<u8>), IfaValue>,
@@ -245,6 +252,10 @@ pub struct IfaVM {
     /// Optional line-execution tracker for `ifa test --coverage`
     #[serde(skip)]
     pub executed_lines: Option<std::collections::HashSet<usize>>,
+
+    /// In-memory `Opon` / `Ọ̀yẹ̀kú` state checkpoints keyed by name
+    #[serde(skip)]
+    pub checkpoints: std::collections::HashMap<String, Vec<u8>>,
 }
 
 #[derive(Clone)]
@@ -271,6 +282,9 @@ pub struct ExecutionContext {
     /// Per-task stack of active abnormal `finally` continuations (§12.4).
     #[serde(skip)]
     pub pending_finally: Vec<PendingFinally>,
+    /// Per-task active Ẹbọ epoch IDs (innermost last).
+    #[serde(default)]
+    pub epoch_stack: Vec<u32>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -368,7 +382,7 @@ impl IfaVM {
             .globals
             .values
             .get_mut(slot)
-            .and_then(|val| std::mem::replace(val, Some(IfaValue::Moved)))
+            .and_then(|val| val.replace(IfaValue::Moved))
             .ok_or_else(|| IfaError::UndefinedVariable(self.globals.names[slot].clone()))?;
         if matches!(value, IfaValue::Moved) {
             return Err(IfaError::UndefinedVariable(format!(
@@ -428,6 +442,7 @@ impl IfaVM {
                 recovery_stack: Vec::with_capacity(32),
                 loop_stack: Vec::new(),
                 pending_finally: Vec::new(),
+                epoch_stack: Vec::new(),
             },
             globals: GlobalState::default(),
             global_string_slots: Vec::new(),
@@ -454,13 +469,14 @@ impl IfaVM {
                 external_cache: None,
             },
             actor_id: None,
-            epoch_guards: Vec::new(),
             ori_limit: None,
             fuel: None,
             task_quantum: None,
             witness: None,
+            witness_redact_next: false,
             memo_cache: std::collections::HashMap::new(),
             executed_lines: None,
+            checkpoints: std::collections::HashMap::new(),
         };
 
         // Register standard enum `RoundingMode`
@@ -512,6 +528,7 @@ impl IfaVM {
                 recovery_stack: Vec::with_capacity(32),
                 loop_stack: Vec::new(),
                 pending_finally: Vec::new(),
+                epoch_stack: Vec::new(),
             },
             globals: GlobalState::default(),
             global_string_slots: Vec::new(),
@@ -538,13 +555,14 @@ impl IfaVM {
                 external_cache: None,
             },
             actor_id: None,
-            epoch_guards: Vec::new(),
             ori_limit: None,
             fuel: None,
             task_quantum: None,
             witness: None,
+            witness_redact_next: false,
             memo_cache: std::collections::HashMap::new(),
             executed_lines: None,
+            checkpoints: std::collections::HashMap::new(),
         };
 
         // Register standard enum `RoundingMode`
@@ -565,12 +583,11 @@ impl IfaVM {
     pub fn with_file(file: impl AsRef<std::path::Path>) -> Self {
         let mut vm = Self::new();
         let path = file.as_ref().to_path_buf();
-        if let Some(parent) = path.parent() {
-            vm.module
-                .resolver
-                .search_paths
-                .insert(0, parent.to_path_buf());
+        let mut resolver = crate::module_resolver::ModuleResolver::from_entry_file(&path);
+        for existing in &vm.module.resolver.search_paths {
+            resolver.add_search_path(existing.clone());
         }
+        vm.module.resolver = resolver;
         vm.module.current_file = Some(path);
         vm
     }
@@ -632,8 +649,72 @@ impl IfaVM {
         Ok(())
     }
 
+    /// Allocate a value in the current task's active epoch (or static memory if none)
+    /// and return an opaque `IfaValue::Ptr`. Rejects storing a `Ptr` into `Opon`.
+    pub fn opon_alloc_ptr(&mut self, value: IfaValue) -> IfaResult<IfaValue> {
+        if matches!(value, IfaValue::Ptr(_)) {
+            return Err(IfaError::Runtime(
+                "Cannot store Ptr into Opon memory (second-class pointer rule)".into(),
+            ));
+        }
+        let epoch_id = self.ctx.epoch_stack.last().copied();
+        let (id, offset) = self
+            .opon
+            .allocate_in_epoch(epoch_id, value)
+            .map_err(|e| IfaError::Runtime(e.to_string()))?;
+        Ok(IfaValue::ptr(id, offset))
+    }
+
+    fn load_ptr(&self, ptr: IfaValue) -> IfaResult<IfaValue> {
+        match ptr {
+            IfaValue::Ptr(p) => {
+                if p.epoch_id == 0 && p.offset >= 0x4000_0000 {
+                    Ok(IfaValue::int(0))
+                } else {
+                    self.opon
+                        .get_in_epoch(p.epoch_id, p.offset)
+                        .cloned()
+                        .ok_or_else(|| {
+                            IfaError::Runtime(format!(
+                                "Dangling or out-of-bounds pointer <ptr:{}:{}>",
+                                p.epoch_id, p.offset
+                            ))
+                        })
+                }
+            }
+            _ => Err(IfaError::TypeError {
+                expected: "Ptr".into(),
+                got: ptr.type_name().into(),
+            }),
+        }
+    }
+
+    fn store_ptr(&mut self, ptr: IfaValue, val: IfaValue) -> IfaResult<()> {
+        if matches!(val, IfaValue::Ptr(_)) {
+            return Err(IfaError::Runtime(
+                "Cannot store Ptr into Opon memory (second-class pointer rule)".into(),
+            ));
+        }
+        match ptr {
+            IfaValue::Ptr(p) => {
+                if p.epoch_id == 0 && p.offset >= 0x4000_0000 {
+                    self.opon.record("MMIO", "write", &val);
+                    Ok(())
+                } else {
+                    self.opon
+                        .try_set_in_epoch(p.epoch_id, p.offset, val)
+                        .map_err(|e| IfaError::Runtime(e.to_string()))
+                }
+            }
+            _ => Err(IfaError::TypeError {
+                expected: "Ptr".into(),
+                got: ptr.type_name().into(),
+            }),
+        }
+    }
+
     /// Push CallFrame onto execution stack
-    pub fn push_frame(&mut self, frame: CallFrame) -> IfaResult<()> {
+    pub fn push_frame(&mut self, mut frame: CallFrame) -> IfaResult<()> {
         if let Some(limit) = self.frame_limit
             && self.ctx.frames.len() >= limit
         {
@@ -642,7 +723,32 @@ impl IfaVM {
                 directive: self.opon_size,
             });
         }
+        frame.epoch_depth = self.ctx.epoch_stack.len();
         self.ctx.frames.push(frame);
+        Ok(())
+    }
+
+    /// Sync thread-local reactive cleanup target with the current task's innermost epoch.
+    fn sync_active_epoch_cleanups(&self) {
+        let cleanups = self
+            .ctx
+            .epoch_stack
+            .last()
+            .and_then(|id| self.opon.get_epoch(*id).map(|e| e.cleanups.clone()));
+        crate::idahun::ACTIVE_EPOCH_CLEANUPS.with(|cell| {
+            *cell.borrow_mut() = cleanups;
+        });
+    }
+
+    /// Unwind active Ẹbọ epochs for the current task down to `target_depth` (LIFO).
+    fn unwind_epochs_to(&mut self, target_depth: usize) -> IfaResult<()> {
+        while self.ctx.epoch_stack.len() > target_depth {
+            let epoch_id = self.ctx.epoch_stack.pop().unwrap();
+            self.opon
+                .end_epoch_id(epoch_id)
+                .map_err(|e| IfaError::Runtime(format!("Ẹbọ epoch error: {}", e)))?;
+        }
+        self.sync_active_epoch_cleanups();
         Ok(())
     }
 
@@ -1187,7 +1293,7 @@ impl IfaVM {
             self.frame_limit = frame_cap;
             self.opon_size = bytecode.opon_size;
 
-            ifa_infra::cpu::profile_with_ori(&bytecode.source_name, self.ori_limit, || {
+            Self::profile_with_ori(&bytecode.source_name, self.ori_limit, || {
                 self.resume_execution(bytecode).map(|_| ())
             })
         })();
@@ -1223,9 +1329,12 @@ impl IfaVM {
                 // The Shield of Ọ̀kànràn: Attempt recovery before crashing
                 // Pass reference to avoid cloning unless we actually recover
                 if self.attempt_recovery(&e)? {
+                    #[cfg(debug_assertions)]
+                    self.debug_assert_strict_state();
                     ip = self.ctx.ip;
                     continue;
                 }
+                let _ = self.unwind_epochs_to(0);
                 self.ctx.ip = ip;
 
                 let enriched_error = if let Some(line) = bytecode.get_line(ip) {
@@ -1280,6 +1389,8 @@ impl IfaVM {
                 };
                 return Err(enriched_error);
             }
+            #[cfg(debug_assertions)]
+            self.debug_assert_strict_state();
             ip = self.ctx.ip;
         }
 
@@ -1289,8 +1400,45 @@ impl IfaVM {
         Ok(self.ctx.stack.pop().unwrap_or(IfaValue::null()))
     }
 
+    #[cfg(debug_assertions)]
+    fn debug_assert_strict_state(&self) {
+        static STRICT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if !*STRICT.get_or_init(|| std::env::var_os("IFA_STRICT_STATE").is_some_and(|v| v == "1")) {
+            return;
+        }
+        for (idx, frame) in self.ctx.recovery_stack.iter().enumerate() {
+            assert!(
+                frame.call_depth <= self.ctx.frames.len(),
+                "IFA_STRICT_STATE violation: recovery_stack[{idx}].call_depth ({}) > frames.len() ({})",
+                frame.call_depth,
+                self.ctx.frames.len()
+            );
+            assert!(
+                frame.stack_depth <= self.ctx.stack.len(),
+                "IFA_STRICT_STATE violation: recovery_stack[{idx}].stack_depth ({}) > stack.len() ({})",
+                frame.stack_depth,
+                self.ctx.stack.len()
+            );
+        }
+        for (idx, pf) in self.ctx.pending_finally.iter().enumerate() {
+            assert!(
+                pf.call_depth <= self.ctx.frames.len(),
+                "IFA_STRICT_STATE violation: pending_finally[{idx}].call_depth ({}) > frames.len() ({})",
+                pf.call_depth,
+                self.ctx.frames.len()
+            );
+            assert!(
+                pf.recovery_depth <= self.ctx.recovery_stack.len(),
+                "IFA_STRICT_STATE violation: pending_finally[{idx}].recovery_depth ({}) > recovery_stack.len() ({})",
+                pf.recovery_depth,
+                self.ctx.recovery_stack.len()
+            );
+        }
+    }
+
     fn swap_task_state(&mut self, task: &mut Task) {
         std::mem::swap(&mut self.ctx, &mut task.ctx);
+        self.sync_active_epoch_cleanups();
     }
 
     fn call_value(
@@ -1504,43 +1652,36 @@ impl IfaVM {
             task.started = true;
         }
 
+        let mut slice_steps: usize = 0;
         loop {
             if self.ctx.frames.len() == task.base_depth {
                 let result = self.ctx.stack.pop().unwrap_or(IfaValue::null());
                 self.swap_task_state(task);
                 return Ok(Some(result));
             }
+            if let Some(quantum) = self.task_quantum
+                && slice_steps >= quantum
+            {
+                self.swap_task_state(task);
+                return Ok(None);
+            }
 
-            let mut slice_steps: usize = 0;
-            loop {
-                if self.ctx.frames.len() == task.base_depth {
-                    let result = self.ctx.stack.pop().unwrap_or(IfaValue::null());
-                    self.swap_task_state(task);
-                    return Ok(Some(result));
+            match self.step(bytecode) {
+                Ok(()) => {
+                    slice_steps += 1;
                 }
-                if let Some(quantum) = self.task_quantum
-                    && slice_steps >= quantum
-                {
+                Err(IfaError::Yielded) => {
                     self.swap_task_state(task);
                     return Ok(None);
                 }
-
-                match self.step(bytecode) {
-                    Ok(()) => {
+                Err(e) => {
+                    if self.attempt_recovery(&e)? {
                         slice_steps += 1;
+                        continue;
                     }
-                    Err(IfaError::Yielded) => {
-                        self.swap_task_state(task);
-                        return Ok(None);
-                    }
-                    Err(e) => {
-                        if self.attempt_recovery(&e)? {
-                            slice_steps += 1;
-                            continue;
-                        }
-                        self.swap_task_state(task);
-                        return Err(e);
-                    }
+                    let _ = self.unwind_epochs_to(0);
+                    self.swap_task_state(task);
+                    return Err(e);
                 }
             }
         }
@@ -1620,6 +1761,45 @@ impl IfaVM {
         }
     }
 
+    fn charge_native_fuel(&mut self, args: &[IfaValue]) -> IfaResult<()> {
+        if let Some(ref mut fuel) = self.fuel {
+            let mut work: u64 = 0;
+            for arg in args {
+                work = work.saturating_add(match arg {
+                    IfaValue::Str(s) => s.len() as u64,
+                    IfaValue::List(l) => l.len() as u64,
+                    IfaValue::Map(m) => m.len() as u64,
+                    _ => 0,
+                });
+            }
+            let cost = 1u64.saturating_add(work / 64);
+            fuel.consume(cost)
+                .map_err(|(budget, spent)| IfaError::FuelExhausted { budget, spent })?;
+        }
+        Ok(())
+    }
+
+    fn redact_witness_args(domain_id: u8, method: &str, mut args: Vec<IfaValue>) -> Vec<IfaValue> {
+        if domain_id == 12
+            && matches!(
+                method,
+                "request" | "ibeere" | "request_async" | "ibeere_ifarabale"
+            )
+            && let Some(IfaValue::Map(map_arc)) = args.get_mut(2)
+        {
+            let map = ifa_types::gc::IfaGc::make_mut(map_arc);
+            for (k, v) in map.iter_mut() {
+                if matches!(
+                    k.to_ascii_lowercase().as_str(),
+                    "authorization" | "cookie" | "set-cookie" | "x-api-key" | "proxy-authorization"
+                ) {
+                    *v = IfaValue::str("[REDACTED]");
+                }
+            }
+        }
+        args
+    }
+
     fn call_registry(
         &mut self,
         domain_id: u8,
@@ -1627,10 +1807,13 @@ impl IfaVM {
         args: Vec<IfaValue>,
         bytecode: &Bytecode,
     ) -> IfaResult<IfaValue> {
+        self.charge_native_fuel(&args)?;
         if let Some(ref mut witness) = self.witness
             && matches!(witness.mode, crate::witness::WitnessMode::Replay(_))
         {
-            let replayed = witness.next_replay_event(self.ticks, domain_id, method_name, &args)?;
+            let redacted = Self::redact_witness_args(domain_id, method_name, args);
+            let replayed =
+                witness.next_replay_event(self.ticks, domain_id, method_name, &redacted)?;
             if let IfaValue::Result(ref payload) = replayed
                 && let ResultPayload::Ibi(IfaValue::Str(msg)) = &**payload
                 && let Some(err_msg) = msg.strip_prefix("__ERR__:")
@@ -1647,29 +1830,43 @@ impl IfaVM {
             self.witness.as_ref().map(|w| w.mode),
             Some(crate::witness::WitnessMode::Record)
         ) {
-            Some(args.clone())
+            Some(Self::redact_witness_args(
+                domain_id,
+                method_name,
+                args.clone(),
+            ))
         } else {
             None
         };
+        self.witness_redact_next = false;
         let mut ctx = VmContext { vm: self, bytecode };
         let ori_limit = ctx.vm.ori_limit;
-        let result = ifa_infra::cpu::profile_with_ori(method_name, ori_limit, || {
+        let result = Self::profile_with_ori(method_name, ori_limit, || {
             registry.call(domain_id, method_name, args, &mut ctx)
         });
         self.registry = Some(registry);
+        let redact = std::mem::take(&mut self.witness_redact_next);
         if let (Some(recorded_args), Some(witness)) = (args_for_witness, self.witness.as_mut()) {
             match &result {
                 Ok(val) => {
-                    witness.record_event(self.ticks, domain_id, method_name, &recorded_args, val)?;
+                    witness.record_event_with_redaction(
+                        self.ticks,
+                        domain_id,
+                        method_name,
+                        &recorded_args,
+                        val,
+                        redact,
+                    )?;
                 }
                 Err(err) => {
                     let err_val = IfaValue::ibi(IfaValue::str(format!("__ERR__:{err}")));
-                    witness.record_event(
+                    witness.record_event_with_redaction(
                         self.ticks,
                         domain_id,
                         method_name,
                         &recorded_args,
                         &err_val,
+                        false,
                     )?;
                 }
             }
@@ -1685,6 +1882,7 @@ impl IfaVM {
         args: Vec<IfaValue>,
         bytecode: &Bytecode,
     ) -> IfaResult<IfaValue> {
+        self.charge_native_fuel(&args)?;
         let method_label = if self.witness.is_some() {
             Some(
                 ifa_types::methods::method_name_from_id(domain_id, method_id)
@@ -1698,7 +1896,8 @@ impl IfaVM {
         if let (Some(witness), Some(label)) = (self.witness.as_mut(), method_label.as_deref())
             && matches!(witness.mode, crate::witness::WitnessMode::Replay(_))
         {
-            let replayed = witness.next_replay_event(self.ticks, domain_id, label, &args)?;
+            let redacted = Self::redact_witness_args(domain_id, label, args);
+            let replayed = witness.next_replay_event(self.ticks, domain_id, label, &redacted)?;
             if let IfaValue::Result(ref payload) = replayed
                 && let ResultPayload::Ibi(IfaValue::Str(msg)) = &**payload
                 && let Some(err_msg) = msg.strip_prefix("__ERR__:")
@@ -1718,16 +1917,22 @@ impl IfaVM {
             self.witness.as_ref().map(|w| w.mode),
             Some(crate::witness::WitnessMode::Record)
         ) {
-            Some(args.clone())
+            Some(Self::redact_witness_args(
+                domain_id,
+                method_label.as_deref().unwrap_or(""),
+                args.clone(),
+            ))
         } else {
             None
         };
+        self.witness_redact_next = false;
         let mut ctx = VmContext { vm: self, bytecode };
         let ori_limit = ctx.vm.ori_limit;
-        let result = ifa_infra::cpu::profile_with_ori("fast_dispatch", ori_limit, || {
+        let result = Self::profile_with_ori("fast_dispatch", ori_limit, || {
             registry.call_fast(domain_id, method_id, args, &mut ctx)
         });
         self.registry = Some(registry);
+        let redact = std::mem::take(&mut self.witness_redact_next);
         if let (Some(recorded_args), Some(label), Some(witness)) = (
             args_for_witness,
             method_label.as_deref(),
@@ -1735,11 +1940,25 @@ impl IfaVM {
         ) {
             match &result {
                 Ok(val) => {
-                    witness.record_event(self.ticks, domain_id, label, &recorded_args, val)?;
+                    witness.record_event_with_redaction(
+                        self.ticks,
+                        domain_id,
+                        label,
+                        &recorded_args,
+                        val,
+                        redact,
+                    )?;
                 }
                 Err(err) => {
                     let err_val = IfaValue::ibi(IfaValue::str(format!("__ERR__:{err}")));
-                    witness.record_event(self.ticks, domain_id, label, &recorded_args, &err_val)?;
+                    witness.record_event_with_redaction(
+                        self.ticks,
+                        domain_id,
+                        label,
+                        &recorded_args,
+                        &err_val,
+                        false,
+                    )?;
                 }
             }
         }
@@ -1784,14 +2003,15 @@ impl IfaVM {
             let new_rec_len = self.ctx.recovery_stack.len();
             // Discard any pending finally continuations superseded by an error thrown
             // inside an inner `nipari` block.
-            self.ctx.pending_finally.retain(|pf| {
-                (pf.call_depth, pf.recovery_depth) <= (frame.call_depth, new_rec_len)
-            });
+            self.ctx
+                .pending_finally
+                .retain(|pf| (pf.call_depth, pf.recovery_depth) <= (frame.call_depth, new_rec_len));
 
             // If this frame already consumed its catch arm, the only remaining
             // obligation is to run its finally block before propagating outward.
             if !frame.can_catch {
                 if let Some(finally_ip) = frame.finally_ip {
+                    self.unwind_epochs_to(frame.epoch_depth)?;
                     if self.ctx.stack.len() > frame.stack_depth {
                         self.ctx.stack.truncate(frame.stack_depth);
                     }
@@ -1811,7 +2031,8 @@ impl IfaVM {
                 continue;
             }
 
-            // 1. Restore stacks
+            // 1. Restore stacks & unwind inner epochs before entering catch
+            self.unwind_epochs_to(frame.epoch_depth)?;
             if self.ctx.stack.len() > frame.stack_depth {
                 self.ctx.stack.truncate(frame.stack_depth); // Drop triggers Ebo cleanup
             }
@@ -1833,6 +2054,7 @@ impl IfaVM {
                     catch_ip: frame.catch_ip,
                     finally_ip: frame.finally_ip,
                     can_catch: false,
+                    epoch_depth: frame.epoch_depth,
                 });
             }
             self.ctx.ip = frame.catch_ip;
@@ -1891,6 +2113,99 @@ impl IfaVM {
         self.witness.as_ref()
     }
 
+    fn profile_with_ori<F, R>(name: &str, ori_limit_ms: Option<u64>, f: F) -> R
+    where
+        F: FnOnce() -> R,
+    {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let start = std::time::Instant::now();
+            let result = f();
+            let elapsed_ms = start.elapsed().as_millis() as u64;
+            if let Some(limit_ms) = ori_limit_ms
+                && elapsed_ms > limit_ms
+            {
+                eprintln!(
+                    "\n[EWO] Spiritual Exhaustion: '{}' exceeded its Orí limit (took {}ms, limit {}ms)",
+                    name, elapsed_ms, limit_ms
+                );
+            }
+            result
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (name, ori_limit_ms);
+            f()
+        }
+    }
+
+    /// Serialize serializable VM data globals + tick counter into a portable state blob.
+    /// Top-level function bindings (`Fn`/`AstFn`/`Closure`) are skipped; non-serializable
+    /// runtime handles fail loudly instead of being silently dropped.
+    /// Note: this is globals/state persistence, not full `Opon` stack/frame/heap migration.
+    pub fn snapshot_state(&self) -> IfaResult<Vec<u8>> {
+        #[derive(serde::Serialize)]
+        struct VmCheckpoint {
+            ticks: u64,
+            globals: Vec<(String, IfaValue)>,
+        }
+        let mut globals = Vec::new();
+        for (k, &slot) in &self.global_names_index {
+            if let Some(Some(v)) = self.globals.values.get(slot) {
+                if matches!(
+                    v,
+                    IfaValue::Fn(_) | IfaValue::AstFn(_) | IfaValue::Closure(_)
+                ) {
+                    continue;
+                }
+                bincode::serialize(v).map_err(|e| {
+                    IfaError::Runtime(format!(
+                        "Oyeku checkpoint cannot serialize global '{}' ({}): {e}",
+                        k,
+                        v.type_name()
+                    ))
+                })?;
+                globals.push((k.clone(), v.clone()));
+            }
+        }
+        globals.sort_by(|a, b| a.0.cmp(&b.0));
+        bincode::serialize(&VmCheckpoint {
+            ticks: self.ticks as u64,
+            globals,
+        })
+        .map_err(|e| IfaError::Runtime(format!("Checkpoint serialization failed: {e}")))
+    }
+
+    /// Restore VM data globals + tick counter from a serialized state blob.
+    /// Clears post-checkpoint data globals while preserving top-level function bindings.
+    pub fn restore_state(&mut self, bytes: &[u8]) -> IfaResult<()> {
+        #[derive(serde::Deserialize)]
+        struct VmCheckpoint {
+            ticks: u64,
+            globals: Vec<(String, IfaValue)>,
+        }
+        let cp: VmCheckpoint = bincode::deserialize(bytes)
+            .map_err(|e| IfaError::Runtime(format!("Checkpoint deserialization failed: {e}")))?;
+        self.ticks = cp.ticks as usize;
+        let restored_keys: std::collections::HashSet<&str> =
+            cp.globals.iter().map(|(k, _)| k.as_str()).collect();
+        for (k, &slot) in &self.global_names_index {
+            if !restored_keys.contains(k.as_str())
+                && let Some(Some(v)) = self.globals.values.get(slot)
+                && !matches!(
+                    v,
+                    IfaValue::Fn(_) | IfaValue::AstFn(_) | IfaValue::Closure(_)
+                )
+            {
+                self.globals.values[slot] = None;
+            }
+        }
+        for (k, v) in cp.globals {
+            self.set_global(k, v);
+        }
+        Ok(())
+    }
+
     pub fn enable_coverage(&mut self) {
         self.executed_lines = Some(std::collections::HashSet::new());
     }
@@ -1908,12 +2223,11 @@ impl IfaVM {
         let opcode = vm_iroke::tap(self, bytecode)?;
 
         // OduDomain Capability Enforcement for effectful opcodes bypassing CallOdu
-        if let Some(domain) = ifa_types::domain::OduDomain::classify_effect(opcode) {
-            if let Some(registry) = &self.registry {
-                if let Some(id) = domain.dispatch_id() {
-                    registry.check_effect(id)?;
-                }
-            }
+        if let Some(domain) = ifa_types::domain::OduDomain::classify_effect(opcode)
+            && let Some(registry) = &self.registry
+            && let Some(id) = domain.dispatch_id()
+        {
+            registry.check_effect(id)?;
         }
 
         match opcode {
@@ -2238,6 +2552,7 @@ impl IfaVM {
                     }
                 }
 
+                #[allow(clippy::arc_with_non_send_sync)]
                 self.push(IfaValue::Closure(ifa_types::gc::IfaGc::new(ClosureData {
                     fn_data,
                     env: Arc::new(env),
@@ -2316,19 +2631,34 @@ impl IfaVM {
 
             OpCode::EpochBegin => {
                 let name_val = self.pop()?;
-                let name = name_val.to_string();
-                self.opon.begin_epoch(&name);
-                if let Some(epoch) = self.opon.current_epoch() {
-                    let guard = crate::idahun::EpochCleanupGuard::new(epoch.cleanups.clone());
-                    self.epoch_guards.push(guard);
+                if let Some(ref mut fuel) = self.fuel {
+                    fuel.consume(1)
+                        .map_err(|(budget, spent)| IfaError::FuelExhausted { budget, spent })?;
                 }
+                let name = name_val.to_string();
+                let epoch_id = self
+                    .opon
+                    .begin_epoch_id(&name)
+                    .map_err(|e| IfaError::Runtime(format!("Ẹbọ epoch error: {}", e)))?;
+                self.ctx.epoch_stack.push(epoch_id);
+                self.sync_active_epoch_cleanups();
             }
 
             OpCode::EpochEnd => {
-                self.epoch_guards.pop();
+                let epoch_id =
+                    self.ctx.epoch_stack.pop().ok_or_else(|| {
+                        IfaError::Runtime("Ẹbọ epoch error: no active epoch".into())
+                    })?;
                 self.opon
-                    .end_epoch()
+                    .end_epoch_id(epoch_id)
                     .map_err(|e| IfaError::Runtime(format!("Ẹbọ epoch error: {}", e)))?;
+                self.sync_active_epoch_cleanups();
+            }
+
+            OpCode::Alloc => {
+                let val = self.pop()?;
+                let ptr = self.opon_alloc_ptr(val)?;
+                self.push(ptr)?;
             }
 
             OpCode::CallMethod => {
@@ -2341,7 +2671,7 @@ impl IfaVM {
                 match collection {
                     IfaValue::Map(m) => {
                         let key = match index {
-                            IfaValue::Str(s) => ifa_types::CompactString::new(&*s),
+                            IfaValue::Str(s) => ifa_types::CompactString::new(&s),
                             _ => {
                                 return Err(IfaError::TypeError {
                                     expected: "Str".into(),
@@ -2428,7 +2758,7 @@ impl IfaVM {
                     }
                     IfaValue::Map(ref mut map_arc) => {
                         let k = match index {
-                            IfaValue::Str(s) => ifa_types::CompactString::new(&*s),
+                            IfaValue::Str(s) => ifa_types::CompactString::new(&s),
                             _ => {
                                 return Err(IfaError::TypeError {
                                     expected: "Str".into(),
@@ -2532,7 +2862,9 @@ impl IfaVM {
                         crate::witness::WitnessMode::Replay(_) => {
                             witness.next_replay_event(
                                 self.ticks,
-                                ifa_types::domain::OduDomain::Irosu.dispatch_id().unwrap_or(4),
+                                ifa_types::domain::OduDomain::Irosu
+                                    .dispatch_id()
+                                    .unwrap_or(4),
                                 "fo",
                                 std::slice::from_ref(&value),
                             )?;
@@ -2540,7 +2872,9 @@ impl IfaVM {
                         crate::witness::WitnessMode::Record => {
                             witness.record_event(
                                 self.ticks,
-                                ifa_types::domain::OduDomain::Irosu.dispatch_id().unwrap_or(4),
+                                ifa_types::domain::OduDomain::Irosu
+                                    .dispatch_id()
+                                    .unwrap_or(4),
                                 "fo",
                                 std::slice::from_ref(&value),
                                 &IfaValue::Null,
@@ -2558,7 +2892,9 @@ impl IfaVM {
                         crate::witness::WitnessMode::Replay(_) => {
                             witness.next_replay_event(
                                 self.ticks,
-                                ifa_types::domain::OduDomain::Irosu.dispatch_id().unwrap_or(4),
+                                ifa_types::domain::OduDomain::Irosu
+                                    .dispatch_id()
+                                    .unwrap_or(4),
                                 "fo_raw",
                                 std::slice::from_ref(&value),
                             )?;
@@ -2566,7 +2902,9 @@ impl IfaVM {
                         crate::witness::WitnessMode::Record => {
                             witness.record_event(
                                 self.ticks,
-                                ifa_types::domain::OduDomain::Irosu.dispatch_id().unwrap_or(4),
+                                ifa_types::domain::OduDomain::Irosu
+                                    .dispatch_id()
+                                    .unwrap_or(4),
                                 "fo_raw",
                                 std::slice::from_ref(&value),
                                 &IfaValue::Null,
@@ -2583,7 +2921,9 @@ impl IfaVM {
                 {
                     witness.next_replay_event(
                         self.ticks,
-                        ifa_types::domain::OduDomain::Irosu.dispatch_id().unwrap_or(4),
+                        ifa_types::domain::OduDomain::Irosu
+                            .dispatch_id()
+                            .unwrap_or(4),
                         "gba",
                         &[],
                     )?
@@ -2599,7 +2939,9 @@ impl IfaVM {
                     {
                         witness.record_event(
                             self.ticks,
-                            ifa_types::domain::OduDomain::Irosu.dispatch_id().unwrap_or(4),
+                            ifa_types::domain::OduDomain::Irosu
+                                .dispatch_id()
+                                .unwrap_or(4),
                             "gba",
                             &[],
                             &res,
@@ -2685,184 +3027,20 @@ impl IfaVM {
             }
 
             OpCode::Ref => {
-                let addr = self.read_u32(bytecode)? as usize;
-                self.push(IfaValue::Int(addr as i64))?;
+                let addr = self.read_u32(bytecode)?;
+                self.push(IfaValue::ptr(0, addr))?;
             }
 
-            OpCode::Load8 => {
+            OpCode::Load8 | OpCode::Load16 | OpCode::Load32 | OpCode::Load64 => {
                 let ptr = self.pop()?;
-                match ptr {
-                    IfaValue::Int(addr) => {
-                        let addr = addr as usize;
-                        let val = if addr >= 0x4000_0000 {
-                            IfaValue::int(0)
-                        } else {
-                            self.opon.get(addr).cloned().unwrap_or(IfaValue::null())
-                        };
-                        self.push(val)?;
-                    }
-                    _ => {
-                        return Err(IfaError::TypeError {
-                            expected: "Pointer".into(),
-                            got: ptr.type_name().into(),
-                        });
-                    }
-                }
+                let val = self.load_ptr(ptr)?;
+                self.push(val)?;
             }
 
-            OpCode::Store8 => {
+            OpCode::Store8 | OpCode::Store16 | OpCode::Store32 | OpCode::Store64 => {
                 let ptr = self.pop()?;
                 let val = self.pop()?;
-                match ptr {
-                    IfaValue::Int(addr_i) => {
-                        let addr = addr_i as usize;
-                        if addr >= 0x4000_0000 {
-                            self.opon.record("MMIO", "write", &val);
-                        } else {
-                            self.opon
-                                .try_set(addr, val)
-                                .map_err(|e| IfaError::Runtime(e.to_string()))?;
-                        }
-                    }
-                    _ => {
-                        return Err(IfaError::TypeError {
-                            expected: "Pointer (Int)".into(),
-                            got: ptr.type_name().into(),
-                        });
-                    }
-                }
-            }
-
-            OpCode::Store16 => {
-                let ptr = self.pop()?;
-                let val = self.pop()?;
-                match ptr {
-                    IfaValue::Int(addr_i) => {
-                        let addr = addr_i as usize;
-                        if addr >= 0x4000_0000 {
-                            self.opon.record("MMIO", "write", &val);
-                        } else {
-                            self.opon
-                                .try_set(addr, val)
-                                .map_err(|e| IfaError::Runtime(e.to_string()))?;
-                        }
-                    }
-                    _ => {
-                        return Err(IfaError::TypeError {
-                            expected: "Pointer (Int)".into(),
-                            got: ptr.type_name().into(),
-                        });
-                    }
-                }
-            }
-
-            OpCode::Load16 => {
-                let ptr = self.pop()?;
-                match ptr {
-                    IfaValue::Int(addr_i) => {
-                        let addr = addr_i as usize;
-                        let val = if addr >= 0x4000_0000 {
-                            IfaValue::int(0)
-                        } else {
-                            self.opon.get(addr).cloned().unwrap_or(IfaValue::null())
-                        };
-                        self.push(val)?;
-                    }
-                    _ => {
-                        return Err(IfaError::TypeError {
-                            expected: "Pointer (Int)".into(),
-                            got: ptr.type_name().into(),
-                        });
-                    }
-                }
-            }
-
-            OpCode::Load32 => {
-                let ptr = self.pop()?;
-                match ptr {
-                    IfaValue::Int(addr_i) => {
-                        let addr = addr_i as usize;
-                        let val = if addr >= 0x4000_0000 {
-                            IfaValue::int(0)
-                        } else {
-                            self.opon.get(addr).cloned().unwrap_or(IfaValue::null())
-                        };
-                        self.push(val)?;
-                    }
-                    _ => {
-                        return Err(IfaError::TypeError {
-                            expected: "Ptr (Int)".into(),
-                            got: ptr.type_name().into(),
-                        });
-                    }
-                }
-            }
-
-            OpCode::Load64 => {
-                let ptr = self.pop()?;
-                match ptr {
-                    IfaValue::Int(addr_i) => {
-                        let addr = addr_i as usize;
-                        let val = if addr >= 0x4000_0000 {
-                            IfaValue::int(0)
-                        } else {
-                            self.opon.get(addr).cloned().unwrap_or(IfaValue::null())
-                        };
-                        self.push(val)?;
-                    }
-                    _ => {
-                        return Err(IfaError::TypeError {
-                            expected: "Ptr (Int)".into(),
-                            got: ptr.type_name().into(),
-                        });
-                    }
-                }
-            }
-
-            OpCode::Store32 => {
-                let ptr = self.pop()?;
-                let val = self.pop()?;
-                match ptr {
-                    IfaValue::Int(addr_i) => {
-                        let addr = addr_i as usize;
-                        if addr >= 0x4000_0000 {
-                            self.opon.record("MMIO", "write", &val);
-                        } else {
-                            self.opon
-                                .try_set(addr, val)
-                                .map_err(|e| IfaError::Runtime(e.to_string()))?;
-                        }
-                    }
-                    _ => {
-                        return Err(IfaError::TypeError {
-                            expected: "Ptr (Int)".into(),
-                            got: ptr.type_name().into(),
-                        });
-                    }
-                }
-            }
-
-            OpCode::Store64 => {
-                let ptr = self.pop()?;
-                let val = self.pop()?;
-                match ptr {
-                    IfaValue::Int(addr_i) => {
-                        let addr = addr_i as usize;
-                        if addr >= 0x4000_0000 {
-                            self.opon.record("MMIO", "write", &val);
-                        } else {
-                            self.opon
-                                .try_set(addr, val)
-                                .map_err(|e| IfaError::Runtime(e.to_string()))?;
-                        }
-                    }
-                    _ => {
-                        return Err(IfaError::TypeError {
-                            expected: "Pointer".into(),
-                            got: ptr.type_name().into(),
-                        });
-                    }
-                }
+                self.store_ptr(ptr, val)?;
             }
             OpCode::And => {
                 let b = self.pop()?;
@@ -3078,7 +3256,7 @@ impl IfaVM {
                         return Err(IfaError::TypeError {
                             expected: "Int, Float, Bool, or numeric String".into(),
                             got: other.type_name().into(),
-                        })
+                        });
                     }
                 }
             }
@@ -3091,7 +3269,7 @@ impl IfaVM {
                         return Err(IfaError::TypeError {
                             expected: "Int or Float".into(),
                             got: other.type_name().into(),
-                        })
+                        });
                     }
                 }
             }
@@ -3109,7 +3287,7 @@ impl IfaVM {
                             return Err(IfaError::Overflow(format!(
                                 "{} + {} (use explicit Float conversion for large numbers)",
                                 ia, ib
-                            )))
+                            )));
                         }
                     },
                     (IfaValue::Float(fa), IfaValue::Float(fb)) => {
@@ -3140,6 +3318,19 @@ impl IfaVM {
                         s.push_str(&sa);
                         s.push_str(&sb);
                         self.push(IfaValue::str(s))?
+                    }
+                    (IfaValue::Ptr(p), IfaValue::Int(offset))
+                    | (IfaValue::Int(offset), IfaValue::Ptr(p)) => {
+                        let delta = i32::try_from(offset).map_err(|_| {
+                            IfaError::Overflow(format!("Pointer offset {} out of range", offset))
+                        })?;
+                        let new_off = p.offset.checked_add_signed(delta).ok_or_else(|| {
+                            IfaError::Overflow(format!(
+                                "Pointer offset overflow: {} + {}",
+                                p.offset, offset
+                            ))
+                        })?;
+                        self.push(IfaValue::ptr(p.epoch_id, new_off))?;
                     }
                     (a, b) => {
                         return Err(IfaError::TypeError {
@@ -3177,7 +3368,7 @@ impl IfaVM {
                             return Err(IfaError::Overflow(format!(
                                 "{} - {} (use explicit Float conversion for large numbers)",
                                 ia, ib
-                            )))
+                            )));
                         }
                     },
                     (IfaValue::Float(fa), IfaValue::Float(fb)) => {
@@ -3188,6 +3379,24 @@ impl IfaVM {
                     }
                     (IfaValue::Float(fa), IfaValue::Int(ib)) => {
                         self.push(IfaValue::float(fa - ib as f64))?
+                    }
+                    (IfaValue::Ptr(p), IfaValue::Int(offset)) => {
+                        let delta = i32::try_from(offset)
+                            .ok()
+                            .and_then(|d| d.checked_neg())
+                            .ok_or_else(|| {
+                                IfaError::Overflow(format!(
+                                    "Pointer offset {} out of range",
+                                    offset
+                                ))
+                            })?;
+                        let new_off = p.offset.checked_add_signed(delta).ok_or_else(|| {
+                            IfaError::Overflow(format!(
+                                "Pointer offset underflow: {} - {}",
+                                p.offset, offset
+                            ))
+                        })?;
+                        self.push(IfaValue::ptr(p.epoch_id, new_off))?;
                     }
                     (a, b) => {
                         return Err(IfaError::TypeError {
@@ -3207,7 +3416,7 @@ impl IfaVM {
                             return Err(IfaError::Overflow(format!(
                                 "{} * {} (use explicit Float conversion for large numbers)",
                                 ia, ib
-                            )))
+                            )));
                         }
                     },
                     (IfaValue::Float(fa), IfaValue::Float(fb)) => {
@@ -3218,6 +3427,24 @@ impl IfaVM {
                     }
                     (IfaValue::Float(fa), IfaValue::Int(ib)) => {
                         self.push(IfaValue::float(fa * ib as f64))?
+                    }
+                    (IfaValue::Ptr(p), IfaValue::Int(offset)) => {
+                        let delta = i32::try_from(offset)
+                            .ok()
+                            .and_then(|d| d.checked_neg())
+                            .ok_or_else(|| {
+                                IfaError::Overflow(format!(
+                                    "Pointer offset {} out of range",
+                                    offset
+                                ))
+                            })?;
+                        let new_off = p.offset.checked_add_signed(delta).ok_or_else(|| {
+                            IfaError::Overflow(format!(
+                                "Pointer offset underflow: {} - {}",
+                                p.offset, offset
+                            ))
+                        })?;
+                        self.push(IfaValue::ptr(p.epoch_id, new_off))?;
                     }
                     (a, b) => {
                         return Err(IfaError::TypeError {
@@ -3241,7 +3468,7 @@ impl IfaVM {
                                 return Err(IfaError::Overflow(format!(
                                     "{} / {} (use explicit Float conversion for large numbers)",
                                     ia, ib
-                                )))
+                                )));
                             }
                         }
                     }
@@ -3262,6 +3489,24 @@ impl IfaVM {
                             return Err(IfaError::DivisionByZero("Cannot divide by zero".into()));
                         }
                         self.push(IfaValue::float(fa / ib as f64))?
+                    }
+                    (IfaValue::Ptr(p), IfaValue::Int(offset)) => {
+                        let delta = i32::try_from(offset)
+                            .ok()
+                            .and_then(|d| d.checked_neg())
+                            .ok_or_else(|| {
+                                IfaError::Overflow(format!(
+                                    "Pointer offset {} out of range",
+                                    offset
+                                ))
+                            })?;
+                        let new_off = p.offset.checked_add_signed(delta).ok_or_else(|| {
+                            IfaError::Overflow(format!(
+                                "Pointer offset underflow: {} - {}",
+                                p.offset, offset
+                            ))
+                        })?;
+                        self.push(IfaValue::ptr(p.epoch_id, new_off))?;
                     }
                     (a, b) => {
                         return Err(IfaError::TypeError {
@@ -3418,6 +3663,7 @@ impl IfaVM {
                     catch_ip,
                     finally_ip: None,
                     can_catch: true,
+                    epoch_depth: self.ctx.epoch_stack.len(),
                 });
             }
             OpCode::TryEnd => {
@@ -3556,6 +3802,9 @@ impl IfaVM {
 
     fn unwind_return(&mut self, return_value: IfaValue) -> IfaResult<()> {
         let current_depth = self.ctx.frames.len();
+        self.ctx
+            .pending_finally
+            .retain(|pf| pf.call_depth < current_depth);
         while self
             .ctx
             .recovery_stack
@@ -3567,6 +3816,7 @@ impl IfaVM {
                 continue;
             }
             if let Some(finally_ip) = frame.finally_ip {
+                self.unwind_epochs_to(frame.epoch_depth)?;
                 let rec_len = self.ctx.recovery_stack.len();
                 self.ctx.pending_finally.push(PendingFinally {
                     call_depth: current_depth,
@@ -3579,6 +3829,7 @@ impl IfaVM {
         }
 
         if let Some(frame) = self.ctx.frames.pop() {
+            self.unwind_epochs_to(frame.epoch_depth)?;
             if let Some(memo_key) = frame.memo_key {
                 self.memo_cache.insert(memo_key, return_value.clone());
             }
@@ -3592,6 +3843,8 @@ impl IfaVM {
             }
             self.ctx.ip = frame.return_addr;
         } else {
+            self.unwind_epochs_to(0)?;
+            self.ctx.stack.clear();
             self.push(return_value)?;
             self.ctx.halted = true;
         }
@@ -3873,7 +4126,6 @@ fn collect_exports_vm(program: &crate::ast::Program) -> Vec<String> {
             crate::ast::Statement::EseDef {
                 name,
                 visibility: crate::ast::Visibility::Public,
-                effects: _,
                 ..
             } => out.push(name.clone()),
             crate::ast::Statement::EnumDef {

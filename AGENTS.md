@@ -14,7 +14,7 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 | `ifa bytecode <file>` | Compile to `.ifab`. |
 | `ifa runb <file.ifab>` | **Requires matching `.ifa` source** for Babalawo verification (lines 611-632). |
 | `ifa check <file>` | Parses + runs Babalawo static analysis. |
-| `ifa fmt <file> --unstable` | **Requires `--unstable`** or hard-errors (lines 1041-1045). |
+| `ifa fmt <file>` | Formats `.ifa` source (`--unstable` accepted as optional flag). |
 | `ifa test [path]` | Matches `*_test.ifa` / `test_*.ifa` (lines 1346-1353). |
 | `ifa babalawo <path>` | `--strict`, `--format json/compact/verbose`, `--fast`. |
 | `ifa lsp` | LSP server (stdin/stdout). |
@@ -34,7 +34,7 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 | `ifa-embedded` | `tests/cross_runtime.rs`, `semantic_parity.rs`, `yield_tests.rs`, `mmio_tests.rs`, `embedded_ptr_tests.rs`. |
 | `ifa-babalawo` | `tests/type_tests.rs`, `wisdom_tests.rs`. |
 | `ifa-sandbox` | `tests/security_tests.rs`, `capability_tests.rs`. |
-| `ifa-std` | `tests/crypto_tests.rs`. |
+| `ifa-std` | `tests/capability_matrix.rs`, `tests/effect_enforcement.rs`, `tests/coop_ffi_tests.rs`. |
 | `ifa-bytecode` | `tests/stack_effects.rs`, `tests/validator_tests.rs`. |
 | Property-based | proptest dev-dep in `ifa-vm/Cargo.toml` (line 75). |
 
@@ -64,7 +64,6 @@ Granular: `native`, `parallel` (rayon), `sysinfo`, `gpu` (wgpu), `persistence`, 
 
 ## Conventions & traps
 
-- `ifa fmt` requires `--unstable` flag — will hard-error otherwise.
 - `.ifab` bytecode cannot run standalone: `ifa runb` re-parses the `.ifa` source for Babalawo integrity check before executing.
 - `ifa-bytecode` uses edition 2021 (not workspace edition 2024) and its own version 0.1.0.
 - `IfaValue` uses `Box<String>` for strings and `IfaGc<T>` / `Arc<Mutex>` for heap variants. `IfaShared` uses `Arc<str>` / `Arc<RwLock>` / `DashMap`.

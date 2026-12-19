@@ -768,7 +768,7 @@ impl MemoryPool {
     }
 }
 
-use ifa_embedded::slab::{SlabAllocation, SlabClass, SlabTracker};
+use ifa_types::slab::{SlabAllocation, SlabClass, SlabTracker};
 
 /// Individual slab holding fixed-size allocations
 #[cfg(feature = "gpu")]

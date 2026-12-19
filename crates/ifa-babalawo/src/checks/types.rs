@@ -122,11 +122,9 @@ pub(crate) fn infer_expression_type(expr: &Expression, ctx: &LintContext) -> Opt
             ctx.get_var_type(name).cloned()
         }
 
-        ExprKind::BinaryOp {
-            left, right, op: _, ..
-        } => {
-            let left_type = infer_expression_type(&left, ctx)?;
-            let right_type = infer_expression_type(&right, ctx)?;
+        ExprKind::BinaryOp { left, right, .. } => {
+            let left_type = infer_expression_type(left, ctx)?;
+            let right_type = infer_expression_type(right, ctx)?;
 
             // Basic inference rules
             if types_compatible(&left_type, &right_type)

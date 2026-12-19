@@ -128,9 +128,14 @@ ese draw() {
         let program = ifa_parser::parse(source).expect("parse failed");
         let baba = check_program(&program, "taboo_test.ifa");
         assert!(
-            baba.diagnostics.iter().any(|d| d.error.code == "TABOO_VIOLATION"),
+            baba.diagnostics
+                .iter()
+                .any(|d| d.error.code == "TABOO_VIOLATION"),
             "expected TABOO_VIOLATION diagnostic, got: {:?}",
-            baba.diagnostics.iter().map(|d| &d.error.code).collect::<Vec<_>>()
+            baba.diagnostics
+                .iter()
+                .map(|d| &d.error.code)
+                .collect::<Vec<_>>()
         );
     }
 
@@ -148,12 +153,38 @@ yàn (res) {
         let baba = check_program(&program, "match_err.ifa");
         assert!(
             baba.has_errors()
-                && baba
-                    .diagnostics
-                    .iter()
-                    .any(|d| d.severity == Severity::Error && d.error.code == "NON_EXHAUSTIVE_MATCH"),
+                && baba.diagnostics.iter().any(
+                    |d| d.severity == Severity::Error && d.error.code == "NON_EXHAUSTIVE_MATCH"
+                ),
             "expected error-level NON_EXHAUSTIVE_MATCH diagnostic, got: {:?}",
-            baba.diagnostics.iter().map(|d| (&d.severity, &d.error.code)).collect::<Vec<_>>()
+            baba.diagnostics
+                .iter()
+                .map(|d| (&d.severity, &d.error.code))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn test_enum_non_exhaustive_match_is_error() {
+        let source = r#"
+iru Color { Red, Green, Blue }
+ayanmo c = Color.Red;
+yàn (c) {
+    Color.Red => { Irosu.fo("red"); }
+}
+"#;
+        let program = ifa_parser::parse(source).expect("parse failed");
+        let baba = check_program(&program, "enum_match_err.ifa");
+        assert!(
+            baba.has_errors()
+                && baba.diagnostics.iter().any(
+                    |d| d.severity == Severity::Error && d.error.code == "NON_EXHAUSTIVE_MATCH"
+                ),
+            "expected error-level NON_EXHAUSTIVE_MATCH for enum, got: {:?}",
+            baba.diagnostics
+                .iter()
+                .map(|d| (&d.severity, &d.error.code))
+                .collect::<Vec<_>>()
         );
     }
 
@@ -178,7 +209,10 @@ Irosu.fo(v);
                 .iter()
                 .any(|d| d.error.code == "UNDEFINED_VARIABLE" && d.error.message.contains("v")),
             "expected UNDEFINED_VARIABLE for leaked arm binding 'v', got: {:?}",
-            baba.diagnostics.iter().map(|d| (&d.error.code, &d.error.message)).collect::<Vec<_>>()
+            baba.diagnostics
+                .iter()
+                .map(|d| (&d.error.code, &d.error.message))
+                .collect::<Vec<_>>()
         );
     }
 
@@ -193,9 +227,14 @@ iranti ese bad_memo(x) {
         let program = ifa_parser::parse(source).expect("parse failed");
         let mut baba = check_program(&program, "iranti_err.ifa");
         assert!(
-            baba.diagnostics.iter().any(|d| d.error.code == "EFFECT_VIOLATION"),
+            baba.diagnostics
+                .iter()
+                .any(|d| d.error.code == "EFFECT_VIOLATION"),
             "expected EFFECT_VIOLATION for effectful iranti function, got: {:?}",
-            baba.diagnostics.iter().map(|d| &d.error.code).collect::<Vec<_>>()
+            baba.diagnostics
+                .iter()
+                .map(|d| &d.error.code)
+                .collect::<Vec<_>>()
         );
 
         assert_eq!(
