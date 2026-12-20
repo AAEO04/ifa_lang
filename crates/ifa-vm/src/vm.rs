@@ -29,8 +29,10 @@ use std::sync::{Arc, Mutex};
 pub struct CallFrame {
     /// Return address (instruction pointer to return to)
     pub return_addr: usize,
-    /// Base pointer (stack index where this frame starts)
+    /// Base pointer (stack index where this frame's parameters/locals start)
     pub base_ptr: usize,
+    /// Stack index to truncate to when this frame returns (drops callee slot when present).
+    pub return_sp: usize,
     /// Local variable count
     pub local_count: usize,
     /// Captured closure environment for this frame (if executing a closure).
@@ -65,6 +67,7 @@ impl CallFrame {
     fn new(
         return_addr: usize,
         base_ptr: usize,
+        return_sp: usize,
         closure_env: Option<Arc<Vec<UpvalueCell>>>,
         async_return: bool,
         fn_data: Option<Arc<BytecodeFnData>>,
@@ -72,6 +75,7 @@ impl CallFrame {
         Self {
             return_addr,
             base_ptr,
+            return_sp,
             local_count: 0,
             closure_env,
             async_return,
@@ -1031,7 +1035,8 @@ impl IfaVM {
             for arg in args {
                 self.push(arg)?;
             }
-            self.call_value(func, arg_count, false, Some(&bytecode))?;
+            let return_sp = self.ctx.stack.len() - arg_count;
+            self.call_value(func, arg_count, return_sp, false, Some(&bytecode))?;
             self.resume_execution(&bytecode)
         })();
 
@@ -1321,9 +1326,10 @@ impl IfaVM {
         }
 
         let mut ip = self.ctx.ip;
+        let mut base_ptr = self.current_base_ptr();
         while !self.ctx.halted && ip < bytecode.code.len() {
-            self.ctx.ip = ip;
-            if let Err(e) = self.step(bytecode) {
+            if let Err(e) = self.step_with_ip_base(bytecode, &mut ip, &mut base_ptr) {
+                self.ctx.ip = ip;
                 if matches!(e, IfaError::Yielded) {
                     return Err(e);
                 }
@@ -1334,6 +1340,7 @@ impl IfaVM {
                     #[cfg(debug_assertions)]
                     self.debug_assert_strict_state();
                     ip = self.ctx.ip;
+                    base_ptr = self.current_base_ptr();
                     continue;
                 }
                 let _ = self.unwind_epochs_to(0);
@@ -1393,7 +1400,6 @@ impl IfaVM {
             }
             #[cfg(debug_assertions)]
             self.debug_assert_strict_state();
-            ip = self.ctx.ip;
         }
 
         self.ctx.ip = ip;
@@ -1447,6 +1453,7 @@ impl IfaVM {
         &mut self,
         func: IfaValue,
         arg_count: usize,
+        return_sp: usize,
         is_tail_call: bool,
         bytecode: Option<&Bytecode>,
     ) -> IfaResult<()> {
@@ -1484,6 +1491,7 @@ impl IfaVM {
             if let Some((domain_id, method)) = parse_odu_fn_marker(&s) {
                 if let Some(bc) = bytecode {
                     let args = self.ctx.stack.split_off(self.ctx.stack.len() - arg_count);
+                    self.ctx.stack.truncate(return_sp);
                     let result = self.call_registry(domain_id, &method, args, bc)?;
                     self.push(result)?;
                     return Ok(());
@@ -1494,6 +1502,7 @@ impl IfaVM {
                 }
             } else if let Some((module_key, function_name)) = parse_module_fn_marker(&s) {
                 let args = self.ctx.stack.split_off(self.ctx.stack.len() - arg_count);
+                self.ctx.stack.truncate(return_sp);
                 let result = self.invoke_module_function(&module_key, &function_name, args)?;
                 self.push(result)?;
                 return Ok(());
@@ -1514,11 +1523,12 @@ impl IfaVM {
 
         if async_return {
             let args = self.ctx.stack.split_off(self.ctx.stack.len() - arg_count);
+            self.ctx.stack.truncate(return_sp);
             let future = self.spawn_task(func, args)?;
             if is_tail_call {
                 if let Some(frame) = self.ctx.frames.pop() {
-                    if self.ctx.stack.len() > frame.base_ptr {
-                        self.ctx.stack.truncate(frame.base_ptr);
+                    if self.ctx.stack.len() > frame.return_sp {
+                        self.ctx.stack.truncate(frame.return_sp);
                     }
                     self.push(future)?;
                     self.ctx.ip = frame.return_addr;
@@ -1540,7 +1550,7 @@ impl IfaVM {
             let args_slice = &self.ctx.stack[stack_len - arg_count..];
             if let Ok(key) = bincode::serialize(args_slice) {
                 if let Some(cached) = self.memo_cache.get(&(start_ip, key.clone())).cloned() {
-                    self.ctx.stack.truncate(stack_len - arg_count);
+                    self.ctx.stack.truncate(return_sp);
                     self.push(cached)?;
                     return Ok(());
                 }
@@ -1573,6 +1583,7 @@ impl IfaVM {
                 self.push_frame(CallFrame::new(
                     self.ctx.ip,
                     self.ctx.stack.len() - arg_count,
+                    return_sp,
                     env,
                     async_return,
                     fn_data,
@@ -1582,6 +1593,7 @@ impl IfaVM {
             let mut frame = CallFrame::new(
                 self.ctx.ip,
                 self.ctx.stack.len() - arg_count,
+                return_sp,
                 env,
                 async_return,
                 fn_data,
@@ -1643,9 +1655,11 @@ impl IfaVM {
             }
             // async_return: false — the task runner collects the raw return value
             // and stores it in FutureState::Ready. No wrapping needed.
+            let entry_sp = self.ctx.stack.len() - arg_count;
             self.push_frame(CallFrame::new(
                 self.ctx.ip,
-                self.ctx.stack.len() - arg_count,
+                entry_sp,
+                entry_sp,
                 env,
                 false,
                 fn_data,
@@ -2208,18 +2222,36 @@ impl IfaVM {
         self.executed_lines.as_ref()
     }
 
+    #[inline(always)]
+    fn current_base_ptr(&self) -> usize {
+        self.ctx.frames.last().map(|f| f.base_ptr).unwrap_or(0)
+    }
+
     pub fn step(&mut self, bytecode: &Bytecode) -> IfaResult<()> {
+        let mut ip = self.ctx.ip;
+        let mut base_ptr = self.current_base_ptr();
+        let res = self.step_with_ip_base(bytecode, &mut ip, &mut base_ptr);
+        self.ctx.ip = ip;
+        res
+    }
+
+    #[inline(always)]
+    fn step_with_ip_base(
+        &mut self,
+        bytecode: &Bytecode,
+        ip: &mut usize,
+        base_ptr: &mut usize,
+    ) -> IfaResult<()> {
         if let Some(ref mut lines) = self.executed_lines
-            && let Some(line) = bytecode.get_line(self.ctx.ip)
+            && let Some(line) = bytecode.get_line(*ip)
         {
             lines.insert(line as usize);
         }
-        let opcode = vm_iroke::tap(self, bytecode)?;
+        let opcode = vm_iroke::tap_at(self, bytecode, ip)?;
 
         // OduDomain Capability Enforcement for effectful opcodes bypassing CallOdu
-        if let Some(domain) = ifa_types::domain::OduDomain::classify_effect(opcode)
+        if let Some(id) = ifa_types::domain::EFFECT_DISPATCH_TABLE[opcode as usize]
             && let Some(registry) = &self.registry
-            && let Some(id) = domain.dispatch_id()
         {
             registry.check_effect(id)?;
         }
@@ -2231,15 +2263,15 @@ impl IfaVM {
             OpCode::PushList => self.push(IfaValue::list(Vec::new()))?,
             OpCode::PushMap => self.push(IfaValue::map(HashMap::new()))?,
             OpCode::PushInt => {
-                let value = self.read_i64(bytecode)?;
+                let value = Self::read_i64_at(bytecode, ip)?;
                 self.push(IfaValue::int(value))?;
             }
             OpCode::PushFloat => {
-                let value = self.read_f64(bytecode)?;
+                let value = Self::read_f64_at(bytecode, ip)?;
                 self.push(IfaValue::float(value))?;
             }
             OpCode::PushStr => {
-                let idx = self.read_u16(bytecode)? as usize;
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
                 let arc = self.ikin.consult_string(idx).ok_or_else(|| {
                     IfaError::Custom("Invalid string constant index in Ikin".into())
                 })?;
@@ -2260,14 +2292,14 @@ impl IfaVM {
                 self.ctx.stack.swap(len - 1, len - 2);
             }
             OpCode::Push => {
-                let idx = self.read_u32(bytecode)? as usize;
+                let idx = Self::read_u32_at(bytecode, ip)? as usize;
                 let value = bytecode.constants().get(idx).cloned().ok_or_else(|| {
                     IfaError::Custom(format!("Invalid constant pool index {}", idx))
                 })?;
                 self.push(value)?;
             }
             OpCode::LoadUpvalue => {
-                let slot = self.read_u16(bytecode)? as usize;
+                let slot = Self::read_u16_at(bytecode, ip)? as usize;
                 let env = self
                     .ctx
                     .frames
@@ -2289,7 +2321,7 @@ impl IfaVM {
                 self.push(value)?;
             }
             OpCode::StoreUpvalue => {
-                let slot = self.read_u16(bytecode)? as usize;
+                let slot = Self::read_u16_at(bytecode, ip)? as usize;
                 let value = self.pop()?;
                 let env = self
                     .ctx
@@ -2310,7 +2342,7 @@ impl IfaVM {
                     .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))? = value;
             }
             OpCode::MoveUpvalue => {
-                let slot = self.read_u16(bytecode)? as usize;
+                let slot = Self::read_u16_at(bytecode, ip)? as usize;
                 let env = self
                     .ctx
                     .frames
@@ -2337,8 +2369,8 @@ impl IfaVM {
                 self.push(value)?;
             }
             OpCode::LoadLocal => {
-                let idx = self.read_u16(bytecode)? as usize;
-                let base = self.ctx.frames.last().map(|f| f.base_ptr).unwrap_or(0);
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
+                let base = *base_ptr;
 
                 if let Some(IfaValue::Int(n)) = self.ctx.stack.get(base + idx) {
                     let n = *n;
@@ -2372,9 +2404,9 @@ impl IfaVM {
                 }
             }
             OpCode::StoreLocal => {
-                let idx = self.read_u16(bytecode)? as usize;
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
                 let value = self.pop()?;
-                let base = self.ctx.frames.last().map(|f| f.base_ptr).unwrap_or(0);
+                let base = *base_ptr;
                 if base + idx >= self.ctx.stack.len() {
                     return Err(IfaError::UndefinedVariable(format!("<local:{}>", idx)));
                 }
@@ -2387,8 +2419,8 @@ impl IfaVM {
                 }
             }
             OpCode::MoveLocal => {
-                let idx = self.read_u16(bytecode)? as usize;
-                let base = self.ctx.frames.last().map(|f| f.base_ptr).unwrap_or(0);
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
+                let base = *base_ptr;
                 if base + idx >= self.ctx.stack.len() {
                     return Err(IfaError::UndefinedVariable(format!("<local:{}>", idx)));
                 }
@@ -2417,51 +2449,43 @@ impl IfaVM {
                 }
             }
             OpCode::LoadGlobal => {
-                let idx = self.read_u16(bytecode)? as usize;
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
                 self.load_global_slot(bytecode, idx)?;
             }
             OpCode::StoreGlobal => {
-                let idx = self.read_u16(bytecode)? as usize;
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
                 self.store_global_slot(bytecode, idx)?;
             }
             OpCode::MoveGlobal => {
-                let idx = self.read_u16(bytecode)? as usize;
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
                 self.move_global_slot(bytecode, idx)?;
             }
             OpCode::Jump => {
-                self.ctx.ip = self.read_u32(bytecode)? as usize;
+                *ip = Self::read_u32_at(bytecode, ip)? as usize;
             }
             OpCode::JumpIfFalse => {
-                let offset = self.read_u32(bytecode)? as usize;
+                let offset = Self::read_u32_at(bytecode, ip)? as usize;
                 let cond = self.pop()?;
                 if !cond.is_truthy() {
-                    self.ctx.ip = offset;
+                    *ip = offset;
                     // Leaving a loop naturally — pop its frame
                     self.ctx.loop_stack.pop();
                 } else {
-                    // Entering (or re-entering) a loop body; record loop bounds:
-                    // continue_ip = ip before the JumpIfFalse (loop header)
-                    // break_ip    = offset (the exit target of the JumpIfFalse)
-                    // Only push if this JumpIfFalse is actually a loop guard.
-                    // Heuristic: if the back-edge Jump at end of loop points before here,
-                    // we know we're in a loop. For correctness we always push here and pop
-                    // on exit — extra frames from non-loop JumpIfFalse are harmless because
-                    // Break/Continue can only appear inside compiled loop bodies.
-                    let continue_ip = self.ctx.ip.saturating_sub(5); // re-eval condition
+                    let continue_ip = (*ip).saturating_sub(5); // re-eval condition
                     self.ctx.loop_stack.push((continue_ip, offset));
                 }
             }
             OpCode::JumpIfTrue => {
-                let offset = self.read_u32(bytecode)? as usize;
+                let offset = Self::read_u32_at(bytecode, ip)? as usize;
                 let cond = self.pop()?;
                 if cond.is_truthy() {
-                    self.ctx.ip = offset;
+                    *ip = offset;
                 }
             }
 
             OpCode::PushFn => {
                 // Read function metadata from bytecode
-                let name_idx = self.read_u16(bytecode)? as usize;
+                let name_idx = Self::read_u16_at(bytecode, ip)? as usize;
                 let name = bytecode
                     .strings
                     .get(name_idx)
@@ -2469,15 +2493,15 @@ impl IfaVM {
                     .unwrap_or_else(|| format!("<fn#{}>", name_idx));
 
                 // Read start_ip as u32 little-endian (4 bytes)
-                let b0 = self.read_u8(bytecode)? as u32;
-                let b1 = self.read_u8(bytecode)? as u32;
-                let b2 = self.read_u8(bytecode)? as u32;
-                let b3 = self.read_u8(bytecode)? as u32;
+                let b0 = Self::read_u8_at(bytecode, ip)? as u32;
+                let b1 = Self::read_u8_at(bytecode, ip)? as u32;
+                let b2 = Self::read_u8_at(bytecode, ip)? as u32;
+                let b3 = Self::read_u8_at(bytecode, ip)? as u32;
                 let start_ip = (b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)) as usize;
 
-                let arity = self.read_u8(bytecode)?;
+                let arity = Self::read_u8_at(bytecode, ip)?;
                 let is_async = if bytecode.version >= 3 {
-                    self.read_u8(bytecode)? != 0
+                    Self::read_u8_at(bytecode, ip)? != 0
                 } else {
                     false
                 };
@@ -2486,7 +2510,7 @@ impl IfaVM {
             }
 
             OpCode::MakeClosure => {
-                let capture_count = self.read_u8(bytecode)? as usize;
+                let capture_count = Self::read_u8_at(bytecode, ip)? as usize;
 
                 let fn_template = self.pop()?;
                 let fn_data = match fn_template {
@@ -2499,13 +2523,13 @@ impl IfaVM {
                     }
                 };
 
-                let base = self.ctx.frames.last().map(|f| f.base_ptr).unwrap_or(0);
+                let base = *base_ptr;
                 let parent_env = self.ctx.frames.last().and_then(|f| f.closure_env.clone());
                 let mut env: Vec<UpvalueCell> = Vec::with_capacity(capture_count);
 
                 for _ in 0..capture_count {
-                    let kind = self.read_u8(bytecode)?;
-                    let idx = self.read_u16(bytecode)? as usize;
+                    let kind = Self::read_u8_at(bytecode, ip)?;
+                    let idx = Self::read_u16_at(bytecode, ip)? as usize;
 
                     match kind {
                         0 => {
@@ -2559,22 +2583,34 @@ impl IfaVM {
             }
 
             OpCode::Call => {
+                self.ctx.ip = *ip;
                 self.dispatch_call(bytecode)?;
+                *ip = self.ctx.ip;
+                *base_ptr = self.current_base_ptr();
             }
 
             OpCode::TailCall => {
+                self.ctx.ip = *ip;
                 self.dispatch_tail_call(bytecode)?;
+                *ip = self.ctx.ip;
+                *base_ptr = self.current_base_ptr();
             }
 
             OpCode::Return => {
+                self.ctx.ip = *ip;
                 self.dispatch_return()?;
+                *ip = self.ctx.ip;
+                *base_ptr = self.current_base_ptr();
             }
 
             OpCode::Await => {
                 let value = self.pop()?;
                 match value {
                     IfaValue::Future(_) | IfaValue::NativeFuture(_) => {
+                        self.ctx.ip = *ip;
                         let v = self.await_future(&value, bytecode)?;
+                        *ip = self.ctx.ip;
+                        *base_ptr = self.current_base_ptr();
                         self.push(v)?;
                     }
                     other => {
@@ -2587,13 +2623,13 @@ impl IfaVM {
             }
 
             OpCode::CallOdu => {
-                let domain_id = self.read_u8(bytecode)?;
-                let idx = self.read_u16(bytecode)? as usize;
+                let domain_id = Self::read_u8_at(bytecode, ip)?;
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
                 let method_name = bytecode.strings.get(idx).cloned().ok_or_else(|| {
                     IfaError::Custom(format!("CallOdu: invalid string pool index {}", idx))
                 })?;
 
-                let arity = self.read_u8(bytecode)?;
+                let arity = Self::read_u8_at(bytecode, ip)?;
 
                 let mut args = Vec::with_capacity(arity as usize);
                 for _ in 0..arity {
@@ -2601,18 +2637,21 @@ impl IfaVM {
                 }
                 args.reverse();
 
+                self.ctx.ip = *ip;
                 let result = self.call_registry(domain_id, &method_name, args, bytecode)?;
+                *ip = self.ctx.ip;
+                *base_ptr = self.current_base_ptr();
                 self.push(result)?;
             }
 
             // E6: CallOduFast — statically resolved dispatch; no string pool access.
             // Encoding: [domain_id: u8 | method_id_hi: u8 | method_id_lo: u8 | arity: u8]
             OpCode::CallOduFast => {
-                let domain_id = self.read_u8(bytecode)?;
-                let method_id_hi = self.read_u8(bytecode)?;
-                let method_id_lo = self.read_u8(bytecode)?;
+                let domain_id = Self::read_u8_at(bytecode, ip)?;
+                let method_id_hi = Self::read_u8_at(bytecode, ip)?;
+                let method_id_lo = Self::read_u8_at(bytecode, ip)?;
                 let method_id = ((method_id_hi as u16) << 8) | (method_id_lo as u16);
-                let arity = self.read_u8(bytecode)?;
+                let arity = Self::read_u8_at(bytecode, ip)?;
 
                 let mut args = Vec::with_capacity(arity as usize);
                 for _ in 0..arity {
@@ -2620,12 +2659,18 @@ impl IfaVM {
                 }
                 args.reverse();
 
+                self.ctx.ip = *ip;
                 let result = self.call_registry_fast(domain_id, method_id, args, bytecode)?;
+                *ip = self.ctx.ip;
+                *base_ptr = self.current_base_ptr();
                 self.push(result)?;
             }
 
             OpCode::ParallelFor => {
+                self.ctx.ip = *ip;
                 self.dispatch_parallel_for(bytecode)?;
+                *ip = self.ctx.ip;
+                *base_ptr = self.current_base_ptr();
             }
 
             OpCode::EpochBegin => {
@@ -2661,7 +2706,10 @@ impl IfaVM {
             }
 
             OpCode::CallMethod => {
+                self.ctx.ip = *ip;
                 self.dispatch_call_method(bytecode)?;
+                *ip = self.ctx.ip;
+                *base_ptr = self.current_base_ptr();
             }
             OpCode::GetIndex => {
                 let index = self.pop()?;
@@ -2778,7 +2826,7 @@ impl IfaVM {
             }
 
             OpCode::BuildList => {
-                let count = self.read_u8(bytecode)? as usize;
+                let count = Self::read_u8_at(bytecode, ip)? as usize;
                 let mut items = Vec::with_capacity(count);
                 for _ in 0..count {
                     items.push(self.pop()?);
@@ -2788,7 +2836,7 @@ impl IfaVM {
             }
 
             OpCode::BuildMap => {
-                let count = self.read_u8(bytecode)? as usize;
+                let count = Self::read_u8_at(bytecode, ip)? as usize;
                 let mut map = std::collections::HashMap::with_capacity(count);
                 for _ in 0..count {
                     let value = self.pop()?;
@@ -2801,7 +2849,7 @@ impl IfaVM {
             }
 
             OpCode::BuildSet => {
-                let count = self.read_u8(bytecode)? as usize;
+                let count = Self::read_u8_at(bytecode, ip)? as usize;
                 #[allow(clippy::mutable_key_type)]
                 let mut set = std::collections::HashSet::with_capacity(count);
                 for _ in 0..count {
@@ -2953,7 +3001,7 @@ impl IfaVM {
             }
 
             OpCode::Import => {
-                let path_idx = self.read_u16(bytecode)? as usize;
+                let path_idx = Self::read_u16_at(bytecode, ip)? as usize;
                 let path = bytecode
                     .strings
                     .get(path_idx)
@@ -3026,7 +3074,7 @@ impl IfaVM {
             }
 
             OpCode::Ref => {
-                let addr = self.read_u32(bytecode)?;
+                let addr = Self::read_u32_at(bytecode, ip)?;
                 self.push(IfaValue::ptr(0, addr))?;
             }
 
@@ -3191,7 +3239,7 @@ impl IfaVM {
             // Encoding: [2-byte string-pool index]
             // Stack: [obj: Map] -> [val]
             OpCode::GetField => {
-                let name_idx = self.read_u16(bytecode)? as usize;
+                let name_idx = Self::read_u16_at(bytecode, ip)? as usize;
                 let field_name = bytecode.strings.get(name_idx).cloned().ok_or_else(|| {
                     IfaError::Custom(format!("GetField: invalid string pool index {}", name_idx))
                 })?;
@@ -3214,7 +3262,7 @@ impl IfaVM {
             // Encoding: [2-byte string-pool index]
             // Stack: [obj: Map, val] -> [obj]  (obj re-pushed for chaining)
             OpCode::SetField => {
-                let name_idx = self.read_u16(bytecode)? as usize;
+                let name_idx = Self::read_u16_at(bytecode, ip)? as usize;
                 let field_name = bytecode.strings.get(name_idx).cloned().ok_or_else(|| {
                     IfaError::Custom(format!("SetField: invalid string pool index {}", name_idx))
                 })?;
@@ -3235,7 +3283,7 @@ impl IfaVM {
                 }
             }
             OpCode::SetOriLimit => {
-                let limit = self.read_u64(bytecode)?;
+                let limit = Self::read_u64_at(bytecode, ip)?;
                 self.ori_limit = Some(limit);
             }
             OpCode::ToInt => {
@@ -3703,7 +3751,7 @@ impl IfaVM {
                 self.push(IfaValue::bool(result))?;
             }
             OpCode::TryBegin => {
-                let catch_ip = self.read_u32(bytecode)? as usize;
+                let catch_ip = Self::read_u32_at(bytecode, ip)? as usize;
                 self.ctx.recovery_stack.push(RecoveryFrame {
                     stack_depth: self.ctx.stack.len(),
                     call_depth: self.ctx.frames.len(),
@@ -3721,7 +3769,7 @@ impl IfaVM {
                 return Err(IfaError::UserError(err_val.freeze()?));
             }
             OpCode::FinallyBegin => {
-                let finally_ip = self.read_u32(bytecode)? as usize;
+                let finally_ip = Self::read_u32_at(bytecode, ip)? as usize;
                 if let Some(frame) = self.ctx.recovery_stack.last_mut() {
                     frame.finally_ip = Some(finally_ip);
                 }
@@ -3731,7 +3779,10 @@ impl IfaVM {
                     resumption: FinallyResumption::Return { return_value },
                     ..
                 }) => {
+                    self.ctx.ip = *ip;
                     self.unwind_return(return_value)?;
+                    *ip = self.ctx.ip;
+                    *base_ptr = self.current_base_ptr();
                 }
                 Some(PendingFinally {
                     resumption: FinallyResumption::Propagate { error },
@@ -3786,7 +3837,7 @@ impl IfaVM {
                 }
             }
             OpCode::AssertType => {
-                let type_id = self.read_u8(bytecode)?;
+                let type_id = Self::read_u8_at(bytecode, ip)?;
                 let value = self.peek()?;
                 let valid = match type_id {
                     0 => matches!(value, IfaValue::Int(_)),
@@ -3821,25 +3872,27 @@ impl IfaVM {
     }
 
     fn dispatch_call(&mut self, bytecode: &Bytecode) -> IfaResult<()> {
-        let arg_count = self.read_u8(bytecode)? as usize;
+        let arg_count = Self::read_u8_at(bytecode, &mut self.ctx.ip)? as usize;
         let stack_len = self.ctx.stack.len();
         if stack_len < arg_count + 1 {
             return Err(IfaError::Runtime("Stack underflow in dispatch_call".into()));
         }
-        let func = self.ctx.stack.remove(stack_len - arg_count - 1);
-        self.call_value(func, arg_count, false, Some(bytecode))
+        let callee_idx = stack_len - arg_count - 1;
+        let func = std::mem::replace(&mut self.ctx.stack[callee_idx], IfaValue::null());
+        self.call_value(func, arg_count, callee_idx, false, Some(bytecode))
     }
 
     fn dispatch_tail_call(&mut self, bytecode: &Bytecode) -> IfaResult<()> {
-        let arg_count = self.read_u8(bytecode)? as usize;
+        let arg_count = Self::read_u8_at(bytecode, &mut self.ctx.ip)? as usize;
         let stack_len = self.ctx.stack.len();
         if stack_len < arg_count + 1 {
             return Err(IfaError::Runtime(
                 "Stack underflow in dispatch_tail_call".into(),
             ));
         }
-        let func = self.ctx.stack.remove(stack_len - arg_count - 1);
-        self.call_value(func, arg_count, true, Some(bytecode))
+        let callee_idx = stack_len - arg_count - 1;
+        let func = std::mem::replace(&mut self.ctx.stack[callee_idx], IfaValue::null());
+        self.call_value(func, arg_count, callee_idx, true, Some(bytecode))
     }
 
     fn dispatch_return(&mut self) -> IfaResult<()> {
@@ -3880,8 +3933,8 @@ impl IfaVM {
             if let Some(memo_key) = frame.memo_key {
                 self.memo_cache.insert(memo_key, return_value.clone());
             }
-            if self.ctx.stack.len() > frame.base_ptr {
-                self.ctx.stack.truncate(frame.base_ptr);
+            if self.ctx.stack.len() > frame.return_sp {
+                self.ctx.stack.truncate(frame.return_sp);
             }
             if frame.async_return {
                 self.push(IfaValue::future_ready(return_value))?;
@@ -3956,8 +4009,8 @@ impl IfaVM {
     }
 
     fn dispatch_call_method(&mut self, bytecode: &Bytecode) -> IfaResult<()> {
-        let method_idx = self.read_u16(bytecode)?;
-        let arg_count = self.read_u8(bytecode)?;
+        let method_idx = Self::read_u16_at(bytecode, &mut self.ctx.ip)?;
+        let arg_count = Self::read_u8_at(bytecode, &mut self.ctx.ip)?;
 
         let mut args = Vec::with_capacity(arg_count as usize);
         for _ in 0..arg_count {
@@ -3991,7 +4044,8 @@ impl IfaVM {
                     for arg in args {
                         self.push(arg)?;
                     }
-                    self.call_value(func.clone(), arg_count, false, Some(bytecode))?;
+                    let return_sp = self.ctx.stack.len() - arg_count;
+                    self.call_value(func.clone(), arg_count, return_sp, false, Some(bytecode))?;
                 } else {
                     return Err(IfaError::Custom(format!(
                         "Map has no method '{}'",
@@ -4095,65 +4149,68 @@ impl IfaVM {
     // BYTECODE READING HELPERS
     // =========================================================================
 
-    fn read_u8(&mut self, bytecode: &Bytecode) -> IfaResult<u8> {
-        if self.ctx.ip >= bytecode.code.len() {
+    #[inline(always)]
+    fn read_u8_at(bytecode: &Bytecode, ip: &mut usize) -> IfaResult<u8> {
+        if *ip >= bytecode.code.len() {
             return Err(IfaError::Custom("Unexpected end of bytecode".to_string()));
         }
-        let value = bytecode.code[self.ctx.ip];
-        self.ctx.ip += 1;
+        let value = bytecode.code[*ip];
+        *ip += 1;
         Ok(value)
     }
 
     #[inline(always)]
-    fn read_u16(&mut self, bytecode: &Bytecode) -> IfaResult<u16> {
-        let end = self.ctx.ip + 2;
+    fn read_u16_at(bytecode: &Bytecode, ip: &mut usize) -> IfaResult<u16> {
+        let end = *ip + 2;
         if end > bytecode.code.len() {
             return Err(IfaError::Custom("Unexpected end of bytecode".to_string()));
         }
-        let value = u16::from_le_bytes(bytecode.code[self.ctx.ip..end].try_into().unwrap());
-        self.ctx.ip = end;
+        let value = u16::from_le_bytes(bytecode.code[*ip..end].try_into().unwrap());
+        *ip = end;
         Ok(value)
     }
 
     #[inline(always)]
-    fn read_u32(&mut self, bytecode: &Bytecode) -> IfaResult<u32> {
-        let end = self.ctx.ip + 4;
+    fn read_u32_at(bytecode: &Bytecode, ip: &mut usize) -> IfaResult<u32> {
+        let end = *ip + 4;
         if end > bytecode.code.len() {
             return Err(IfaError::Custom("Unexpected end of bytecode".to_string()));
         }
-        let value = u32::from_le_bytes(bytecode.code[self.ctx.ip..end].try_into().unwrap());
-        self.ctx.ip = end;
+        let value = u32::from_le_bytes(bytecode.code[*ip..end].try_into().unwrap());
+        *ip = end;
         Ok(value)
     }
 
     #[inline(always)]
-    fn read_i64(&mut self, bytecode: &Bytecode) -> IfaResult<i64> {
-        let end = self.ctx.ip + 8;
+    fn read_i64_at(bytecode: &Bytecode, ip: &mut usize) -> IfaResult<i64> {
+        let end = *ip + 8;
         if end > bytecode.code.len() {
             return Err(IfaError::Custom("Unexpected end of bytecode".to_string()));
         }
-        let value = i64::from_le_bytes(bytecode.code[self.ctx.ip..end].try_into().unwrap());
-        self.ctx.ip = end;
+        let value = i64::from_le_bytes(bytecode.code[*ip..end].try_into().unwrap());
+        *ip = end;
         Ok(value)
     }
 
-    fn read_u64(&mut self, bytecode: &Bytecode) -> IfaResult<u64> {
-        let end = self.ctx.ip + 8;
+    #[inline(always)]
+    fn read_u64_at(bytecode: &Bytecode, ip: &mut usize) -> IfaResult<u64> {
+        let end = *ip + 8;
         if end > bytecode.code.len() {
             return Err(IfaError::Custom("Unexpected end of bytecode".to_string()));
         }
-        let value = u64::from_le_bytes(bytecode.code[self.ctx.ip..end].try_into().unwrap());
-        self.ctx.ip = end;
+        let value = u64::from_le_bytes(bytecode.code[*ip..end].try_into().unwrap());
+        *ip = end;
         Ok(value)
     }
 
-    fn read_f64(&mut self, bytecode: &Bytecode) -> IfaResult<f64> {
-        let end = self.ctx.ip + 8;
+    #[inline(always)]
+    fn read_f64_at(bytecode: &Bytecode, ip: &mut usize) -> IfaResult<f64> {
+        let end = *ip + 8;
         if end > bytecode.code.len() {
             return Err(IfaError::Custom("Unexpected end of bytecode".to_string()));
         }
-        let value = f64::from_le_bytes(bytecode.code[self.ctx.ip..end].try_into().unwrap());
-        self.ctx.ip = end;
+        let value = f64::from_le_bytes(bytecode.code[*ip..end].try_into().unwrap());
+        *ip = end;
         Ok(value)
     }
 }

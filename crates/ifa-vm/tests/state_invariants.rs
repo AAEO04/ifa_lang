@@ -315,3 +315,47 @@ fn state_invariants_audit_all_conformance_corpus_files() {
         }
     }
 }
+
+#[test]
+fn state_invariants_callee_slot_return_sp_no_stack_leak() {
+    let source = r#"
+        iranti ese sq(n) {
+            pada n * n;
+        }
+        ese sum_tail(n, acc) {
+            ti n <= 0 { pada acc; }
+            pada sum_tail(n - 1, acc + n);
+        }
+        daro ese async_add(a, b) {
+            pada a + b;
+        }
+
+        ayanmo i = 0;
+        ayanmo total = 0;
+        nigba i < 10 {
+            total = total + sq(3);
+            i = i + 1;
+        }
+        total = total + sum_tail(5, 0);
+        ayanmo f = async_add(10, 20);
+        total = total + reti f;
+    "#;
+
+    let program = ifa_parser::parse(source).expect("parse should succeed");
+    let compiler = ifa_compiler::Compiler::new("callee_slot_test.ifa");
+    let bytecode = compiler.compile(&program).expect("compile should succeed");
+    let mut vm = ifa_vm::IfaVM::new();
+    vm.execute(&bytecode).expect("execute should succeed");
+
+    assert!(
+        vm.ctx.stack.is_empty(),
+        "value stack leaked slots after call_value/return_sp: {:?}",
+        vm.ctx.stack
+    );
+    assert!(
+        vm.ctx.frames.is_empty(),
+        "frames not empty after completion: {:?}",
+        vm.ctx.frames
+    );
+    assert_eq!(vm.get_global("total"), Some(&ifa_types::IfaValue::Int(135)));
+}
