@@ -2,7 +2,7 @@
 # =============================================================================
 # Build Artifacts (Rust / Node / WASM)
 # =============================================================================
-/target/
+target/
 /dist/
 Cargo.lock
 *.exe
@@ -31,6 +31,7 @@ Cargo.lock
 __pycache__/
 **/__pycache__/
 *.py[cod]
+*.pyd
 *$py.class
 *.so
 .Python
