@@ -1,0 +1,14 @@
+ese run_loop() {
+    ayanmo i = 0;
+    ayanmo acc = 0;
+    nigba (i < 5000000) {
+        acc = acc + (i % 7);
+        i = i + 1;
+    }
+    pada acc;
+}
+ayanmo t0 = Iwori.akoko_ms();
+ayanmo res = run_loop();
+ayanmo t1 = Iwori.akoko_ms();
+Irosu.fo(t1 - t0);
+Irosu.fo(res);

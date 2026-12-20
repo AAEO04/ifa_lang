@@ -1,0 +1,7 @@
+ayanmo i = 0;
+ayanmo s = "";
+nigba (i < 10000) {
+    s = s + "a";
+    i = i + 1;
+}
+Irosu.fo(i);

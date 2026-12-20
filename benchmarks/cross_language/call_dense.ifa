@@ -1,0 +1,12 @@
+ese fib(n) {
+    ti (n < 2) {
+        pada n;
+    }
+    pada fib(n - 1) + fib(n - 2);
+}
+
+ayanmo t0 = Iwori.akoko_ms();
+ayanmo res = fib(28);
+ayanmo t1 = Iwori.akoko_ms();
+Irosu.fo(t1 - t0);
+Irosu.fo(res);
