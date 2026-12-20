@@ -337,8 +337,7 @@ impl Esp32Serial {
     pub fn with_variant(variant: Esp32Variant, baud: u32) -> Self {
         let mut bus = Esp32MmioBus::new();
         let uart_base = variant.uart0_base();
-        if baud > 0 {
-            let clkdiv = 80_000_000 / baud; // 80 MHz APB clock
+        if let Some(clkdiv) = 80_000_000u32.checked_div(baud) {
             bus.write(uart_base + UART_CLKDIV_OFFSET, clkdiv);
         }
         Self {

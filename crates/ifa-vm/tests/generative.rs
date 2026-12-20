@@ -37,7 +37,7 @@ fn var_expr(name: &str) -> Expression {
 fn arb_simple_expr() -> BoxedStrategy<Expression> {
     prop_oneof![
         (-5i64..=10).prop_map(int_expr),
-        prop_oneof![Just("a"), Just("b"), Just("c")].prop_map(|v| var_expr(v)),
+        prop_oneof![Just("a"), Just("b"), Just("c")].prop_map(var_expr),
         (
             prop_oneof![Just("a"), Just("b")],
             prop_oneof![

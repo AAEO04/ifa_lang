@@ -1870,6 +1870,15 @@ fn desugar_pipeline(lhs: Expression, rhs: Expression) -> IfaResult<Expression> {
     }
 }
 
+fn merge_spans(a: &ifa_types::ast::Span, b: &ifa_types::ast::Span) -> ifa_types::ast::Span {
+    ifa_types::ast::Span {
+        start: std::cmp::min(a.start, b.start),
+        end: std::cmp::max(a.end, b.end),
+        line: a.line,
+        column: a.column,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1885,10 +1894,10 @@ mod tests {
                 assert_eq!(args.len(), 1);
                 assert!(matches!(&args[0].kind, ExprKind::String(s) if s == "hello"));
             } else {
-                assert!(false, "Expected ExprKind::Call");
+                panic!("Expected ExprKind::Call");
             }
         } else {
-            assert!(false, "Expected Statement::Expr");
+            panic!("Expected Statement::Expr");
         }
     }
 
@@ -1901,7 +1910,7 @@ mod tests {
             assert_eq!(name, "x");
             assert!(matches!(&value.kind, ExprKind::Int(42)));
         } else {
-            assert!(false, "Expected VarDecl");
+            panic!("Expected VarDecl");
         }
     }
 
@@ -1914,7 +1923,7 @@ mod tests {
             assert_eq!(call.domain, OduDomain::Irosu);
             assert_eq!(call.method, "fo");
         } else {
-            assert!(false, "Expected Instruction");
+            panic!("Expected Instruction");
         }
     }
 
@@ -1923,14 +1932,5 @@ mod tests {
         let program = parse("ti x { ayanmo y = 1; }").unwrap();
         assert_eq!(program.statements.len(), 1);
         assert!(matches!(&program.statements[0], Statement::If { .. }));
-    }
-}
-
-fn merge_spans(a: &ifa_types::ast::Span, b: &ifa_types::ast::Span) -> ifa_types::ast::Span {
-    ifa_types::ast::Span {
-        start: std::cmp::min(a.start, b.start),
-        end: std::cmp::max(a.end, b.end),
-        line: a.line,
-        column: a.column,
     }
 }

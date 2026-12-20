@@ -555,12 +555,10 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
 
             // Poll Iroke only on potentially long-running boundaries (jumps/loops)
             match opcode {
-                OpCode::Jump | OpCode::JumpIfTrue | OpCode::JumpIfFalse => {
-                    if hook() {
-                        // Revert IP so we re-execute the jump after yielding
-                        self.ip -= 1;
-                        return Ok(VmExit::Yield(0));
-                    }
+                OpCode::Jump | OpCode::JumpIfTrue | OpCode::JumpIfFalse if hook() => {
+                    // Revert IP so we re-execute the jump after yielding
+                    self.ip -= 1;
+                    return Ok(VmExit::Yield(0));
                 }
                 _ => {}
             }

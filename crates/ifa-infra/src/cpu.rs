@@ -5,7 +5,7 @@
 
 use rayon::ThreadPoolBuilder;
 use std::collections::HashMap;
-
+#[allow(unused_imports)]
 use std::sync::OnceLock;
 
 use crate::compute::{ComputeBackend, DeviceInfo};
@@ -482,15 +482,15 @@ where
     let result = f();
     let duration = start.elapsed();
 
-    if let Some(limit_ms) = ori_limit_ms {
-        if duration.as_millis() as u64 > limit_ms {
-            eprintln!(
-                "\n[EWO] Spiritual Exhaustion: '{}' exceeded its Orí limit (took {}ms, limit {}ms)",
-                name,
-                duration.as_millis(),
-                limit_ms
-            );
-        }
+    if let Some(limit_ms) = ori_limit_ms
+        && duration.as_millis() as u64 > limit_ms
+    {
+        eprintln!(
+            "\n[EWO] Spiritual Exhaustion: '{}' exceeded its Orí limit (took {}ms, limit {}ms)",
+            name,
+            duration.as_millis(),
+            limit_ms
+        );
     }
 
     result

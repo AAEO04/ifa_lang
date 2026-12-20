@@ -2,6 +2,4 @@
 // Legacy interpreter runtime safety tests are retired.
 
 #[test]
-fn test_static_safety_note() {
-    assert!(true);
-}
+fn test_static_safety_note() {}

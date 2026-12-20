@@ -299,18 +299,18 @@ fn handle_request(
                 if let Some(stop) = args.get("stopOnEntry").and_then(|v| v.as_bool()) {
                     server.stop_on_entry = stop;
                 }
-                if let Some(prog) = args.get("program").and_then(|p| p.as_str()) {
-                    if let Err(err) = server.load_program(PathBuf::from(prog)) {
-                        let response = json!({
-                            "type": "response",
-                            "request_seq": seq,
-                            "success": false,
-                            "command": command,
-                            "message": err,
-                        });
-                        send_message(writer, &response)?;
-                        return Ok(false);
-                    }
+                if let Some(prog) = args.get("program").and_then(|p| p.as_str())
+                    && let Err(err) = server.load_program(PathBuf::from(prog))
+                {
+                    let response = json!({
+                        "type": "response",
+                        "request_seq": seq,
+                        "success": false,
+                        "command": command,
+                        "message": err,
+                    });
+                    send_message(writer, &response)?;
+                    return Ok(false);
                 }
             }
             if server.vm.is_none() || server.bytecode.is_none() {

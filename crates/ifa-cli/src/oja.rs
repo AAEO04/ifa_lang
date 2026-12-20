@@ -227,6 +227,7 @@ fn scaffold_manifest(manifest: &IfaManifest) -> Result<String> {
 
 impl CapabilityDeclarations {
     /// True when nothing is declared (the table can be omitted).
+    #[allow(dead_code)]
     pub fn is_default(&self) -> bool {
         !self.stdio
             && !self.time

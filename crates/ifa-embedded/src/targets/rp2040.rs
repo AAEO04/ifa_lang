@@ -319,10 +319,9 @@ impl Rp2040Serial {
         bus.write(IO_BANK0_BASE + 0x0C, IO_FUNCSEL_UART);
 
         // Baud rate divisor from 12 MHz XOSC clk_peri: div = (8 * clk_peri) / baud
-        if baud > 0 {
-            let baud_rate_div = (8 * RP2040_XOSC_HZ) / baud;
+        if let Some(baud_rate_div) = (8 * RP2040_XOSC_HZ).checked_div(baud) {
             let ibrd = baud_rate_div >> 7;
-            let fbrd = ((baud_rate_div & 0x7F) + 1) / 2;
+            let fbrd = (baud_rate_div & 0x7F).div_ceil(2);
             bus.write(UART0_BASE + UART_IBRD_OFFSET, ibrd);
             bus.write(UART0_BASE + UART_FBRD_OFFSET, fbrd);
         }

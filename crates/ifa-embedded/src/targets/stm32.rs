@@ -319,11 +319,7 @@ impl Stm32Serial {
         }
 
         // 3. Configure baud divisor (rounded to nearest integer) and enable UE | TE | RE
-        let brr = if baud > 0 {
-            (pclk_hz + (baud / 2)) / baud
-        } else {
-            0
-        };
+        let brr = (pclk_hz + (baud / 2)).checked_div(baud).unwrap_or(0);
         bus.write(usart_base + USART_BRR_OFFSET, brr);
         bus.write(
             usart_base + USART_CR1_OFFSET,

@@ -677,59 +677,6 @@ where
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_lsp_completions_no_phantoms_and_valid_keywords() {
-        let items = get_completions(&None, None, Position::new(0, 0));
-        let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
-        for required in [
-            "ayanmo",
-            "bibẹkọ",
-            "nigba",
-            "nigbati",
-            "ese",
-            "yàn",
-            "ire",
-            "ibi",
-        ] {
-            assert!(labels.contains(&required), "missing keyword {required}");
-        }
-        for phantom in ["ikoko", "private", "pub", "ohunkohun"] {
-            assert!(
-                !labels.contains(&phantom),
-                "phantom keyword {phantom} still present"
-            );
-        }
-        let fun_item = items.iter().find(|i| i.label == "fun").unwrap();
-        assert_eq!(fun_item.detail.as_deref(), Some("For loop"));
-        let tabi_item = items.iter().find(|i| i.label == "tabi").unwrap();
-        assert_eq!(tabi_item.detail.as_deref(), Some("Logical OR"));
-    }
-
-    #[test]
-    fn test_lsp_formatting_hover_and_symbols() {
-        let src = "ese hello() {\nIrosu.fo(\"hi\");\n}\niru Color { Red, Blue }\n";
-        let edits = format_document_edits(src);
-        assert_eq!(edits.len(), 1);
-        assert!(edits[0].new_text.contains("    Irosu.fo(\"hi\");"));
-
-        let hover = get_hover(&None, src, Position::new(1, 7)).expect("expected hover on Irosu.fo");
-        match hover.contents {
-            lsp_types::HoverContents::Markup(m) => {
-                assert!(m.value.contains("Irosu.fo"), "hover was: {}", m.value);
-            }
-            _ => panic!("expected markup hover"),
-        }
-
-        let symbols = get_document_symbols(src);
-        let names: Vec<&str> = symbols.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, vec!["hello", "Color"]);
-    }
-}
-
 fn format_document_edits(text: &str) -> Vec<lsp_types::TextEdit> {
     let formatted = ifa_fmt::format(text, ifa_fmt::FormatterConfig::default());
     if formatted == text {
@@ -872,4 +819,57 @@ fn get_document_symbols(text: &str) -> Vec<lsp_types::DocumentSymbol> {
         });
     }
     symbols
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_lsp_completions_no_phantoms_and_valid_keywords() {
+        let items = get_completions(&None, None, Position::new(0, 0));
+        let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
+        for required in [
+            "ayanmo",
+            "bibẹkọ",
+            "nigba",
+            "nigbati",
+            "ese",
+            "yàn",
+            "ire",
+            "ibi",
+        ] {
+            assert!(labels.contains(&required), "missing keyword {required}");
+        }
+        for phantom in ["ikoko", "private", "pub", "ohunkohun"] {
+            assert!(
+                !labels.contains(&phantom),
+                "phantom keyword {phantom} still present"
+            );
+        }
+        let fun_item = items.iter().find(|i| i.label == "fun").unwrap();
+        assert_eq!(fun_item.detail.as_deref(), Some("For loop"));
+        let tabi_item = items.iter().find(|i| i.label == "tabi").unwrap();
+        assert_eq!(tabi_item.detail.as_deref(), Some("Logical OR"));
+    }
+
+    #[test]
+    fn test_lsp_formatting_hover_and_symbols() {
+        let src = "ese hello() {\nIrosu.fo(\"hi\");\n}\niru Color { Red, Blue }\n";
+        let edits = format_document_edits(src);
+        assert_eq!(edits.len(), 1);
+        assert!(edits[0].new_text.contains("    Irosu.fo(\"hi\");"));
+
+        let hover = get_hover(&None, src, Position::new(1, 7)).expect("expected hover on Irosu.fo");
+        match hover.contents {
+            lsp_types::HoverContents::Markup(m) => {
+                assert!(m.value.contains("Irosu.fo"), "hover was: {}", m.value);
+            }
+            _ => panic!("expected markup hover"),
+        }
+
+        let symbols = get_document_symbols(src);
+        let names: Vec<&str> = symbols.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, vec!["hello", "Color"]);
+    }
 }

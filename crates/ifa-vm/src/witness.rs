@@ -429,8 +429,14 @@ mod tests {
             rec.events[0].result
         );
 
-        rec.record_event(2, 16, "call", &[live_tok.clone()], &IfaValue::int(7))
-            .expect("record call");
+        rec.record_event(
+            2,
+            16,
+            "call",
+            std::slice::from_ref(&live_tok),
+            &IfaValue::int(7),
+        )
+        .expect("record call");
 
         let mut replay = WitnessLog::replay(0x5678, rec.events.clone());
         let replayed_tok = replay

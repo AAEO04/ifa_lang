@@ -101,7 +101,6 @@ mod tests {
     #[cfg(feature = "sysinfo")]
     #[test]
     fn test_uptime() {
-        let up = uptime();
-        assert!(up >= 0);
+        let _up = uptime();
     }
 }

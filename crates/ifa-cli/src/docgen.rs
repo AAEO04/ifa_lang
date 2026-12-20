@@ -1005,12 +1005,7 @@ fn parse_file(path: &Path, doc: &mut UserDoc) -> Result<()> {
             Statement::EnumDef { name, .. } => {
                 doc.add_odu(name, docs);
             }
-            Statement::EseDef {
-                name,
-                params,
-                return_type: _,
-                ..
-            } => {
+            Statement::EseDef { name, params, .. } => {
                 let params_str = params
                     .iter()
                     .map(|p| p.name.as_str())
@@ -1084,9 +1079,7 @@ fn parse_file(path: &Path, doc: &mut UserDoc) -> Result<()> {
                     }
                 }
             }
-            Statement::Alias {
-                name, target: _, ..
-            } => {
+            Statement::Alias { name, .. } => {
                 let item = DocItem {
                     name: name.clone(),
                     kind: "alias".to_string(),

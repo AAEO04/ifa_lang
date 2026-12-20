@@ -1,6 +1,4 @@
-use ifa_embedded::{
-    EmbeddedConfig, EmbeddedValue, EmbeddedVm, VmExit, embedded_iroke::IrokePoller,
-};
+use ifa_embedded::{EmbeddedConfig, EmbeddedVm, VmExit, embedded_iroke::IrokePoller};
 
 struct MockPoller {
     jump_count: usize,
