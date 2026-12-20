@@ -1,8 +1,32 @@
 use super::*;
 use ifa_types::ast::*;
 
+const MAX_CHECK_EXPR_DEPTH: usize = 128;
+
 /// Check an expression for issues
 pub(crate) fn check_expression(
+    expr: &Expression,
+    ctx: &mut LintContext,
+    baba: &mut Babalawo,
+    file: &str,
+    span: &Span,
+) {
+    if ctx.recursion_depth >= MAX_CHECK_EXPR_DEPTH {
+        baba.error(
+            "MAX_RECURSION_DEPTH",
+            "Maximum AST nesting depth exceeded during static analysis",
+            file,
+            span.line,
+            span.column,
+        );
+        return;
+    }
+    ctx.recursion_depth += 1;
+    check_expression_inner(expr, ctx, baba, file, span);
+    ctx.recursion_depth -= 1;
+}
+
+fn check_expression_inner(
     expr: &Expression,
     ctx: &mut LintContext,
     baba: &mut Babalawo,

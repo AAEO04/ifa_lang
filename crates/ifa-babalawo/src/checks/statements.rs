@@ -1,6 +1,8 @@
 use super::*;
 use ifa_types::ast::*;
 
+const MAX_CHECK_STMT_DEPTH: usize = 128;
+
 /// Check a statement for issues
 pub(crate) fn check_statement(
     stmt: &Statement,
@@ -8,6 +10,23 @@ pub(crate) fn check_statement(
     baba: &mut Babalawo,
     file: &str,
 ) {
+    if ctx.recursion_depth >= MAX_CHECK_STMT_DEPTH {
+        let span = stmt.span();
+        baba.error(
+            "MAX_RECURSION_DEPTH",
+            "Maximum AST nesting depth exceeded during static analysis",
+            file,
+            span.line,
+            span.column,
+        );
+        return;
+    }
+    ctx.recursion_depth += 1;
+    check_statement_inner(stmt, ctx, baba, file);
+    ctx.recursion_depth -= 1;
+}
+
+fn check_statement_inner(stmt: &Statement, ctx: &mut LintContext, baba: &mut Babalawo, file: &str) {
     check_statement_target(stmt, &ctx.target, baba, file);
 
     match stmt {

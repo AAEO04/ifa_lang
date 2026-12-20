@@ -88,6 +88,8 @@ pub struct LintContext {
     pub var_decl_epoch: HashMap<String, usize>,
     /// Flow-sensitive epoch origin depth for variables holding second-class pointers
     pub var_ptr_origin: HashMap<String, usize>,
+    /// Current AST recursion depth in `check_statement`/`check_expression`
+    pub recursion_depth: usize,
 }
 
 impl Default for LintContext {
@@ -130,6 +132,7 @@ impl LintContext {
             fn_epoch_depth: 0,
             var_decl_epoch: HashMap::new(),
             var_ptr_origin: HashMap::new(),
+            recursion_depth: 0,
         }
     }
 
@@ -807,5 +810,46 @@ mod tests {
             "Guarded Ire arm should trigger NON_EXHAUSTIVE_MATCH error, got: {:?}",
             baba.diagnostics
         );
+    }
+
+    #[test]
+    fn test_babalawo_rejects_excessive_ast_depth_without_stack_overflow() {
+        use ifa_types::ast::{ExprKind, Span, UnaryOperator};
+        let handle = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(|| {
+                let mut expr = Expression {
+                    kind: ExprKind::Int(1),
+                    span: Span::default(),
+                };
+                for _ in 0..300 {
+                    expr = Expression {
+                        kind: ExprKind::UnaryOp {
+                            op: UnaryOperator::Neg,
+                            expr: Box::new(expr),
+                        },
+                        span: Span::default(),
+                    };
+                }
+                let program = Program {
+                    statements: vec![Statement::VarDecl {
+                        name: "x".to_string(),
+                        type_hint: None,
+                        value: expr,
+                        visibility: Visibility::Private,
+                        span: Span::default(),
+                    }],
+                };
+                let baba = check_program(&program, "deep.ifa");
+                assert!(
+                    baba.diagnostics
+                        .iter()
+                        .any(|d| d.error.code == "MAX_RECURSION_DEPTH"),
+                    "expected MAX_RECURSION_DEPTH diagnostic, got: {:?}",
+                    baba.diagnostics
+                );
+            })
+            .unwrap();
+        handle.join().unwrap();
     }
 }

@@ -4,10 +4,40 @@
 
 use pest::Parser;
 use pest_derive::Parser;
+use std::cell::Cell;
 
 use crate::lexer::OduDomain;
 use ifa_types::ast::*;
 use ifa_types::{IfaError, IfaResult};
+
+const MAX_PARSE_DEPTH: usize = 128;
+
+thread_local! {
+    static PARSE_DEPTH: Cell<usize> = const { Cell::new(0) };
+}
+
+struct ParseDepthGuard;
+
+impl ParseDepthGuard {
+    fn enter() -> IfaResult<Self> {
+        PARSE_DEPTH.with(|d| {
+            let cur = d.get();
+            if cur >= MAX_PARSE_DEPTH {
+                return Err(IfaError::Parse(format!(
+                    "Maximum syntax nesting depth ({MAX_PARSE_DEPTH}) exceeded"
+                )));
+            }
+            d.set(cur + 1);
+            Ok(Self)
+        })
+    }
+}
+
+impl Drop for ParseDepthGuard {
+    fn drop(&mut self) {
+        PARSE_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
 
 #[derive(Parser)]
 #[grammar = "grammar.pest"]
@@ -34,6 +64,7 @@ pub fn parse(source: &str) -> IfaResult<Program> {
 }
 
 fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statement>> {
+    let _depth = ParseDepthGuard::enter()?;
     let span = make_span(&pair);
 
     match pair.as_rule() {
@@ -998,6 +1029,7 @@ fn parse_lvalue(pair: pest::iterators::Pair<Rule>) -> IfaResult<AssignTarget> {
 }
 
 fn parse_expression(pair: pest::iterators::Pair<Rule>) -> IfaResult<Expression> {
+    let _depth = ParseDepthGuard::enter()?;
     parse_expression_inner(pair)
 }
 
@@ -1932,5 +1964,29 @@ mod tests {
         let program = parse("ti x { ayanmo y = 1; }").unwrap();
         assert_eq!(program.statements.len(), 1);
         assert!(matches!(&program.statements[0], Statement::If { .. }));
+    }
+
+    #[test]
+    fn test_parse_rejects_excessive_nesting_without_stack_overflow() {
+        let handle = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(|| {
+                let mut src = String::from("ayanmo x = ");
+                for _ in 0..300 {
+                    src.push('(');
+                }
+                src.push('1');
+                for _ in 0..300 {
+                    src.push(')');
+                }
+                src.push(';');
+                let err = parse(&src).expect_err("deeply nested expression must fail cleanly");
+                assert!(
+                    err.to_string().contains("nesting depth") || err.to_string().contains("Parse"),
+                    "unexpected error: {err}"
+                );
+            })
+            .unwrap();
+        handle.join().unwrap();
     }
 }
