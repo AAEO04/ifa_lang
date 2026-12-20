@@ -20,6 +20,7 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 | `ifa lsp` | LSP server (stdin/stdout). |
 | `ifa repl` | Interactive REPL. |
 | `ifa build <file>` | Transpile → Rust → native binary. |
+| `ifa pack <file>` | Bundle `.ifab` + capability/witness policy (`--sign` Ed25519) into a self-executing binary. |
 | `ifa oja <cmd>` | Package manager (init/add/remove/build/run/test/search/publish/audit/upgrade). |
 | `ifa deploy` | Zero-config deployment scanner. |
 | `ifa debug --file <path>` | Debug Adapter Protocol. |
@@ -48,19 +49,19 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 
 **Single execution path**: bytecode `ifa-vm` (`IfaVM`). The tree-walking `ifa-interpreter` crate has been archived — all execution goes through the compilation pipeline above.
 
-**Standard library** (`ifa-std`): 16 Odù domains in `odu/`, feature-gated: `async_runtime`, `network`, `tui`, `crypto`. Always-available: ogbe, oyeku, iwori, odi, irosu, owonrin, obara, okanran, ogunda, ika, oturupon, ofun. Gated: osa (`async_runtime`), otura (`network`), ose (`tui`), irete (`crypto`). Hardware domains in `hardware/` (`cpu`, `gpu`, `storage`, `sys`). Cryptographic divination chain in `opele.rs`. Deprecated host FFI in `ffi.rs` (under optional `native_ffi` feature). Application stacks (`crypto`, `ml`, `gamedev`, etc.) are external packages, not built into `ifa-std`.
+**Standard library** (`ifa-std`): 16 Odù domains in `odu/`, feature-gated: `async_runtime`, `network`, `tui`, `crypto` (`crypto`, `network`, `parallel`, `database`, `dashmap` are in `default`). Always-available: ogbe, oyeku, iwori, odi, irosu, owonrin, obara, okanran, ogunda, ika, oturupon, ofun. Gated: osa (`async_runtime`), otura (`network`), ose (`tui`), irete (`crypto`). Hardware domains in `hardware/` (`cpu`, `gpu`, `storage`, `sys`). Cryptographic divination chain in `opele.rs`. Extensible host bridge via `StdRegistry::register_bridge_fn` / `Coop` (`wasm_ffi`). Application stacks (`ml`, `gamedev`, etc.) are external packages, not built into `ifa-std`.
 
-**Capability security** (`ifa-sandbox`): `Ofun` enum (ReadFiles, WriteFiles, Network, Execute, Environment, Time, Random, Stdio, Bridge). Passed as `CapabilitySet` to `ifa-vm`.
+**Capability security** (`ifa-sandbox`): `Ofun` enum (`ReadFiles`, `WriteFiles`, `Network`, `Execute`, `Environment`, `Time`, `Random`, `Stdio`, `Crypto`, `Bridge { language, target }`). Passed as `CapabilitySet` to `ifa-vm`.
 
 **Embedded** (`ifa-embedded`): no_std, heapless. Target features: `esp32`, `stm32`, `rp2040`. `ifa-vm` as dep with `default-features = false`.
 
-**WASM** (`ifa-wasm`): browser bindings via wasm-bindgen.
+**WASM & Embeddings**: `ifa-wasm` (browser bindings via wasm-bindgen, including `run_governed`), `ifa-wasm-guest` (OmniBox Wasm sandbox guest), `ifa-sdk` (shared Rust embedding SDK), `crates/ifa-py` (PyO3 + maturin Python bindings, excluded from workspace).
 
-**Other crates**: `ifa-transpiler` (AST→Rust), `ifa-macros` (proc macros), `ifa-fmt` (formatter), `ifa-installer-core`, `ifa-installer-gui`.
+**Other crates**: `ifa-transpiler` (AST→Rust), `ifa-macros` (proc macros), `ifa-fmt` (formatter), `ifa-infra` (OS/GPU/persistence infra), `ifa-firmware-template`, `ifa-installer-core`, `ifa-installer-gui`.
 
 ## Feature flags
 
-Granular: `native`, `parallel` (rayon), `sysinfo`, `gpu` (wgpu), `persistence`, `network` (ureq), `audio` (rodio), `crypto`, `ml`, `js`, `python`, `native_ffi`, `wasm`. See individual `Cargo.toml` files.
+Granular: `native`, `parallel` (rayon), `sysinfo`, `gpu` (wgpu), `persistence`, `network` (reqwest), `audio` (rodio), `crypto`, `wasm`, `wasm_ffi`. See individual `Cargo.toml` files.
 
 ## Conventions & traps
 
