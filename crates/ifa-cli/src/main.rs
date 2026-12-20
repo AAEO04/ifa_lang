@@ -272,6 +272,18 @@ enum Commands {
         /// Optional Ed25519 PKCS#8 private key file for signing the packed manifest
         #[arg(long)]
         sign_key: Option<PathBuf>,
+        /// Optional path to write the Ed25519 public key for external verification
+        #[arg(long)]
+        emit_pub: Option<PathBuf>,
+    },
+
+    /// Verify a packed governed executable against a trusted Ed25519 public key
+    PackVerify {
+        /// Path to packed executable
+        file: PathBuf,
+        /// Trusted Ed25519 public key file (or set IFA_PACK_TRUST_KEY)
+        #[arg(long)]
+        trust_key: Option<PathBuf>,
     },
 
     /// Flash to embedded device
@@ -1234,19 +1246,18 @@ fn sha256_bytes(data: &[u8]) -> [u8; 32] {
     out
 }
 
-fn try_run_packed_binary() -> Result<bool> {
+fn read_pack_manifest_from_path(exe_path: &Path) -> Result<Option<PackManifest>> {
     use std::io::{Read, Seek, SeekFrom};
-    let exe_path = std::env::current_exe()?;
-    let mut f = std::fs::File::open(&exe_path)?;
+    let mut f = std::fs::File::open(exe_path)?;
     let file_len = f.metadata()?.len();
     if file_len < 16 {
-        return Ok(false);
+        return Ok(None);
     }
     f.seek(SeekFrom::End(-16))?;
     let mut tail = [0u8; 16];
     f.read_exact(&mut tail)?;
     if &tail[8..16] != PACK_MAGIC {
-        return Ok(false);
+        return Ok(None);
     }
     let manifest_len = u64::from_le_bytes(tail[0..8].try_into().unwrap());
     if manifest_len == 0 || manifest_len + 16 > file_len {
@@ -1258,6 +1269,81 @@ fn try_run_packed_binary() -> Result<bool> {
 
     let manifest: PackManifest = bincode::deserialize(&buf)
         .map_err(|e| color_eyre::eyre::eyre!("Invalid IFAPACK manifest: {}", e))?;
+    Ok(Some(manifest))
+}
+
+fn resolve_env_pack_trust_key() -> Result<Option<Vec<u8>>> {
+    let Some(path) = std::env::var_os("IFA_PACK_TRUST_KEY") else {
+        return Ok(None);
+    };
+    if path.is_empty() {
+        return Ok(None);
+    }
+    let path = PathBuf::from(path);
+    let pk = std::fs::read(&path).map_err(|e| {
+        color_eyre::eyre::eyre!(
+            "Failed to read IFA_PACK_TRUST_KEY '{}': {}",
+            path.display(),
+            e
+        )
+    })?;
+    Ok(Some(pk))
+}
+
+fn verify_ed25519_manifest(manifest: &PackManifest, pk: &[u8], sig: &[u8]) -> Result<()> {
+    let alg = manifest.algorithm.as_deref().unwrap_or("ed25519");
+    if alg != "ed25519" {
+        return Err(color_eyre::eyre::eyre!(
+            "IFAPACK unsupported signature algorithm '{}'",
+            alg
+        ));
+    }
+    let payload = pack_signing_payload(manifest)?;
+    let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+    crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+    let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+    let ok = irete
+        .ed25519_verify(pk, &payload, sig)
+        .map_err(|e| color_eyre::eyre::eyre!("IFAPACK signature verify error: {}", e))?;
+    if !ok {
+        return Err(color_eyre::eyre::eyre!(
+            "IFAPACK signature verification failed: manifest was tampered with"
+        ));
+    }
+    Ok(())
+}
+
+fn verify_pack_manifest(manifest: &PackManifest, trust_key: Option<&[u8]>) -> Result<()> {
+    if let Some(trusted_pk) = trust_key {
+        let sig = manifest.signature.as_ref().ok_or_else(|| {
+            color_eyre::eyre::eyre!(
+                "IFAPACK bundle is unsigned; trust policy requires an Ed25519 signature"
+            )
+        })?;
+        if let Some(ref embedded_pk) = manifest.public_key
+            && embedded_pk.as_slice() != trusted_pk
+        {
+            return Err(color_eyre::eyre::eyre!(
+                "IFAPACK signature verification failed: manifest public_key does not match trusted key"
+            ));
+        }
+        return verify_ed25519_manifest(manifest, trusted_pk, sig);
+    }
+
+    if let Some(ref sig) = manifest.signature {
+        let pk = manifest.public_key.as_ref().ok_or_else(|| {
+            color_eyre::eyre::eyre!("IFAPACK manifest has signature without public_key")
+        })?;
+        verify_ed25519_manifest(manifest, pk, sig)?;
+    }
+    Ok(())
+}
+
+fn try_run_packed_binary() -> Result<bool> {
+    let exe_path = std::env::current_exe()?;
+    let Some(manifest) = read_pack_manifest_from_path(&exe_path)? else {
+        return Ok(false);
+    };
 
     if manifest.vm_version != env!("CARGO_PKG_VERSION") {
         return Err(color_eyre::eyre::eyre!(
@@ -1267,30 +1353,8 @@ fn try_run_packed_binary() -> Result<bool> {
         ));
     }
 
-    if let Some(ref sig) = manifest.signature {
-        let alg = manifest.algorithm.as_deref().unwrap_or("ed25519");
-        if alg != "ed25519" {
-            return Err(color_eyre::eyre::eyre!(
-                "IFAPACK unsupported signature algorithm '{}'",
-                alg
-            ));
-        }
-        let pk = manifest.public_key.as_ref().ok_or_else(|| {
-            color_eyre::eyre::eyre!("IFAPACK manifest has signature without public_key")
-        })?;
-        let payload = pack_signing_payload(&manifest)?;
-        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
-        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
-        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
-        let ok = irete
-            .ed25519_verify(pk, &payload, sig)
-            .map_err(|e| color_eyre::eyre::eyre!("IFAPACK signature verify error: {}", e))?;
-        if !ok {
-            return Err(color_eyre::eyre::eyre!(
-                "IFAPACK signature verification failed: manifest was tampered with"
-            ));
-        }
-    }
+    let env_trust_key = resolve_env_pack_trust_key()?;
+    verify_pack_manifest(&manifest, env_trust_key.as_deref())?;
 
     let bytecode = ifa_vm::Bytecode::from_bytes(&manifest.bytecode_bytes)
         .map_err(|e| color_eyre::eyre::eyre!("Invalid bundled bytecode: {}", e))?;
@@ -1858,6 +1922,7 @@ fn run_cli() -> Result<()> {
             quantum,
             sign,
             sign_key,
+            emit_pub,
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
             use std::io::Write;
@@ -1967,8 +2032,21 @@ fn run_cli() -> Result<()> {
                     .ed25519_sign(&priv_key, &payload)
                     .map_err(|e| color_eyre::eyre::eyre!("Ed25519 sign failed: {}", e))?;
                 manifest.algorithm = Some("ed25519".to_string());
-                manifest.public_key = Some(pub_key);
+                manifest.public_key = Some(pub_key.clone());
                 manifest.signature = Some(sig);
+                if let Some(ref pub_path) = emit_pub {
+                    std::fs::write(pub_path, &pub_key).map_err(|e| {
+                        color_eyre::eyre::eyre!(
+                            "Failed to write public key '{}': {}",
+                            pub_path.display(),
+                            e
+                        )
+                    })?;
+                }
+            } else if emit_pub.is_some() {
+                return Err(color_eyre::eyre::eyre!(
+                    "--emit-pub requires --sign or --sign-key"
+                ));
             }
             let manifest_bytes = bincode::serialize(&manifest)
                 .map_err(|e| color_eyre::eyre::eyre!("Failed to serialize pack manifest: {}", e))?;
@@ -1989,6 +2067,43 @@ fn run_cli() -> Result<()> {
             f.write_all(PACK_MAGIC)?;
 
             println!("📦 Packed governed executable: {}", out.display());
+            Ok(())
+        }
+
+        Commands::PackVerify { file, trust_key } => {
+            let trusted_pk = if let Some(ref path) = trust_key {
+                std::fs::read(path).map_err(|e| {
+                    color_eyre::eyre::eyre!(
+                        "Failed to read trusted key '{}': {}",
+                        path.display(),
+                        e
+                    )
+                })?
+            } else if let Some(env_pk) = resolve_env_pack_trust_key()? {
+                env_pk
+            } else {
+                return Err(color_eyre::eyre::eyre!(
+                    "pack-verify requires --trust-key <pub> or IFA_PACK_TRUST_KEY"
+                ));
+            };
+
+            let manifest = read_pack_manifest_from_path(&file)?.ok_or_else(|| {
+                color_eyre::eyre::eyre!("'{}' is not an IFAPACK executable", file.display())
+            })?;
+            verify_pack_manifest(&manifest, Some(&trusted_pk))?;
+            let bytecode = ifa_vm::Bytecode::from_bytes(&manifest.bytecode_bytes)
+                .map_err(|e| color_eyre::eyre::eyre!("Invalid bundled bytecode: {}", e))?;
+            if bytecode.source_hash != Some(manifest.source_hash) {
+                return Err(color_eyre::eyre::eyre!(
+                    "IFAPACK integrity error: bundled bytecode source_hash mismatch"
+                ));
+            }
+
+            println!("✅ IFAPACK verified: {}", file.display());
+            println!("   VM version   : {}", manifest.vm_version);
+            println!("   Capabilities : {} granted", manifest.capabilities.len());
+            println!("   Fuel budget  : {:?}", manifest.fuel);
+            println!("   Task quantum : {:?}", manifest.quantum);
             Ok(())
         }
 

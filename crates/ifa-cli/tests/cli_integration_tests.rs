@@ -1086,3 +1086,118 @@ fn test_cli_pack_signed_manifest_verifies_and_rejects_tamper() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_cli_pack_verify_enforces_external_trust_root() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_pack_trust_root");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("app.ifa");
+    fs::write(&src, "Irosu.fo(\"trusted-ok\");\n").unwrap();
+
+    let signed = dir.join(if cfg!(windows) {
+        "signed.exe"
+    } else {
+        "signed"
+    });
+    let unsigned = dir.join(if cfg!(windows) {
+        "unsigned.exe"
+    } else {
+        "unsigned"
+    });
+    let pub_key = dir.join("publisher.pub");
+    let wrong_key = dir.join("wrong.pub");
+    fs::write(&wrong_key, [0x42u8; 32]).unwrap();
+
+    let pack_signed = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["pack"])
+        .arg(&src)
+        .args(["--sign", "--emit-pub"])
+        .arg(&pub_key)
+        .arg("-o")
+        .arg(&signed)
+        .output()
+        .expect("Failed to execute ifa pack --sign --emit-pub");
+    assert!(
+        pack_signed.status.success(),
+        "ifa pack failed: {}",
+        String::from_utf8_lossy(&pack_signed.stderr)
+    );
+
+    let pack_unsigned = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["pack"])
+        .arg(&src)
+        .arg("-o")
+        .arg(&unsigned)
+        .output()
+        .expect("Failed to execute unsigned ifa pack");
+    assert!(pack_unsigned.status.success());
+
+    // 1. Matching trust key passes pack-verify and runtime IFA_PACK_TRUST_KEY.
+    let verify_ok = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("pack-verify")
+        .arg(&signed)
+        .arg("--trust-key")
+        .arg(&pub_key)
+        .output()
+        .expect("Failed to execute ifa pack-verify");
+    assert!(
+        verify_ok.status.success(),
+        "pack-verify with matching key failed: {}",
+        String::from_utf8_lossy(&verify_ok.stderr)
+    );
+
+    let run_trusted = Command::new(&signed)
+        .env("IFA_PACK_TRUST_KEY", &pub_key)
+        .output()
+        .expect("Failed to execute signed binary with IFA_PACK_TRUST_KEY");
+    assert!(
+        run_trusted.status.success(),
+        "running with matching IFA_PACK_TRUST_KEY failed: {}",
+        String::from_utf8_lossy(&run_trusted.stderr)
+    );
+
+    // 2. Wrong trust key fails both pack-verify and runtime execution.
+    let verify_wrong = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("pack-verify")
+        .arg(&signed)
+        .arg("--trust-key")
+        .arg(&wrong_key)
+        .output()
+        .expect("Failed to execute pack-verify with wrong key");
+    assert!(!verify_wrong.status.success(), "wrong key must fail verify");
+
+    let run_wrong = Command::new(&signed)
+        .env("IFA_PACK_TRUST_KEY", &wrong_key)
+        .output()
+        .expect("Failed to execute signed binary with wrong key");
+    assert!(
+        !run_wrong.status.success(),
+        "wrong IFA_PACK_TRUST_KEY must reject execution"
+    );
+
+    // 3. Unsigned bundle must fail when a trust root is enforced.
+    let verify_unsigned = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("pack-verify")
+        .arg(&unsigned)
+        .arg("--trust-key")
+        .arg(&pub_key)
+        .output()
+        .expect("Failed to execute pack-verify on unsigned");
+    assert!(
+        !verify_unsigned.status.success(),
+        "unsigned bundle must fail pack-verify"
+    );
+
+    let run_unsigned = Command::new(&unsigned)
+        .env("IFA_PACK_TRUST_KEY", &pub_key)
+        .output()
+        .expect("Failed to execute unsigned binary with IFA_PACK_TRUST_KEY");
+    assert!(
+        !run_unsigned.status.success(),
+        "unsigned bundle must fail when IFA_PACK_TRUST_KEY is set"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
