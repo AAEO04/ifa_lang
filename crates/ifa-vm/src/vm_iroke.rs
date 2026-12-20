@@ -17,8 +17,7 @@ use crate::vm::IfaVM;
 pub fn tap(vm: &mut IfaVM, bytecode: &Bytecode) -> IfaResult<OpCode> {
     // 1. Check for Interrupts (GC, Signals) - "Clearing the Board"
     // We check using the dynamic GC interval to amortize the cost.
-    let (gc_interval, _) = vm.opon_size.gc_policy();
-    if vm.ticks > 0 && vm.ticks.is_multiple_of(gc_interval as usize) {
+    if vm.ticks > 0 && (vm.ticks & vm.opon_size.gc_mask()) == 0 {
         ifa_types::gc::collect_cycles();
     }
 

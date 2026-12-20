@@ -56,12 +56,23 @@ impl OponSize {
 
     /// GC collection policy for this memory tier.
     /// Returns (check_interval_ticks, suspect_threshold).
-    pub fn gc_policy(&self) -> (u64, usize) {
+    #[inline(always)]
+    pub const fn gc_policy(&self) -> (u64, usize) {
         match self {
             OponSize::Kekere => (128, 8),
             OponSize::Arinrin => (512, 32),
             OponSize::Nla => (2048, 128),
             OponSize::Ailopin => (4096, 256),
+        }
+    }
+
+    #[inline(always)]
+    pub const fn gc_mask(&self) -> usize {
+        match self {
+            OponSize::Kekere => 127,
+            OponSize::Arinrin => 511,
+            OponSize::Nla => 2047,
+            OponSize::Ailopin => 4095,
         }
     }
 }

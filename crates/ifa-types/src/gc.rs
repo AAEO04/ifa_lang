@@ -253,6 +253,9 @@ pub fn collect_cycles() -> usize {
     // add_to_suspect_buffer → SUSPECT_BUFFER.borrow_mut() → panic.
     let reds: Vec<NonNull<CycleHeader>> = SUSPECT_BUFFER.with(|buf| {
         let mut roots = buf.borrow_mut();
+        if roots.is_empty() {
+            return Vec::new();
+        }
 
         // 1. Mark Roots
         for i in 0..roots.len() {

@@ -199,7 +199,7 @@ edition = "2024"
 
 [profile.release]
 opt-level = 3
-lto = true
+lto = "thin"
 "#,
         name = config.name,
         deps_str = deps_str

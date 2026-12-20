@@ -17,7 +17,9 @@ members = [
     "crates/ifa-infra",
     "crates/ifa-firmware-template",
     "crates/ifa-wasm-guest",
+    "crates/ifa-sdk",
 ]
+exclude = ["crates/ifa-py"]
 
 [workspace.package]
 version = "1.3.1"
@@ -86,7 +88,9 @@ wgpu = "0.19.4"
 bytemuck = { version = "1.25", features = ["derive"] }
 
 [profile.release]
-lto = true
-codegen-units = 1
-opt-level = "z"  # Optimize for size (important for embedded)
+lto = "thin"
+opt-level = 3
 strip = true
+
+[profile.release.package.ifa-embedded]
+opt-level = "z"

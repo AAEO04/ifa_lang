@@ -636,6 +636,7 @@ impl IfaVM {
     // =========================================================================
 
     /// Push value onto stack
+    #[inline(always)]
     pub fn push(&mut self, value: IfaValue) -> IfaResult<()> {
         if let Some(limit) = self.stack_limit
             && self.ctx.stack.len() >= limit
@@ -753,6 +754,7 @@ impl IfaVM {
     }
 
     /// Pop value from stack
+    #[inline(always)]
     pub fn pop(&mut self) -> IfaResult<IfaValue> {
         self.ctx.stack.pop().ok_or(IfaError::StackUnderflow)
     }
@@ -1687,7 +1689,7 @@ impl IfaVM {
         }
     }
 
-    fn poll_one_task(&mut self, bytecode: &Bytecode) -> IfaResult<bool> {
+    pub(crate) fn poll_one_task(&mut self, bytecode: &Bytecode) -> IfaResult<bool> {
         let mut task = match self.task_queue.pop_front() {
             Some(t) => t,
             None => return Ok(false),
@@ -1731,22 +1733,14 @@ impl IfaVM {
                 }
             },
             IfaValue::NativeFuture(cell) => loop {
-                let ready = {
+                let resolved = {
                     let state = cell
                         .read()
                         .map_err(|_| IfaError::Runtime("Native future lock poisoned".into()))?;
-                    state.clone()
+                    state.try_resolve()
                 };
-                match ready {
-                    ifa_types::value_union::NativeFutureState::Ready(bytes) => {
-                        return bincode::deserialize(&bytes).map_err(|e| {
-                            IfaError::Runtime(format!("NativeFuture deserialize failed: {}", e))
-                        });
-                    }
-                    ifa_types::value_union::NativeFutureState::Error(err) => {
-                        return Err(IfaError::Runtime(err));
-                    }
-                    ifa_types::value_union::NativeFutureState::Pending => {}
+                if let Some(result) = resolved {
+                    return result.map_err(IfaError::Runtime);
                 }
                 if !self.poll_one_task(bytecode)? {
                     // A NativeFuture is resolved by an external thread/runtime;
@@ -2346,30 +2340,35 @@ impl IfaVM {
                 let idx = self.read_u16(bytecode)? as usize;
                 let base = self.ctx.frames.last().map(|f| f.base_ptr).unwrap_or(0);
 
-                let slot = self
-                    .ctx
-                    .stack
-                    .get(base + idx)
-                    .cloned()
-                    .ok_or_else(|| IfaError::UndefinedVariable(format!("<local:{}>", idx)))?;
+                if let Some(IfaValue::Int(n)) = self.ctx.stack.get(base + idx) {
+                    let n = *n;
+                    self.push(IfaValue::Int(n))?;
+                } else {
+                    let slot =
+                        self.ctx.stack.get(base + idx).cloned().ok_or_else(|| {
+                            IfaError::UndefinedVariable(format!("<local:{}>", idx))
+                        })?;
 
-                match slot {
-                    IfaValue::Moved => {
-                        return Err(IfaError::UndefinedVariable("Use of moved variable".into()));
-                    }
-                    IfaValue::Upvalue(cell) => {
-                        let value = cell
-                            .try_lock()
-                            .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?
-                            .clone();
-                        if matches!(value, IfaValue::Moved) {
+                    match slot {
+                        IfaValue::Moved => {
                             return Err(IfaError::UndefinedVariable(
                                 "Use of moved variable".into(),
                             ));
                         }
-                        self.push(value)?;
+                        IfaValue::Upvalue(cell) => {
+                            let value = cell
+                                .try_lock()
+                                .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?
+                                .clone();
+                            if matches!(value, IfaValue::Moved) {
+                                return Err(IfaError::UndefinedVariable(
+                                    "Use of moved variable".into(),
+                                ));
+                            }
+                            self.push(value)?;
+                        }
+                        value => self.push(value)?,
                     }
-                    value => self.push(value)?,
                 }
             }
             OpCode::StoreLocal => {
@@ -3278,6 +3277,26 @@ impl IfaVM {
                 self.push(IfaValue::str(val.to_string()))?;
             }
             OpCode::Add => {
+                let len = self.ctx.stack.len();
+                if len >= 2
+                    && let (IfaValue::Int(ia), IfaValue::Int(ib)) =
+                        (&self.ctx.stack[len - 2], &self.ctx.stack[len - 1])
+                {
+                    let (ia, ib) = (*ia, *ib);
+                    match ia.checked_add(ib) {
+                        Some(r) => {
+                            self.ctx.stack[len - 2] = IfaValue::Int(r);
+                            self.ctx.stack.pop();
+                            return Ok(());
+                        }
+                        None => {
+                            return Err(IfaError::Overflow(format!(
+                                "{} + {} (use explicit Float conversion for large numbers)",
+                                ia, ib
+                            )));
+                        }
+                    }
+                }
                 let b = self.pop()?;
                 let a = self.pop()?;
                 match (a, b) {
@@ -3556,6 +3575,19 @@ impl IfaVM {
                 }
             }
             OpCode::Mod => {
+                let len = self.ctx.stack.len();
+                if len >= 2
+                    && let (IfaValue::Int(ia), IfaValue::Int(ib)) =
+                        (&self.ctx.stack[len - 2], &self.ctx.stack[len - 1])
+                {
+                    let (ia, ib) = (*ia, *ib);
+                    if ib == 0 {
+                        return Err(IfaError::DivisionByZero("Modulus by zero".into()));
+                    }
+                    self.ctx.stack[len - 2] = IfaValue::Int(ia % ib);
+                    self.ctx.stack.pop();
+                    return Ok(());
+                }
                 let b = self.pop()?;
                 let a = self.pop()?;
                 match (a, b) {
@@ -3574,60 +3606,75 @@ impl IfaVM {
                 }
             }
             OpCode::Lt | OpCode::Le | OpCode::Gt | OpCode::Ge => {
+                let len = self.ctx.stack.len();
+                if len >= 2
+                    && let (IfaValue::Int(ia), IfaValue::Int(ib)) =
+                        (&self.ctx.stack[len - 2], &self.ctx.stack[len - 1])
+                {
+                    let (ia, ib) = (*ia, *ib);
+                    let res = match opcode {
+                        OpCode::Lt => ia < ib,
+                        OpCode::Le => ia <= ib,
+                        OpCode::Gt => ia > ib,
+                        OpCode::Ge => ia >= ib,
+                        _ => unreachable!(),
+                    };
+                    self.ctx.stack[len - 2] = IfaValue::Bool(res);
+                    self.ctx.stack.pop();
+                    return Ok(());
+                }
                 let b = self.pop()?;
                 let a = self.pop()?;
-                let a_type = a.type_name().to_string();
-                let b_type = b.type_name().to_string();
                 let result = match opcode {
-                    OpCode::Lt => match (a, b) {
+                    OpCode::Lt => match (&a, &b) {
                         (IfaValue::Int(ia), IfaValue::Int(ib)) => ia < ib,
                         (IfaValue::Float(fa), IfaValue::Float(fb)) => fa < fb,
-                        (IfaValue::Int(ia), IfaValue::Float(fb)) => (ia as f64) < fb,
-                        (IfaValue::Float(fa), IfaValue::Int(ib)) => fa < (ib as f64),
+                        (IfaValue::Int(ia), IfaValue::Float(fb)) => (*ia as f64) < *fb,
+                        (IfaValue::Float(fa), IfaValue::Int(ib)) => *fa < (*ib as f64),
                         (IfaValue::Str(sa), IfaValue::Str(sb)) => sa < sb,
                         _ => {
                             return Err(IfaError::TypeError {
                                 expected: "Int/Float/String".into(),
-                                got: format!("{} and {}", a_type, b_type),
+                                got: format!("{} and {}", a.type_name(), b.type_name()),
                             });
                         }
                     },
-                    OpCode::Le => match (a, b) {
+                    OpCode::Le => match (&a, &b) {
                         (IfaValue::Int(ia), IfaValue::Int(ib)) => ia <= ib,
                         (IfaValue::Float(fa), IfaValue::Float(fb)) => fa <= fb,
-                        (IfaValue::Int(ia), IfaValue::Float(fb)) => (ia as f64) <= fb,
-                        (IfaValue::Float(fa), IfaValue::Int(ib)) => fa <= (ib as f64),
+                        (IfaValue::Int(ia), IfaValue::Float(fb)) => (*ia as f64) <= *fb,
+                        (IfaValue::Float(fa), IfaValue::Int(ib)) => *fa <= (*ib as f64),
                         (IfaValue::Str(sa), IfaValue::Str(sb)) => sa <= sb,
                         _ => {
                             return Err(IfaError::TypeError {
                                 expected: "Int/Float/String".into(),
-                                got: format!("{} and {}", a_type, b_type),
+                                got: format!("{} and {}", a.type_name(), b.type_name()),
                             });
                         }
                     },
-                    OpCode::Gt => match (a, b) {
+                    OpCode::Gt => match (&a, &b) {
                         (IfaValue::Int(ia), IfaValue::Int(ib)) => ia > ib,
                         (IfaValue::Float(fa), IfaValue::Float(fb)) => fa > fb,
-                        (IfaValue::Int(ia), IfaValue::Float(fb)) => (ia as f64) > fb,
-                        (IfaValue::Float(fa), IfaValue::Int(ib)) => fa > (ib as f64),
+                        (IfaValue::Int(ia), IfaValue::Float(fb)) => (*ia as f64) > *fb,
+                        (IfaValue::Float(fa), IfaValue::Int(ib)) => *fa > (*ib as f64),
                         (IfaValue::Str(sa), IfaValue::Str(sb)) => sa > sb,
                         _ => {
                             return Err(IfaError::TypeError {
                                 expected: "Int/Float/String".into(),
-                                got: format!("{} and {}", a_type, b_type),
+                                got: format!("{} and {}", a.type_name(), b.type_name()),
                             });
                         }
                     },
-                    OpCode::Ge => match (a, b) {
+                    OpCode::Ge => match (&a, &b) {
                         (IfaValue::Int(ia), IfaValue::Int(ib)) => ia >= ib,
                         (IfaValue::Float(fa), IfaValue::Float(fb)) => fa >= fb,
-                        (IfaValue::Int(ia), IfaValue::Float(fb)) => (ia as f64) >= fb,
-                        (IfaValue::Float(fa), IfaValue::Int(ib)) => fa >= (ib as f64),
+                        (IfaValue::Int(ia), IfaValue::Float(fb)) => (*ia as f64) >= *fb,
+                        (IfaValue::Float(fa), IfaValue::Int(ib)) => *fa >= (*ib as f64),
                         (IfaValue::Str(sa), IfaValue::Str(sb)) => sa >= sb,
                         _ => {
                             return Err(IfaError::TypeError {
                                 expected: "Int/Float/String".into(),
-                                got: format!("{} and {}", a_type, b_type),
+                                got: format!("{} and {}", a.type_name(), b.type_name()),
                             });
                         }
                     },
@@ -4057,6 +4104,7 @@ impl IfaVM {
         Ok(value)
     }
 
+    #[inline(always)]
     fn read_u16(&mut self, bytecode: &Bytecode) -> IfaResult<u16> {
         let end = self.ctx.ip + 2;
         if end > bytecode.code.len() {
@@ -4067,6 +4115,7 @@ impl IfaVM {
         Ok(value)
     }
 
+    #[inline(always)]
     fn read_u32(&mut self, bytecode: &Bytecode) -> IfaResult<u32> {
         let end = self.ctx.ip + 4;
         if end > bytecode.code.len() {
@@ -4077,6 +4126,7 @@ impl IfaVM {
         Ok(value)
     }
 
+    #[inline(always)]
     fn read_i64(&mut self, bytecode: &Bytecode) -> IfaResult<i64> {
         let end = self.ctx.ip + 8;
         if end > bytecode.code.len() {

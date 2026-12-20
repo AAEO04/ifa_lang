@@ -25,6 +25,10 @@ impl<'a> VmContext<'a> {
         self.vm.await_future(val, self.bytecode)
     }
 
+    pub fn poll_one_task(&mut self) -> IfaResult<bool> {
+        self.vm.poll_one_task(self.bytecode)
+    }
+
     pub fn resource_registry(&mut self) -> std::sync::Arc<ifa_types::registry::ResourceRegistry> {
         self.vm.resource_registry.clone()
     }
