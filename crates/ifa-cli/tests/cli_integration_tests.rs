@@ -1026,3 +1026,63 @@ fn test_cli_pack_standalone_governed_executable() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_cli_pack_signed_manifest_verifies_and_rejects_tamper() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_pack_signed");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("app.ifa");
+    let packed = dir.join(if cfg!(windows) {
+        "app_signed.exe"
+    } else {
+        "app_signed"
+    });
+    fs::write(&src, "Irosu.fo(\"packed-signed\");\n").unwrap();
+
+    let pack_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("pack")
+        .arg(&src)
+        .arg("-o")
+        .arg(&packed)
+        .arg("--sign")
+        .output()
+        .expect("Failed to execute ifa pack --sign");
+    assert!(
+        pack_out.status.success(),
+        "ifa pack --sign failed: {}",
+        String::from_utf8_lossy(&pack_out.stderr)
+    );
+
+    let run_out = Command::new(&packed)
+        .output()
+        .expect("Failed to execute signed packed binary");
+    assert!(
+        run_out.status.success(),
+        "signed packed binary failed: {}",
+        String::from_utf8_lossy(&run_out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&run_out.stdout).contains("packed-signed"));
+
+    // Tamper with the last byte of the signature inside the manifest (just before the 16-byte trailer).
+    let mut bytes = fs::read(&packed).unwrap();
+    let sig_byte_idx = bytes.len() - 17;
+    bytes[sig_byte_idx] ^= 0xFF;
+    fs::write(&packed, &bytes).unwrap();
+
+    let tampered_out = Command::new(&packed)
+        .output()
+        .expect("Failed to execute tampered packed binary");
+    assert!(
+        !tampered_out.status.success(),
+        "tampered signed packed binary must fail closed"
+    );
+    let err_text = String::from_utf8_lossy(&tampered_out.stderr);
+    assert!(
+        err_text.contains("signature verification failed") || err_text.contains("IFAPACK"),
+        "expected signature failure diagnostic, got: {err_text}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

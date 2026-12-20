@@ -11,7 +11,7 @@ impl RustTranspiler {
         match &expr.kind {
             ExprKind::Int(n) => format!("IfaValue::Int({})", n),
             ExprKind::Float(f) => format!("IfaValue::Float({})", f),
-            ExprKind::String(s) => format!("IfaValue::Str(\"{}\".to_string())", s),
+            ExprKind::String(s) => format!("IfaValue::Str({:?}.to_string())", s),
             ExprKind::Bool(b) => format!("IfaValue::Bool({})", b),
             ExprKind::Nil => "IfaValue::Nil".to_string(),
             ExprKind::Identifier(name) => {
@@ -23,7 +23,7 @@ impl RustTranspiler {
                 if self.global_vars.contains(name) {
                     format!("__IFA_GLOBAL_{}.with(|v| v.borrow().clone())", m_name)
                 } else {
-                    m_name
+                    format!("{}.clone()", m_name)
                 }
             }
 
@@ -309,16 +309,14 @@ impl RustTranspiler {
             }
 
             ExprKind::InterpolatedString { parts } => {
+                let mut raw_literal = String::new();
                 let mut fmt_str = String::new();
                 let mut args = Vec::new();
                 for part in parts {
                     match part {
                         InterpolatedPart::Literal(s) => {
-                            fmt_str.push_str(
-                                &s.replace("{", "{{")
-                                    .replace("}", "}}")
-                                    .replace("\"", "\\\""),
-                            );
+                            raw_literal.push_str(s);
+                            fmt_str.push_str(&s.replace('{', "{{").replace('}', "}}"));
                         }
                         InterpolatedPart::Expression(expr) => {
                             fmt_str.push_str("{}");
@@ -327,13 +325,9 @@ impl RustTranspiler {
                     }
                 }
                 if args.is_empty() {
-                    format!("IfaValue::Str(\"{}\".to_string())", fmt_str)
+                    format!("IfaValue::Str({:?}.to_string())", raw_literal)
                 } else {
-                    format!(
-                        "IfaValue::Str(format!(\"{}\", {}))",
-                        fmt_str,
-                        args.join(", ")
-                    )
+                    format!("IfaValue::Str(format!({:?}, {}))", fmt_str, args.join(", "))
                 }
             }
 

@@ -1,0 +1,20 @@
+[package]
+name = "ifa-sdk"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Embeddable governed-execution SDK for Ifá-Lang (capability isolation, FuelBudget, Coop.host bridges, WitnessLog)"
+
+[features]
+default = []
+wasm_ffi = ["ifa-std/wasm_ffi"]
+
+[dependencies]
+ifa-types = { path = "../ifa-types", features = ["dashmap"] }
+ifa-parser = { path = "../ifa-parser" }
+ifa-compiler = { path = "../ifa-compiler" }
+ifa-vm = { path = "../ifa-vm", features = ["std", "compiler"] }
+ifa-std = { path = "../ifa-std" }
+ifa-babalawo = { path = "../ifa-babalawo" }
+thiserror.workspace = true

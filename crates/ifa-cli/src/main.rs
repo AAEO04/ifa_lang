@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 #[derive(Parser)]
 #[command(name = "ifa")]
 #[command(author = "Ifá-Lang Contributors")]
-#[command(version = "1.3.0")]
+#[command(version)]
 #[command(about = "Ifá-Lang - The Yoruba Programming Language", long_about = None)]
 #[command(propagate_version = true)]
 struct Cli {
@@ -266,6 +266,12 @@ enum Commands {
         /// Deterministic cooperative scheduler task quantum (ticks per slice)
         #[arg(long)]
         quantum: Option<usize>,
+        /// Sign the packed manifest with Ed25519 (verified on startup)
+        #[arg(long)]
+        sign: bool,
+        /// Optional Ed25519 PKCS#8 private key file for signing the packed manifest
+        #[arg(long)]
+        sign_key: Option<PathBuf>,
     },
 
     /// Flash to embedded device
@@ -863,7 +869,7 @@ fn persist_witness_file(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn execute_vm_with_options(
     bytecode: &ifa_vm::Bytecode,
     entry_file: Option<&std::path::Path>,
@@ -976,6 +982,7 @@ fn main() -> Result<()> {
 }
 
 #[cfg(has_wasm_guest)]
+#[allow(clippy::too_many_arguments)]
 fn execute_wasm_omnibox(
     bytecode: &ifa_vm::Bytecode,
     caps: ifa_sandbox::CapabilitySet,
@@ -994,6 +1001,7 @@ fn execute_wasm_omnibox(
     struct WasmGuestRunResult {
         ok: Option<String>,
         error: Option<String>,
+        #[allow(dead_code)]
         witness_head: Option<String>,
     }
 
@@ -1193,6 +1201,27 @@ struct PackManifest {
     deny_grid: [u8; 32],
     fuel: Option<u64>,
     quantum: Option<usize>,
+    #[serde(default)]
+    algorithm: Option<String>,
+    #[serde(default)]
+    public_key: Option<Vec<u8>>,
+    #[serde(default)]
+    signature: Option<Vec<u8>>,
+}
+
+fn pack_signing_payload(manifest: &PackManifest) -> Result<Vec<u8>> {
+    bincode::serialize(&(
+        b"IFA_PACK_V1",
+        &manifest.vm_version,
+        &manifest.source_hash,
+        &manifest.bytecode_bytes,
+        &manifest.capabilities,
+        &manifest.odu_grid,
+        &manifest.deny_grid,
+        &manifest.fuel,
+        &manifest.quantum,
+    ))
+    .map_err(|e| color_eyre::eyre::eyre!("Failed to encode pack signing payload: {}", e))
 }
 
 fn sha256_bytes(data: &[u8]) -> [u8; 32] {
@@ -1236,6 +1265,31 @@ fn try_run_packed_binary() -> Result<bool> {
             manifest.vm_version,
             env!("CARGO_PKG_VERSION")
         ));
+    }
+
+    if let Some(ref sig) = manifest.signature {
+        let alg = manifest.algorithm.as_deref().unwrap_or("ed25519");
+        if alg != "ed25519" {
+            return Err(color_eyre::eyre::eyre!(
+                "IFAPACK unsupported signature algorithm '{}'",
+                alg
+            ));
+        }
+        let pk = manifest.public_key.as_ref().ok_or_else(|| {
+            color_eyre::eyre::eyre!("IFAPACK manifest has signature without public_key")
+        })?;
+        let payload = pack_signing_payload(&manifest)?;
+        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+        let ok = irete
+            .ed25519_verify(pk, &payload, sig)
+            .map_err(|e| color_eyre::eyre::eyre!("IFAPACK signature verify error: {}", e))?;
+        if !ok {
+            return Err(color_eyre::eyre::eyre!(
+                "IFAPACK signature verification failed: manifest was tampered with"
+            ));
+        }
     }
 
     let bytecode = ifa_vm::Bytecode::from_bytes(&manifest.bytecode_bytes)
@@ -1332,7 +1386,7 @@ fn run_cli() -> Result<()> {
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
 
-            println!("Ifa-Lang Interpreter v1.3.0");
+            println!("Ifa-Lang Interpreter v{}", env!("CARGO_PKG_VERSION"));
             println!();
             println!("Running: {}", file.display());
 
@@ -1802,6 +1856,8 @@ fn run_cli() -> Result<()> {
             allow_wasm,
             fuel,
             quantum,
+            sign,
+            sign_key,
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
             use std::io::Write;
@@ -1870,7 +1926,7 @@ fn run_cli() -> Result<()> {
             bytecode.source_hash = Some(source_hash);
             bytecode.vm_version = Some(vm_version.clone());
 
-            let manifest = PackManifest {
+            let mut manifest = PackManifest {
                 vm_version,
                 source_hash,
                 bytecode_bytes: bytecode.to_bytes(),
@@ -1879,7 +1935,41 @@ fn run_cli() -> Result<()> {
                 deny_grid: caps.denied_grid().as_bytes(),
                 fuel,
                 quantum,
+                algorithm: None,
+                public_key: None,
+                signature: None,
             };
+            if sign || sign_key.is_some() {
+                let mut crypto_caps = CapabilitySet::new();
+                crypto_caps.grant(Ofun::Crypto);
+                let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+                let (priv_key, pub_key) = if let Some(ref key_path) = sign_key {
+                    let raw_priv = std::fs::read(key_path).map_err(|e| {
+                        color_eyre::eyre::eyre!(
+                            "Failed to read signing key '{}': {}",
+                            key_path.display(),
+                            e
+                        )
+                    })?;
+                    let kp =
+                        ring::signature::Ed25519KeyPair::from_pkcs8(&raw_priv).map_err(|e| {
+                            color_eyre::eyre::eyre!("Invalid Ed25519 PKCS#8 key: {}", e)
+                        })?;
+                    use ring::signature::KeyPair;
+                    (raw_priv, kp.public_key().as_ref().to_vec())
+                } else {
+                    irete
+                        .ed25519_generate()
+                        .map_err(|e| color_eyre::eyre::eyre!("Ed25519 keygen failed: {}", e))?
+                };
+                let payload = pack_signing_payload(&manifest)?;
+                let sig = irete
+                    .ed25519_sign(&priv_key, &payload)
+                    .map_err(|e| color_eyre::eyre::eyre!("Ed25519 sign failed: {}", e))?;
+                manifest.algorithm = Some("ed25519".to_string());
+                manifest.public_key = Some(pub_key);
+                manifest.signature = Some(sig);
+            }
             let manifest_bytes = bincode::serialize(&manifest)
                 .map_err(|e| color_eyre::eyre::eyre!("Failed to serialize pack manifest: {}", e))?;
 
@@ -2704,7 +2794,10 @@ lto = true
             use std::io::{self, BufRead, Write};
 
             println!("╔═══════════════════════════════════════════════════════════════╗");
-            println!("║  🔮 Ifá-Lang REPL v1.3.0 (VM-backed)                         ║");
+            println!(
+                "║  🔮 Ifá-Lang REPL v{:<5} (VM-backed)                         ║",
+                env!("CARGO_PKG_VERSION")
+            );
             println!("║  The Yoruba Programming Language                              ║");
             println!("╠═══════════════════════════════════════════════════════════════╣");
             println!("║  Type Ifá-Lang code to execute. Commands:                     ║");
@@ -2856,7 +2949,10 @@ lto = true
 
         Commands::Version => {
             println!("╔═══════════════════════════════════════════╗");
-            println!("║  Ifá-Lang v1.3.0                          ║");
+            println!(
+                "║  Ifá-Lang v{:<5}                          ║",
+                env!("CARGO_PKG_VERSION")
+            );
             println!("║  The Yoruba Programming Language          ║");
             println!("╠═══════════════════════════════════════════╣");
             println!(

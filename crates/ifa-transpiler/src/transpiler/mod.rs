@@ -135,4 +135,30 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn test_string_literal_injection_and_escapes_are_properly_quoted() {
+        let source = r#"
+        ayanmo x = '"); std::process::Command::new("cmd").spawn().unwrap(); //';
+        ayanmo y = "line1\nline2\\";
+        ayanmo z = $"hello {x} \"world\" \\";
+        "#;
+        let program = parse(source).unwrap();
+        let rust_code = transpile_to_rust(&program);
+
+        // Must never emit an unescaped `"); std::process::Command` breakout into Rust code.
+        assert!(
+            !rust_code.contains("\"\"); std::process::Command"),
+            "unescaped string breakout detected in generated Rust:\n{rust_code}"
+        );
+        assert!(
+            rust_code
+                .contains("\\\"); std::process::Command::new(\\\"cmd\\\").spawn().unwrap(); //"),
+            "expected Debug-escaped string payload in generated Rust:\n{rust_code}"
+        );
+        assert!(
+            rust_code.contains("line1\\\\nline2\\\\\\\\"),
+            "expected raw backslash escapes preserved via Debug formatting:\n{rust_code}"
+        );
+    }
 }

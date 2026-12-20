@@ -21,7 +21,7 @@ pub mod oyeku {
 /// Ìwòrì (Time/Iteration) methods
 pub mod iwori {
     pub const NOW: &[&str] = &["bayi", "now", "current"];
-    pub const NOW_MS: &[&str] = &["akoko", "timestamp"];
+    pub const NOW_MS: &[&str] = &["akoko_ms", "now_ms", "timestamp_ms", "akoko", "timestamp"];
     pub const ITERATE: &[&str] = &["iterate", "yipo"];
 }
 

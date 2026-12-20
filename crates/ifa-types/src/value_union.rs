@@ -146,7 +146,24 @@ pub type FutureCell = Arc<std::sync::RwLock<FutureState>>;
 pub enum NativeFutureState {
     Pending,
     Ready(Vec<u8>), // bincode serialized IfaValue
+    ReadyResource(Arc<ResourceToken>),
     Error(String),
+}
+
+impl NativeFutureState {
+    /// Resolve this state if it has completed (`Ready`, `ReadyResource`, or `Error`).
+    #[cfg(all(feature = "vm", feature = "serde"))]
+    pub fn try_resolve(&self) -> Option<Result<IfaValue, String>> {
+        match self {
+            NativeFutureState::Pending => None,
+            NativeFutureState::Ready(bytes) => Some(
+                bincode::deserialize(bytes)
+                    .map_err(|e| format!("NativeFuture deserialize failed: {e}")),
+            ),
+            NativeFutureState::ReadyResource(token) => Some(Ok(IfaValue::Resource(token.clone()))),
+            NativeFutureState::Error(err) => Some(Err(err.clone())),
+        }
+    }
 }
 
 #[cfg(feature = "vm")]
@@ -762,6 +779,7 @@ mod layout_tests {
     }
 
     #[test]
+    #[allow(clippy::mutable_key_type)]
     fn set_of_maps_hashes_by_content() {
         use std::collections::HashSet;
         use std::collections::hash_map::DefaultHasher;
@@ -816,17 +834,20 @@ mod layout_tests {
             const IS_SYNC: bool = true;
         }
 
-        assert!(
-            !CheckSend::<IfaValue>::IS_SEND,
-            "IfaValue must remain !Send"
-        );
-        assert!(
-            !CheckSync::<IfaValue>::IS_SYNC,
-            "IfaValue must remain !Sync"
-        );
+        const {
+            assert!(
+                !CheckSend::<IfaValue>::IS_SEND,
+                "IfaValue must remain !Send"
+            );
+            assert!(
+                !CheckSync::<IfaValue>::IS_SYNC,
+                "IfaValue must remain !Sync"
+            );
+        }
     }
 
     #[test]
+    #[allow(clippy::mutable_key_type, clippy::arc_with_non_send_sync)]
     fn set_of_sets_hashes_by_content() {
         use std::collections::HashSet;
         use std::collections::hash_map::DefaultHasher;
