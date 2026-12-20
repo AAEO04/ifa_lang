@@ -27,9 +27,9 @@ pub use error::{ErrorCode, InvalidOpCode};
 
 /// Bytecode validation
 pub mod validator;
-pub use validator::any_opcode;
+pub use validator::{FnFrameSpan, any_opcode};
 #[cfg(feature = "alloc")]
-pub use validator::validate_bytecode;
+pub use validator::{collect_opcodes, validate_bytecode, validate_bytecode_frames};
 
 /// Target profile determining operand widths and supported instruction set
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -298,6 +298,14 @@ pub enum OpCode {
     IsIbi = 0xAB,
     /// Unwrap `ResultPayload::{Ire, Ibi}(inner)` -> `inner` (or pass through non-Result)
     UnwrapResult = 0xAC,
+
+    // === Superinstructions (0xB0-0xBF) ===
+    /// Fused `LoadLocal(slot: u16) + PushInt(imm: i64) + Add + StoreLocal(slot)`
+    AddLocalInt = 0xB0,
+    /// Fused `LoadLocal(slot: u16) + PushInt(imm: i64) + Sub`
+    SubLocalInt = 0xB1,
+    /// Fused `LoadLocal(slot: u16) + PushInt(imm: i64) + Lt + JumpIfFalse(target: u32)`
+    LtLocalIntJumpIfFalse = 0xB2,
 }
 
 impl OpCode {
@@ -418,6 +426,9 @@ impl OpCode {
             0xAA => Some(OpCode::IsIre),
             0xAB => Some(OpCode::IsIbi),
             0xAC => Some(OpCode::UnwrapResult),
+            0xB0 => Some(OpCode::AddLocalInt),
+            0xB1 => Some(OpCode::SubLocalInt),
+            0xB2 => Some(OpCode::LtLocalIntJumpIfFalse),
 
             _ => None,
         }
@@ -545,6 +556,9 @@ impl OpCode {
             OpCode::IsIre => "is_ire",
             OpCode::IsIbi => "is_ibi",
             OpCode::UnwrapResult => "unwrap_result",
+            OpCode::AddLocalInt => "add_local_int",
+            OpCode::SubLocalInt => "sub_local_int",
+            OpCode::LtLocalIntJumpIfFalse => "lt_local_int_jump_if_false",
         }
     }
 
@@ -716,6 +730,8 @@ impl OpCode {
             OpCode::CallMethod => Some(3),
             OpCode::CallOdu | OpCode::CallOduFast => Some(4),
             OpCode::PushFn | OpCode::SetOriLimit => Some(8),
+            OpCode::AddLocalInt | OpCode::SubLocalInt => Some(10),
+            OpCode::LtLocalIntJumpIfFalse => Some(14),
 
             // Variable length operands
             OpCode::DefineClass | OpCode::MakeClosure => None,
@@ -825,6 +841,9 @@ impl OpCode {
             OpCode::MakeIre | OpCode::MakeIbi => Some((1, 1)),
             OpCode::IsIre | OpCode::IsIbi => Some((1, 1)),
             OpCode::UnwrapResult => Some((1, 1)),
+            OpCode::AddLocalInt => Some((0, 0)),
+            OpCode::SubLocalInt => Some((0, 1)),
+            OpCode::LtLocalIntJumpIfFalse => Some((0, 0)),
         }
     }
 

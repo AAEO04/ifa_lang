@@ -57,3 +57,24 @@ fn many_jumps_validate_fast() {
     code.push(OpCode::Return as u8);
     assert_eq!(validate_bytecode(&code), Ok(()));
 }
+
+#[test]
+fn fn_frame_local_slot_bounds_checked() {
+    use ifa_bytecode::{FnFrameSpan, validate_bytecode_frames};
+
+    // LoadLocal slot 1; Return (4 bytes)
+    let ok_code = vec![OpCode::LoadLocal as u8, 1, 0, OpCode::Return as u8];
+    let ok_frames = [FnFrameSpan {
+        start_ip: 0,
+        end_ip: 4,
+        frame_size: 2,
+    }];
+    assert_eq!(validate_bytecode_frames(&ok_code, &ok_frames), Ok(()));
+
+    // LoadLocal slot 2 exceeds frame_size 2 -> InvalidBytecode
+    let bad_code = vec![OpCode::LoadLocal as u8, 2, 0, OpCode::Return as u8];
+    assert_eq!(
+        validate_bytecode_frames(&bad_code, &ok_frames),
+        Err(ErrorCode::InvalidBytecode)
+    );
+}

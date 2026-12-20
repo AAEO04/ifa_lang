@@ -8,6 +8,72 @@ pub const MAX_CODE_LEN: usize = 16 * 1024 * 1024;
 /// Maximum allowed jump instructions in a single bytecode unit.
 pub const MAX_JUMPS: usize = 1_000_000;
 
+/// Static function frame span `(start_ip, end_ip, frame_size)` for local-slot validation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct FnFrameSpan {
+    /// Byte offset where the function body starts.
+    pub start_ip: u32,
+    /// Exclusive byte offset where the function body ends.
+    pub end_ip: u32,
+    /// Maximum local-variable slot count allocated by this function.
+    pub frame_size: u16,
+}
+
+/// Validates bytecode instruction boundaries, jump targets, and local-slot bounds
+/// against function frame spans.
+#[cfg(feature = "alloc")]
+pub fn validate_bytecode_frames(bytecode: &[u8], frames: &[FnFrameSpan]) -> Result<(), ErrorCode> {
+    validate_bytecode(bytecode)?;
+    if frames.is_empty() {
+        return Ok(());
+    }
+    let len = bytecode.len();
+    for frame in frames {
+        if frame.start_ip >= frame.end_ip || (frame.end_ip as usize) > len {
+            return Err(ErrorCode::InvalidBytecode);
+        }
+    }
+
+    let mut ip = 0;
+    while ip < len {
+        let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+        match opcode {
+            OpCode::LoadLocal | OpCode::StoreLocal => {
+                if ip + 2 >= len {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+                let slot = u16::from_le_bytes([bytecode[ip + 1], bytecode[ip + 2]]);
+                for frame in frames {
+                    if ip >= frame.start_ip as usize
+                        && ip < frame.end_ip as usize
+                        && slot >= frame.frame_size
+                    {
+                        return Err(ErrorCode::InvalidBytecode);
+                    }
+                }
+            }
+            OpCode::MakeClosure => {
+                ip += 1;
+                if ip >= len {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+                let upvalues = bytecode[ip] as usize;
+                ip += 1 + upvalues * 3;
+                continue;
+            }
+            _ => {}
+        }
+
+        if let Some(operand_len) = opcode.operand_bytes() {
+            ip += 1 + operand_len;
+        } else {
+            return Err(ErrorCode::InvalidOpCode);
+        }
+    }
+    Ok(())
+}
+
 /// Validates the bytecode before execution.
 /// Checks that all opcodes are valid, all operands are within bounds, and all jump targets point to a valid instruction start.
 #[cfg(feature = "alloc")]
@@ -54,6 +120,21 @@ pub fn validate_bytecode(bytecode: &[u8]) -> Result<(), ErrorCode> {
                     bytecode[ip + 2],
                     bytecode[ip + 3],
                     bytecode[ip + 4],
+                ]) as usize;
+                jumps.push((ip, target));
+                if jumps.len() > MAX_JUMPS {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+            }
+            OpCode::LtLocalIntJumpIfFalse => {
+                if ip + 14 >= len {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+                let target = u32::from_le_bytes([
+                    bytecode[ip + 11],
+                    bytecode[ip + 12],
+                    bytecode[ip + 13],
+                    bytecode[ip + 14],
                 ]) as usize;
                 jumps.push((ip, target));
                 if jumps.len() > MAX_JUMPS {

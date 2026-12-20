@@ -4,7 +4,7 @@
 pub const MAGIC: [u8; 4] = [0x49, 0x46, 0x41, 0x00];
 
 /// Current bytecode format version
-pub const VERSION: u16 = 3;
+pub const VERSION: u16 = 4;
 
 /// Header for .ifab files (15 bytes)
 #[repr(C)]
@@ -43,7 +43,7 @@ impl BytecodeHeader {
         if self.magic != MAGIC {
             return Err(FormatError::InvalidMagic);
         }
-        if self.version != 2 && self.version != VERSION {
+        if self.version != VERSION {
             return Err(FormatError::UnsupportedVersion(self.version));
         }
         Ok(())

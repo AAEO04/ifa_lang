@@ -73,6 +73,7 @@ struct FunctionContext {
     loop_stack: Vec<LoopContext>,
     try_stack: Vec<TryContext>,
     ebo_stack: Vec<usize>,
+    max_local_slots: u16,
 }
 
 impl FunctionContext {
@@ -92,6 +93,7 @@ impl FunctionContext {
             loop_stack: Vec::new(),
             try_stack: Vec::new(),
             ebo_stack: Vec::new(),
+            max_local_slots: 0,
         }
     }
 
@@ -219,6 +221,28 @@ impl Compiler {
 
     fn current_offset(&self) -> usize {
         self.bytecode.code.len()
+    }
+
+    fn try_emit_lt_local_int_jump(&mut self, condition: &Expression) -> Option<usize> {
+        if let ExprKind::BinaryOp {
+            left,
+            op: BinaryOperator::Lt,
+            right,
+        } = &condition.kind
+            && let ExprKind::Identifier(name) = &left.kind
+            && let ExprKind::Int(imm) = right.kind
+            && let Some(slot) = self.resolve_local(name)
+        {
+            self.emit(OpCode::LtLocalIntJumpIfFalse);
+            let s = (slot as u16).to_le_bytes();
+            self.emit_byte(s[0]);
+            self.emit_byte(s[1]);
+            self.bytecode.code.extend_from_slice(&imm.to_le_bytes());
+            let offset = self.current_offset();
+            self.emit_u32(0);
+            return Some(offset);
+        }
+        None
     }
 
     fn emit_jump(&mut self, op: OpCode) -> usize {
@@ -404,6 +428,7 @@ impl Compiler {
         let start_offset = self.current_offset() as u32;
         let ctx = self.current_fn_mut();
         let slot = ctx.locals.iter().map(|m| m.len()).sum();
+        ctx.max_local_slots = ctx.max_local_slots.max((slot + 1) as u16);
         if let Some(scope) = ctx.locals.last_mut() {
             scope.insert(name.to_string(), slot);
         }
@@ -504,6 +529,25 @@ impl Compiler {
             }
 
             Statement::Assignment { target, value, .. } => {
+                if let AssignTarget::Variable(name) = target
+                    && !self.is_const_binding(name)
+                    && let Some(slot) = self.resolve_local(name)
+                    && let ExprKind::BinaryOp {
+                        left,
+                        op: BinaryOperator::Add,
+                        right,
+                    } = &value.kind
+                    && let ExprKind::Identifier(lhs_name) = &left.kind
+                    && lhs_name == name
+                    && let ExprKind::Int(imm) = right.kind
+                {
+                    self.emit(OpCode::AddLocalInt);
+                    let s = (slot as u16).to_le_bytes();
+                    self.emit_byte(s[0]);
+                    self.emit_byte(s[1]);
+                    self.bytecode.code.extend_from_slice(&imm.to_le_bytes());
+                    return Ok(());
+                }
                 self.compile_expression(value)?;
                 match target {
                     AssignTarget::Variable(name) => {
@@ -577,8 +621,12 @@ impl Compiler {
                 else_body,
                 ..
             } => {
-                self.compile_expression(condition)?;
-                let else_jump = self.emit_jump(OpCode::JumpIfFalse);
+                let else_jump = if let Some(j) = self.try_emit_lt_local_int_jump(condition) {
+                    j
+                } else {
+                    self.compile_expression(condition)?;
+                    self.emit_jump(OpCode::JumpIfFalse)
+                };
 
                 self.begin_scope();
                 for s in then_body {
@@ -612,8 +660,12 @@ impl Compiler {
                     scope_depth: loop_scope_depth,
                 });
 
-                self.compile_expression(condition)?;
-                let exit_jump = self.emit_jump(OpCode::JumpIfFalse);
+                let exit_jump = if let Some(j) = self.try_emit_lt_local_int_jump(condition) {
+                    j
+                } else {
+                    self.compile_expression(condition)?;
+                    self.emit_jump(OpCode::JumpIfFalse)
+                };
 
                 self.begin_scope();
                 for s in body {
@@ -1445,8 +1497,15 @@ impl Compiler {
         self.emit(OpCode::PushNull);
         self.emit(OpCode::Return);
 
-        // Capture upvalues before popping the context
+        // Capture upvalues and frame size before popping the context
         let upvalues = self.current_fn().upvalues.clone();
+        let frame_size = self.current_fn().max_local_slots;
+        let end_ip = self.current_offset();
+        self.bytecode.fn_frames.push(ifa_bytecode::FnFrameSpan {
+            start_ip: start_ip as u32,
+            end_ip: end_ip as u32,
+            frame_size,
+        });
         self.functions.pop();
 
         // 6. Patch Jump & restore enclosing statement line so PushFn/StoreGlobal
@@ -1870,6 +1929,18 @@ impl Compiler {
                         self.patch_jump(skip_rhs);
                     }
                     _ => {
+                        if matches!(op, BinaryOperator::Sub)
+                            && let ExprKind::Identifier(name) = &left.kind
+                            && let ExprKind::Int(imm) = right.kind
+                            && let Some(slot) = self.resolve_local(name)
+                        {
+                            self.emit(OpCode::SubLocalInt);
+                            let s = (slot as u16).to_le_bytes();
+                            self.emit_byte(s[0]);
+                            self.emit_byte(s[1]);
+                            self.bytecode.code.extend_from_slice(&imm.to_le_bytes());
+                            return Ok(());
+                        }
                         self.compile_expression(left)?;
                         self.compile_expression(right)?;
 

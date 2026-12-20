@@ -141,6 +141,9 @@ pub struct Bytecode {
     /// Start IPs of pure `ìrántí` (memoized) functions
     #[cfg_attr(feature = "serde", serde(default))]
     pub memo_fns: Vec<u32>,
+    /// Function frame spans `(start_ip, end_ip, frame_size)` for static slot validation.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub fn_frames: Vec<ifa_bytecode::FnFrameSpan>,
     /// Optional SHA-256 hash of the `.ifa` source file that produced this bytecode.
     #[cfg_attr(feature = "serde", serde(default))]
     pub source_hash: Option<[u8; 32]>,
@@ -171,6 +174,7 @@ impl Bytecode {
             opon_size: OponSize::default(),
             taboos: Vec::new(),
             memo_fns: Vec::new(),
+            fn_frames: Vec::new(),
             source_hash: None,
             vm_version: None,
         }
@@ -202,13 +206,14 @@ impl Bytecode {
         idx
     }
 
-    /// Compute a stable hash of the compiled bytecode
+    /// Compute a stable, toolchain-independent 64-bit FNV-1a hash of the compiled bytecode.
     pub fn hash(&self) -> u64 {
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
-        let mut hasher = DefaultHasher::new();
-        self.to_bytes().hash(&mut hasher);
-        hasher.finish()
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &b in &self.to_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        h
     }
 
     /// Serialize to .ifab binary format
@@ -307,6 +312,14 @@ impl Bytecode {
             let name_bytes = up.name.as_bytes();
             output.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
             output.extend_from_slice(name_bytes);
+        }
+
+        let frame_count = self.fn_frames.len() as u32;
+        output.extend_from_slice(&frame_count.to_le_bytes());
+        for frame in &self.fn_frames {
+            output.extend_from_slice(&frame.start_ip.to_le_bytes());
+            output.extend_from_slice(&frame.end_ip.to_le_bytes());
+            output.extend_from_slice(&frame.frame_size.to_le_bytes());
         }
 
         if self.source_hash.is_some() || self.vm_version.is_some() {
@@ -434,6 +447,7 @@ impl Bytecode {
         let mut lines = Vec::new();
         let mut local_symbols = Vec::new();
         let mut upvalue_symbols = Vec::new();
+        let mut fn_frames = Vec::new();
         let mut source_hash = None;
         let mut vm_version = None;
 
@@ -574,6 +588,42 @@ impl Bytecode {
                                 }
                             }
                         }
+                        if bytes.len() >= offset + 4 {
+                            let frame_count = u32::from_le_bytes([
+                                bytes[offset],
+                                bytes[offset + 1],
+                                bytes[offset + 2],
+                                bytes[offset + 3],
+                            ]) as usize;
+                            offset += 4;
+                            if frame_count <= 65536 {
+                                for _ in 0..frame_count {
+                                    if bytes.len() < offset + 10 {
+                                        break;
+                                    }
+                                    let start_ip = u32::from_le_bytes([
+                                        bytes[offset],
+                                        bytes[offset + 1],
+                                        bytes[offset + 2],
+                                        bytes[offset + 3],
+                                    ]);
+                                    let end_ip = u32::from_le_bytes([
+                                        bytes[offset + 4],
+                                        bytes[offset + 5],
+                                        bytes[offset + 6],
+                                        bytes[offset + 7],
+                                    ]);
+                                    let frame_size =
+                                        u16::from_le_bytes([bytes[offset + 8], bytes[offset + 9]]);
+                                    offset += 10;
+                                    fn_frames.push(ifa_bytecode::FnFrameSpan {
+                                        start_ip,
+                                        end_ip,
+                                        frame_size,
+                                    });
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -614,6 +664,7 @@ impl Bytecode {
             opon_size: OponSize::from_u8(header.opon_size),
             taboos: Vec::new(),
             memo_fns: Vec::new(),
+            fn_frames,
             source_hash,
             vm_version,
         })
@@ -782,6 +833,121 @@ impl Bytecode {
         ups.sort_by_key(|(idx, _)| *idx);
         ups
     }
+
+    /// Disassemble `self.code` into a human-readable instruction listing with source lines.
+    pub fn disassemble(&self) -> String {
+        use std::fmt::Write;
+        let mut out = String::new();
+        let _ = writeln!(
+            out,
+            "== {} ({} bytes) ==",
+            self.source_name,
+            self.code.len()
+        );
+
+        let mut ip = 0usize;
+        let mut count = 0usize;
+        while ip < self.code.len() {
+            let line_str = match self.get_line(ip) {
+                Some(l) => format!("L{:<4}", l),
+                None => "     ".to_string(),
+            };
+            let byte = self.code[ip];
+            let Some(op) = ifa_bytecode::OpCode::from_u8(byte) else {
+                let _ = writeln!(out, "  {ip:04}  {line_str}  <invalid 0x{byte:02X}>");
+                ip += 1;
+                continue;
+            };
+            count += 1;
+            let op_start = ip + 1;
+            let operand_len = match op.operand_bytes() {
+                Some(n) => n,
+                None => {
+                    let _ = writeln!(out, "  {ip:04}  {line_str}  {op:?} <var-len>");
+                    break;
+                }
+            };
+            if op_start + operand_len > self.code.len() {
+                let _ = writeln!(out, "  {ip:04}  {line_str}  {op:?} <truncated>");
+                break;
+            }
+            let ops = &self.code[op_start..op_start + operand_len];
+            let detail = match (op, operand_len) {
+                (ifa_bytecode::OpCode::PushInt, 8) => {
+                    format!("{}", i64::from_le_bytes(ops.try_into().unwrap()))
+                }
+                (ifa_bytecode::OpCode::PushFloat, 8) => {
+                    format!("{}", f64::from_le_bytes(ops.try_into().unwrap()))
+                }
+                (
+                    ifa_bytecode::OpCode::Jump
+                    | ifa_bytecode::OpCode::JumpIfTrue
+                    | ifa_bytecode::OpCode::JumpIfFalse
+                    | ifa_bytecode::OpCode::TryBegin
+                    | ifa_bytecode::OpCode::FinallyBegin
+                    | ifa_bytecode::OpCode::Ref,
+                    4,
+                ) => format!("-> {:04}", u32::from_le_bytes(ops.try_into().unwrap())),
+                (
+                    ifa_bytecode::OpCode::LoadLocal
+                    | ifa_bytecode::OpCode::StoreLocal
+                    | ifa_bytecode::OpCode::MoveLocal,
+                    2,
+                ) => format!("slot {}", u16::from_le_bytes(ops.try_into().unwrap())),
+                (
+                    ifa_bytecode::OpCode::PushStr
+                    | ifa_bytecode::OpCode::LoadGlobal
+                    | ifa_bytecode::OpCode::StoreGlobal
+                    | ifa_bytecode::OpCode::MoveGlobal,
+                    2,
+                ) => {
+                    let idx = u16::from_le_bytes(ops.try_into().unwrap()) as usize;
+                    match self.strings.get(idx) {
+                        Some(s) => format!("#{idx} ({s:?})"),
+                        None => format!("#{idx}"),
+                    }
+                }
+                (ifa_bytecode::OpCode::Call | ifa_bytecode::OpCode::TailCall, 1) => {
+                    format!("argc={}", ops[0])
+                }
+                (ifa_bytecode::OpCode::CallOdu, 4) => {
+                    let idx = u16::from_le_bytes([ops[1], ops[2]]) as usize;
+                    let name = self.strings.get(idx).map(|s| s.as_str()).unwrap_or("?");
+                    format!("dom={} {} argc={}", ops[0], name, ops[3])
+                }
+                (ifa_bytecode::OpCode::CallOduFast, 4) => {
+                    let mid = u16::from_be_bytes([ops[1], ops[2]]);
+                    format!("dom={} mid=0x{mid:04X} argc={}", ops[0], ops[3])
+                }
+                (ifa_bytecode::OpCode::AddLocalInt | ifa_bytecode::OpCode::SubLocalInt, 10) => {
+                    let slot = u16::from_le_bytes([ops[0], ops[1]]);
+                    let imm = i64::from_le_bytes(ops[2..10].try_into().unwrap());
+                    format!("slot {slot}, {imm}")
+                }
+                (ifa_bytecode::OpCode::LtLocalIntJumpIfFalse, 14) => {
+                    let slot = u16::from_le_bytes([ops[0], ops[1]]);
+                    let imm = i64::from_le_bytes(ops[2..10].try_into().unwrap());
+                    let target = u32::from_le_bytes(ops[10..14].try_into().unwrap());
+                    format!("slot {slot}, {imm} -> {target:04}")
+                }
+                (_, 0) => String::new(),
+                (_, 1) => format!("{}", ops[0]),
+                (_, 2) => format!("{}", u16::from_le_bytes(ops.try_into().unwrap())),
+                (_, 4) => format!("{}", u32::from_le_bytes(ops.try_into().unwrap())),
+                (_, 8) => format!("{}", u64::from_le_bytes(ops.try_into().unwrap())),
+                _ => format!("{ops:02X?}"),
+            };
+
+            if detail.is_empty() {
+                let _ = writeln!(out, "  {ip:04}  {line_str}  {op:?}");
+            } else {
+                let _ = writeln!(out, "  {ip:04}  {line_str}  {op:?} {detail}");
+            }
+            ip = op_start + operand_len;
+        }
+        let _ = writeln!(out, "== {count} instructions ==");
+        out
+    }
 }
 
 #[cfg(test)]
@@ -882,5 +1048,20 @@ mod tests {
         let decoded = Bytecode::from_bytes(&bytes).unwrap();
         assert_eq!(decoded.source_hash, Some([0xAB; 32]));
         assert_eq!(decoded.vm_version.as_deref(), Some("1.3.1"));
+    }
+
+    #[test]
+    fn test_disassemble_formats_instructions() {
+        let mut bc = Bytecode::new("dis.ifa");
+        bc.code.push(ifa_bytecode::OpCode::PushInt as u8);
+        bc.code.extend_from_slice(&42i64.to_le_bytes());
+        bc.code.push(ifa_bytecode::OpCode::Return as u8);
+        bc.lines.push((0, 1));
+        bc.lines.push((9, 2));
+
+        let text = bc.disassemble();
+        assert!(text.contains("PushInt 42"));
+        assert!(text.contains("Return"));
+        assert!(text.contains("2 instructions"));
     }
 }

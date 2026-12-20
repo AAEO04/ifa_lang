@@ -879,7 +879,7 @@ impl IfaVM {
     /// Execute bytecode
     pub fn execute(&mut self, bytecode: &Bytecode) -> IfaResult<IfaValue> {
         // Phase 0: Validate bytecode integrity
-        ifa_bytecode::validate_bytecode(&bytecode.code)
+        ifa_bytecode::validate_bytecode_frames(&bytecode.code, &bytecode.fn_frames)
             .map_err(|e| IfaError::Compile(format!("Invalid Bytecode: {:?}", e)))?;
 
         // Phase 0b: An effectful program needs an attached capability policy.
@@ -2472,7 +2472,9 @@ impl IfaVM {
                     self.ctx.loop_stack.pop();
                 } else {
                     let continue_ip = (*ip).saturating_sub(5); // re-eval condition
-                    self.ctx.loop_stack.push((continue_ip, offset));
+                    if self.ctx.loop_stack.last() != Some(&(continue_ip, offset)) {
+                        self.ctx.loop_stack.push((continue_ip, offset));
+                    }
                 }
             }
             OpCode::JumpIfTrue => {
@@ -3809,6 +3811,196 @@ impl IfaVM {
             OpCode::MakeIbi => {
                 let value = self.pop()?;
                 self.push(IfaValue::ibi(value))?;
+            }
+            OpCode::AddLocalInt => {
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
+                let imm = Self::read_i64_at(bytecode, ip)?;
+                let slot_idx = *base_ptr + idx;
+                if let Some(IfaValue::Int(a)) = self.ctx.stack.get(slot_idx) {
+                    let a = *a;
+                    match a.checked_add(imm) {
+                        Some(r) => self.ctx.stack[slot_idx] = IfaValue::Int(r),
+                        None => {
+                            return Err(IfaError::Overflow(format!(
+                                "{} + {} (use explicit Float conversion for large numbers)",
+                                a, imm
+                            )));
+                        }
+                    }
+                } else {
+                    let cur =
+                        self.ctx.stack.get(slot_idx).cloned().ok_or_else(|| {
+                            IfaError::UndefinedVariable(format!("<local:{}>", idx))
+                        })?;
+                    let updated = match cur {
+                        IfaValue::Moved => {
+                            return Err(IfaError::UndefinedVariable(
+                                "Use of moved variable".into(),
+                            ));
+                        }
+                        IfaValue::Float(f) => IfaValue::float(f + imm as f64),
+                        IfaValue::Str(s) => IfaValue::str(format!("{}{}", s, imm)),
+                        IfaValue::Upvalue(cell) => {
+                            let mut guard = cell
+                                .try_lock()
+                                .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?;
+                            let updated_up = match &*guard {
+                                IfaValue::Moved => {
+                                    return Err(IfaError::UndefinedVariable(
+                                        "Use of moved variable".into(),
+                                    ));
+                                }
+                                IfaValue::Int(a) => IfaValue::Int(a.checked_add(imm).ok_or_else(
+                                    || {
+                                        IfaError::Overflow(format!(
+                                            "{} + {} (use explicit Float conversion for large numbers)",
+                                            a, imm
+                                        ))
+                                    },
+                                )?),
+                                IfaValue::Float(f) => IfaValue::float(*f + imm as f64),
+                                IfaValue::Str(s) => IfaValue::str(format!("{}{}", s, imm)),
+                                other => {
+                                    return Err(IfaError::TypeError {
+                                        expected: "Int/Float/String".into(),
+                                        got: other.type_name().into(),
+                                    });
+                                }
+                            };
+                            *guard = updated_up;
+                            drop(guard);
+                            IfaValue::Upvalue(cell)
+                        }
+                        other => {
+                            return Err(IfaError::TypeError {
+                                expected: "Int/Float/String".into(),
+                                got: other.type_name().into(),
+                            });
+                        }
+                    };
+                    self.ctx.stack[slot_idx] = updated;
+                }
+            }
+            OpCode::SubLocalInt => {
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
+                let imm = Self::read_i64_at(bytecode, ip)?;
+                let slot_idx = *base_ptr + idx;
+                if let Some(IfaValue::Int(a)) = self.ctx.stack.get(slot_idx) {
+                    let a = *a;
+                    match a.checked_sub(imm) {
+                        Some(r) => self.push(IfaValue::Int(r))?,
+                        None => {
+                            return Err(IfaError::Overflow(format!(
+                                "{} - {} (use explicit Float conversion for large numbers)",
+                                a, imm
+                            )));
+                        }
+                    }
+                } else {
+                    let cur =
+                        self.ctx.stack.get(slot_idx).cloned().ok_or_else(|| {
+                            IfaError::UndefinedVariable(format!("<local:{}>", idx))
+                        })?;
+                    let res = match cur {
+                        IfaValue::Moved => {
+                            return Err(IfaError::UndefinedVariable(
+                                "Use of moved variable".into(),
+                            ));
+                        }
+                        IfaValue::Float(f) => IfaValue::float(f - imm as f64),
+                        IfaValue::Upvalue(cell) => {
+                            let guard = cell
+                                .try_lock()
+                                .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?;
+                            match &*guard {
+                                IfaValue::Moved => {
+                                    return Err(IfaError::UndefinedVariable(
+                                        "Use of moved variable".into(),
+                                    ));
+                                }
+                                IfaValue::Int(a) => IfaValue::Int(a.checked_sub(imm).ok_or_else(
+                                    || {
+                                        IfaError::Overflow(format!(
+                                            "{} - {} (use explicit Float conversion for large numbers)",
+                                            a, imm
+                                        ))
+                                    },
+                                )?),
+                                IfaValue::Float(f) => IfaValue::float(*f - imm as f64),
+                                other => {
+                                    return Err(IfaError::TypeError {
+                                        expected: "Int/Float".into(),
+                                        got: other.type_name().into(),
+                                    });
+                                }
+                            }
+                        }
+                        other => {
+                            return Err(IfaError::TypeError {
+                                expected: "Int/Float".into(),
+                                got: other.type_name().into(),
+                            });
+                        }
+                    };
+                    self.push(res)?;
+                }
+            }
+            OpCode::LtLocalIntJumpIfFalse => {
+                let idx = Self::read_u16_at(bytecode, ip)? as usize;
+                let imm = Self::read_i64_at(bytecode, ip)?;
+                let target = Self::read_u32_at(bytecode, ip)? as usize;
+                let slot_idx = *base_ptr + idx;
+                let cond_true = if let Some(IfaValue::Int(a)) = self.ctx.stack.get(slot_idx) {
+                    *a < imm
+                } else {
+                    let cur =
+                        self.ctx.stack.get(slot_idx).cloned().ok_or_else(|| {
+                            IfaError::UndefinedVariable(format!("<local:{}>", idx))
+                        })?;
+                    match cur {
+                        IfaValue::Moved => {
+                            return Err(IfaError::UndefinedVariable(
+                                "Use of moved variable".into(),
+                            ));
+                        }
+                        IfaValue::Float(f) => f < (imm as f64),
+                        IfaValue::Upvalue(cell) => {
+                            let guard = cell
+                                .try_lock()
+                                .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?;
+                            match &*guard {
+                                IfaValue::Moved => {
+                                    return Err(IfaError::UndefinedVariable(
+                                        "Use of moved variable".into(),
+                                    ));
+                                }
+                                IfaValue::Int(a) => *a < imm,
+                                IfaValue::Float(f) => *f < (imm as f64),
+                                other => {
+                                    return Err(IfaError::TypeError {
+                                        expected: "Int/Float".into(),
+                                        got: format!("{} and Int", other.type_name()),
+                                    });
+                                }
+                            }
+                        }
+                        other => {
+                            return Err(IfaError::TypeError {
+                                expected: "Int/Float".into(),
+                                got: format!("{} and Int", other.type_name()),
+                            });
+                        }
+                    }
+                };
+                if !cond_true {
+                    *ip = target;
+                    self.ctx.loop_stack.pop();
+                } else {
+                    let continue_ip = (*ip).saturating_sub(15);
+                    if self.ctx.loop_stack.last() != Some(&(continue_ip, target)) {
+                        self.ctx.loop_stack.push((continue_ip, target));
+                    }
+                }
             }
             OpCode::IsIre => {
                 let value = self.pop()?;

@@ -122,6 +122,12 @@ enum Commands {
         target: String,
     },
 
+    /// Disassemble .ifa or .ifab bytecode instructions
+    Disasm {
+        /// Path to .ifa source or .ifab bytecode file
+        file: PathBuf,
+    },
+
     /// Run compiled bytecode
     Runb {
         /// Path to .ifab bytecode file
@@ -203,7 +209,7 @@ enum Commands {
         verify_key: Option<PathBuf>,
     },
 
-    /// Build native executable
+    /// Build trusted, OS-signable, cross-compilable native executable (AOT)
     Build {
         /// Path to .ifa source file
         file: PathBuf,
@@ -223,7 +229,7 @@ enum Commands {
         offline: bool,
     },
 
-    /// Pack .ifa into a self-contained governed executable (runtime + .ifab + baked policy)
+    /// Pack .ifa into a self-contained governed VM executable (runtime + .ifab + baked policy)
     Pack {
         /// Path to .ifa source file
         file: PathBuf,
@@ -275,13 +281,16 @@ enum Commands {
         /// Optional path to write the Ed25519 public key for external verification
         #[arg(long)]
         emit_pub: Option<PathBuf>,
+        /// Optional runtime binary stub to pack onto (defaults to sibling ifa-runner or current executable; enables cross-OS packing)
+        #[arg(long)]
+        runtime: Option<PathBuf>,
     },
 
-    /// Verify a packed governed executable against a trusted Ed25519 public key
+    /// Inspect or verify an IFAPACK governed executable (verifies signature when --trust-key or IFA_PACK_TRUST_KEY is provided)
     PackVerify {
         /// Path to packed executable
         file: PathBuf,
-        /// Trusted Ed25519 public key file (or set IFA_PACK_TRUST_KEY)
+        /// Trusted Ed25519 public key file (or set IFA_PACK_TRUST_KEY); omit to inspect manifest policy
         #[arg(long)]
         trust_key: Option<PathBuf>,
     },
@@ -723,6 +732,7 @@ fn cli_args_value(args: Vec<String>) -> IfaValue {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct WitnessFile {
+    bytecode_format_version: u16,
     bytecode_hash: u64,
     chain_head: [u8; 32],
     events_bincode: Vec<u8>,
@@ -734,8 +744,13 @@ struct WitnessFile {
     signature: Option<Vec<u8>>,
 }
 
-fn witness_signing_payload(bytecode_hash: u64, chain_head: &[u8; 32]) -> Vec<u8> {
-    let mut msg = Vec::with_capacity(8 + 32);
+fn witness_signing_payload(
+    bytecode_format_version: u16,
+    bytecode_hash: u64,
+    chain_head: &[u8; 32],
+) -> Vec<u8> {
+    let mut msg = Vec::with_capacity(2 + 8 + 32);
+    msg.extend_from_slice(&bytecode_format_version.to_le_bytes());
     msg.extend_from_slice(&bytecode_hash.to_le_bytes());
     msg.extend_from_slice(chain_head);
     msg
@@ -756,6 +771,13 @@ fn load_verified_witness(
     let wf: WitnessFile = serde_json::from_str(&raw).map_err(|e| {
         color_eyre::eyre::eyre!("Invalid witness file '{}': {}", replay_path.display(), e)
     })?;
+    if wf.bytecode_format_version != ifa_bytecode::format::VERSION {
+        return Err(color_eyre::eyre::eyre!(
+            "Witness bytecode format version mismatch: expected v{}, got v{}",
+            ifa_bytecode::format::VERSION,
+            wf.bytecode_format_version
+        ));
+    }
     let actual_hash = bytecode.hash();
     if wf.bytecode_hash != actual_hash {
         return Err(color_eyre::eyre::eyre!(
@@ -789,7 +811,8 @@ fn load_verified_witness(
         let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
         crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
         let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
-        let payload = witness_signing_payload(wf.bytecode_hash, &wf.chain_head);
+        let payload =
+            witness_signing_payload(wf.bytecode_format_version, wf.bytecode_hash, &wf.chain_head);
         let ok = irete
             .ed25519_verify(&trusted_pub, &payload, sig)
             .map_err(|e| color_eyre::eyre::eyre!("Witness signature check error: {}", e))?;
@@ -803,7 +826,8 @@ fn load_verified_witness(
         let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
         crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
         let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
-        let payload = witness_signing_payload(wf.bytecode_hash, &wf.chain_head);
+        let payload =
+            witness_signing_payload(wf.bytecode_format_version, wf.bytecode_hash, &wf.chain_head);
         let ok = irete
             .ed25519_verify(pub_key, &payload, sig)
             .map_err(|e| color_eyre::eyre::eyre!("Witness signature check error: {}", e))?;
@@ -833,7 +857,11 @@ fn persist_witness_file(
         let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
         crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
         let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
-        let payload = witness_signing_payload(log.bytecode_hash, &log.chain_head);
+        let payload = witness_signing_payload(
+            ifa_bytecode::format::VERSION,
+            log.bytecode_hash,
+            &log.chain_head,
+        );
         let sig = irete
             .ed25519_sign(&priv_key, &payload)
             .map_err(|e| color_eyre::eyre::eyre!("Witness signing failed: {}", e))?;
@@ -845,7 +873,11 @@ fn persist_witness_file(
         let (priv_key, pub_key) = irete
             .ed25519_generate()
             .map_err(|e| color_eyre::eyre::eyre!("Witness keygen failed: {}", e))?;
-        let payload = witness_signing_payload(log.bytecode_hash, &log.chain_head);
+        let payload = witness_signing_payload(
+            ifa_bytecode::format::VERSION,
+            log.bytecode_hash,
+            &log.chain_head,
+        );
         let sig = irete
             .ed25519_sign(&priv_key, &payload)
             .map_err(|e| color_eyre::eyre::eyre!("Witness signing failed: {}", e))?;
@@ -863,6 +895,7 @@ fn persist_witness_file(
         None
     };
     let wf = WitnessFile {
+        bytecode_format_version: ifa_bytecode::format::VERSION,
         bytecode_hash: log.bytecode_hash,
         chain_head: log.chain_head,
         events_bincode,
@@ -1206,6 +1239,7 @@ const PACK_MAGIC: &[u8; 8] = b"IFAPACK\0";
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PackManifest {
     vm_version: String,
+    bytecode_format_version: u16,
     source_hash: [u8; 32],
     bytecode_bytes: Vec<u8>,
     capabilities: Vec<ifa_sandbox::Ofun>,
@@ -1225,6 +1259,7 @@ fn pack_signing_payload(manifest: &PackManifest) -> Result<Vec<u8>> {
     bincode::serialize(&(
         b"IFA_PACK_V1",
         &manifest.vm_version,
+        &manifest.bytecode_format_version,
         &manifest.source_hash,
         &manifest.bytecode_bytes,
         &manifest.capabilities,
@@ -1339,17 +1374,74 @@ fn verify_pack_manifest(manifest: &PackManifest, trust_key: Option<&[u8]>) -> Re
     Ok(())
 }
 
+fn format_hex_bytes(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn print_pack_manifest_summary(path: &Path, manifest: &PackManifest, trusted: bool) {
+    let sig_status = match (&manifest.signature, &manifest.public_key) {
+        (Some(_), Some(pk)) => {
+            let fp = format_hex_bytes(&sha256_bytes(pk));
+            if trusted {
+                format!("VERIFIED (ed25519 pubkey sha256:{fp})")
+            } else {
+                format!("SIGNED (unpinned ed25519 pubkey sha256:{fp})")
+            }
+        }
+        _ => "UNSIGNED".to_string(),
+    };
+    let deny_grid = ifa_types::capability::OduGrid::from_bytes(manifest.deny_grid);
+    let mut denied_cells = 0usize;
+    for dom in 0..16u8 {
+        for m in 0..16u8 {
+            if deny_grid.allows(dom, m) {
+                denied_cells += 1;
+            }
+        }
+    }
+
+    println!("📦 IFAPACK manifest: {}", path.display());
+    println!("   VM version   : {}", manifest.vm_version);
+    println!(
+        "   Source SHA256: {}",
+        format_hex_bytes(&manifest.source_hash)
+    );
+    println!("   Signature    : {sig_status}");
+    println!("   Fuel budget  : {:?}", manifest.fuel);
+    println!("   Task quantum : {:?}", manifest.quantum);
+    println!("   Denied cells : {denied_cells}");
+    if manifest.capabilities.is_empty() {
+        println!("   Capabilities : (none - pure compute)");
+    } else {
+        println!("   Capabilities : {} granted", manifest.capabilities.len());
+        for cap in &manifest.capabilities {
+            println!("     - {cap:?}");
+        }
+    }
+}
+
 fn try_run_packed_binary() -> Result<bool> {
     let exe_path = std::env::current_exe()?;
     let Some(manifest) = read_pack_manifest_from_path(&exe_path)? else {
         return Ok(false);
     };
 
-    if manifest.vm_version != env!("CARGO_PKG_VERSION") {
+    let inspect_only = std::env::var_os("IFA_PACK_INSPECT")
+        .is_some_and(|v| !v.is_empty() && v != "0")
+        || std::env::args().nth(1).as_deref() == Some("--ifa-pack-inspect");
+
+    if !inspect_only && manifest.vm_version != env!("CARGO_PKG_VERSION") {
         return Err(color_eyre::eyre::eyre!(
             "IFAPACK VM version mismatch: bundle built for {}, runtime is {}",
             manifest.vm_version,
             env!("CARGO_PKG_VERSION")
+        ));
+    }
+    if !inspect_only && manifest.bytecode_format_version != ifa_bytecode::format::VERSION {
+        return Err(color_eyre::eyre::eyre!(
+            "IFAPACK bytecode format version mismatch: bundle built for v{}, runtime expects v{}",
+            manifest.bytecode_format_version,
+            ifa_bytecode::format::VERSION
         ));
     }
 
@@ -1363,6 +1455,11 @@ fn try_run_packed_binary() -> Result<bool> {
         return Err(color_eyre::eyre::eyre!(
             "IFAPACK integrity error: bundled bytecode source_hash mismatch"
         ));
+    }
+
+    if inspect_only {
+        print_pack_manifest_summary(&exe_path, &manifest, env_trust_key.is_some());
+        return Ok(true);
     }
 
     let mut caps = ifa_sandbox::CapabilitySet::new();
@@ -1732,6 +1829,26 @@ fn run_cli() -> Result<()> {
             Ok(())
         }
 
+        Commands::Disasm { file } => {
+            let bytecode = if file.extension().and_then(|s| s.to_str()) == Some("ifab") {
+                let bytes = std::fs::read(&file)
+                    .map_err(|e| color_eyre::eyre::eyre!("Failed to read bytecode: {}", e))?;
+                ifa_vm::Bytecode::from_bytes(&bytes)
+                    .map_err(|e| color_eyre::eyre::eyre!("Invalid bytecode: {}", e))?
+            } else {
+                let source = std::fs::read_to_string(&file)
+                    .map_err(|e| color_eyre::eyre::eyre!("Failed to read source: {}", e))?;
+                let program =
+                    parse(&source).map_err(|e| color_eyre::eyre::eyre!("Parse error: {}", e))?;
+                let compiler = ifa_vm::Compiler::new(&file.display().to_string());
+                compiler
+                    .compile(&program)
+                    .map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?
+            };
+            print!("{}", bytecode.disassemble());
+            Ok(())
+        }
+
         Commands::Runb {
             file,
             args,
@@ -1923,6 +2040,7 @@ fn run_cli() -> Result<()> {
             sign,
             sign_key,
             emit_pub,
+            runtime,
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
             use std::io::Write;
@@ -1993,6 +2111,7 @@ fn run_cli() -> Result<()> {
 
             let mut manifest = PackManifest {
                 vm_version,
+                bytecode_format_version: ifa_bytecode::format::VERSION,
                 source_hash,
                 bytecode_bytes: bytecode.to_bytes(),
                 capabilities: caps.all().to_vec(),
@@ -2027,6 +2146,12 @@ fn run_cli() -> Result<()> {
                         .ed25519_generate()
                         .map_err(|e| color_eyre::eyre::eyre!("Ed25519 keygen failed: {}", e))?
                 };
+                if sign_key.is_none() && emit_pub.is_none() {
+                    eprintln!(
+                        "⚠️  Signed with ephemeral Ed25519 key (pubkey sha256:{}); pass --sign-key or --emit-pub for external trust verification",
+                        format_hex_bytes(&sha256_bytes(&pub_key))
+                    );
+                }
                 let payload = pack_signing_payload(&manifest)?;
                 let sig = irete
                     .ed25519_sign(&priv_key, &payload)
@@ -2059,8 +2184,34 @@ fn run_cli() -> Result<()> {
                 out.set_extension("exe");
             }
 
-            let exe_path = std::env::current_exe()?;
-            std::fs::copy(&exe_path, &out)?;
+            let stub_path = if let Some(rt) = runtime {
+                if !rt.is_file() {
+                    return Err(color_eyre::eyre::eyre!(
+                        "Runtime stub '{}' does not exist or is not a file",
+                        rt.display()
+                    ));
+                }
+                if read_pack_manifest_from_path(&rt)?.is_some() {
+                    return Err(color_eyre::eyre::eyre!(
+                        "Runtime stub '{}' already contains an IFAPACK trailer; pass a clean runtime binary",
+                        rt.display()
+                    ));
+                }
+                rt
+            } else {
+                let exe_path = std::env::current_exe()?;
+                let runner_name = if cfg!(windows) {
+                    "ifa-runner.exe"
+                } else {
+                    "ifa-runner"
+                };
+                let sibling_runner = exe_path.parent().map(|d| d.join(runner_name));
+                match sibling_runner {
+                    Some(p) if p.is_file() => p,
+                    _ => exe_path,
+                }
+            };
+            std::fs::copy(&stub_path, &out)?;
             let mut f = std::fs::OpenOptions::new().append(true).open(&out)?;
             f.write_all(&manifest_bytes)?;
             f.write_all(&(manifest_bytes.len() as u64).to_le_bytes())?;
@@ -2072,25 +2223,28 @@ fn run_cli() -> Result<()> {
 
         Commands::PackVerify { file, trust_key } => {
             let trusted_pk = if let Some(ref path) = trust_key {
-                std::fs::read(path).map_err(|e| {
+                Some(std::fs::read(path).map_err(|e| {
                     color_eyre::eyre::eyre!(
                         "Failed to read trusted key '{}': {}",
                         path.display(),
                         e
                     )
-                })?
-            } else if let Some(env_pk) = resolve_env_pack_trust_key()? {
-                env_pk
+                })?)
             } else {
-                return Err(color_eyre::eyre::eyre!(
-                    "pack-verify requires --trust-key <pub> or IFA_PACK_TRUST_KEY"
-                ));
+                resolve_env_pack_trust_key()?
             };
 
             let manifest = read_pack_manifest_from_path(&file)?.ok_or_else(|| {
                 color_eyre::eyre::eyre!("'{}' is not an IFAPACK executable", file.display())
             })?;
-            verify_pack_manifest(&manifest, Some(&trusted_pk))?;
+            if manifest.bytecode_format_version != ifa_bytecode::format::VERSION {
+                return Err(color_eyre::eyre::eyre!(
+                    "IFAPACK bytecode format version mismatch: bundle built for v{}, runtime expects v{}",
+                    manifest.bytecode_format_version,
+                    ifa_bytecode::format::VERSION
+                ));
+            }
+            verify_pack_manifest(&manifest, trusted_pk.as_deref())?;
             let bytecode = ifa_vm::Bytecode::from_bytes(&manifest.bytecode_bytes)
                 .map_err(|e| color_eyre::eyre::eyre!("Invalid bundled bytecode: {}", e))?;
             if bytecode.source_hash != Some(manifest.source_hash) {
@@ -2099,11 +2253,7 @@ fn run_cli() -> Result<()> {
                 ));
             }
 
-            println!("✅ IFAPACK verified: {}", file.display());
-            println!("   VM version   : {}", manifest.vm_version);
-            println!("   Capabilities : {} granted", manifest.capabilities.len());
-            println!("   Fuel budget  : {:?}", manifest.fuel);
-            println!("   Task quantum : {:?}", manifest.quantum);
+            print_pack_manifest_summary(&file, &manifest, trusted_pk.is_some());
             Ok(())
         }
 
@@ -2278,7 +2428,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-ifa-vm = {{ path = "{}" }}
+ifa-vm = {{ path = "{}", default-features = false }}
 ifa-std = {{ path = "{}", features = [{}], default-features = {} }}
 
 [profile.release]
