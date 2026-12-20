@@ -53,6 +53,13 @@ impl Irosu {
         }
     }
 
+    /// Print to standard error with newline (fọ̀ àṣìṣe)
+    pub fn fo_asise(&self, value: &IfaValue) {
+        if self.check() {
+            eprintln!("{}", value);
+        }
+    }
+
     /// Read input from user (gbọ́)
     pub fn gbo(&self, prompt: &str) -> String {
         if !self.check() {
@@ -79,6 +86,7 @@ impl Irosu {
     }
 
     /// Print with color (àwọ̀)
+    #[allow(unused_variables)]
     pub fn awo(&self, text: &str, color: &str) {
         if !self.check() {
             return;
@@ -197,7 +205,7 @@ impl Irosu {
             return;
         }
 
-        let percent = if total > 0 { current * 100 / total } else { 0 };
+        let percent = (current * 100).checked_div(total).unwrap_or(0);
         let filled = width * current / total.max(1);
         let bar: String = "█".repeat(filled) + &"░".repeat(width - filled);
         print!("\r[{}] {}%", bar, percent);

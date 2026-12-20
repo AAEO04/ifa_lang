@@ -479,6 +479,52 @@ impl Ika {
     }
 }
 
+fn is_combining_mark(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0xFE20..=0xFE2F
+    )
+}
+
+fn compose_yoruba_latin(base: char, mark: char) -> Option<char> {
+    match (base, mark) {
+        // Dot-below (U+0323)
+        ('e', '\u{0323}') => Some('ẹ'),
+        ('E', '\u{0323}') => Some('Ẹ'),
+        ('o', '\u{0323}') => Some('ọ'),
+        ('O', '\u{0323}') => Some('Ọ'),
+        ('s', '\u{0323}') => Some('ṣ'),
+        ('S', '\u{0323}') => Some('Ṣ'),
+        // Grave (U+0300)
+        ('a', '\u{0300}') => Some('à'),
+        ('A', '\u{0300}') => Some('À'),
+        ('e', '\u{0300}') => Some('è'),
+        ('E', '\u{0300}') => Some('È'),
+        ('i', '\u{0300}') => Some('ì'),
+        ('I', '\u{0300}') => Some('Ì'),
+        ('o', '\u{0300}') => Some('ò'),
+        ('O', '\u{0300}') => Some('Ò'),
+        ('u', '\u{0300}') => Some('ù'),
+        ('U', '\u{0300}') => Some('Ù'),
+        // Acute (U+0301)
+        ('a', '\u{0301}') => Some('á'),
+        ('A', '\u{0301}') => Some('Á'),
+        ('e', '\u{0301}') => Some('é'),
+        ('E', '\u{0301}') => Some('É'),
+        ('i', '\u{0301}') => Some('í'),
+        ('I', '\u{0301}') => Some('Í'),
+        ('o', '\u{0301}') => Some('ó'),
+        ('O', '\u{0301}') => Some('Ó'),
+        ('u', '\u{0301}') => Some('ú'),
+        ('U', '\u{0301}') => Some('Ú'),
+        ('n', '\u{0301}') => Some('ń'),
+        ('N', '\u{0301}') => Some('Ń'),
+        ('n', '\u{0300}') => Some('ǹ'),
+        ('N', '\u{0300}') => Some('Ǹ'),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -575,51 +621,5 @@ mod tests {
         assert_eq!(ika.grapheme_len(composed), 1);
         assert_eq!(ika.grapheme_len(decomposed_dot_first), 1);
         assert_eq!(ika.grapheme_len("Ifá-Ọ̀rọ̀"), 7);
-    }
-}
-
-fn is_combining_mark(c: char) -> bool {
-    matches!(
-        c as u32,
-        0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0xFE20..=0xFE2F
-    )
-}
-
-fn compose_yoruba_latin(base: char, mark: char) -> Option<char> {
-    match (base, mark) {
-        // Dot-below (U+0323)
-        ('e', '\u{0323}') => Some('ẹ'),
-        ('E', '\u{0323}') => Some('Ẹ'),
-        ('o', '\u{0323}') => Some('ọ'),
-        ('O', '\u{0323}') => Some('Ọ'),
-        ('s', '\u{0323}') => Some('ṣ'),
-        ('S', '\u{0323}') => Some('Ṣ'),
-        // Grave (U+0300)
-        ('a', '\u{0300}') => Some('à'),
-        ('A', '\u{0300}') => Some('À'),
-        ('e', '\u{0300}') => Some('è'),
-        ('E', '\u{0300}') => Some('È'),
-        ('i', '\u{0300}') => Some('ì'),
-        ('I', '\u{0300}') => Some('Ì'),
-        ('o', '\u{0300}') => Some('ò'),
-        ('O', '\u{0300}') => Some('Ò'),
-        ('u', '\u{0300}') => Some('ù'),
-        ('U', '\u{0300}') => Some('Ù'),
-        // Acute (U+0301)
-        ('a', '\u{0301}') => Some('á'),
-        ('A', '\u{0301}') => Some('Á'),
-        ('e', '\u{0301}') => Some('é'),
-        ('E', '\u{0301}') => Some('É'),
-        ('i', '\u{0301}') => Some('í'),
-        ('I', '\u{0301}') => Some('Í'),
-        ('o', '\u{0301}') => Some('ó'),
-        ('O', '\u{0301}') => Some('Ó'),
-        ('u', '\u{0301}') => Some('ú'),
-        ('U', '\u{0301}') => Some('Ú'),
-        ('n', '\u{0301}') => Some('ń'),
-        ('N', '\u{0301}') => Some('Ń'),
-        ('n', '\u{0300}') => Some('ǹ'),
-        ('N', '\u{0300}') => Some('Ǹ'),
-        _ => None,
     }
 }

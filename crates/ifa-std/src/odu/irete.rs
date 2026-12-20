@@ -9,7 +9,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use ifa_types::error::{IfaError, IfaResult};
 use ring::rand::SecureRandom;
 use ring::signature::KeyPair;
-use ring::{aead, digest, hmac, rand as ring_rand, signature};
+use ring::{aead, digest, hmac, pbkdf2, rand as ring_rand, signature};
 
 /// Ìrẹtẹ̀ - The Presser (Crypto/Compression)
 pub struct Irete {
@@ -65,6 +65,47 @@ impl Irete {
             .enforce_crossroads(&crate::sandbox_shim::Ofun::Crypto, "Irete.hmac_verify")?;
         let key = hmac::Key::new(hmac::HMAC_SHA256, key);
         Ok(hmac::verify(&key, data, signature).is_ok())
+    }
+
+    /// Derive a 32-byte key / password hash with PBKDF2-HMAC-SHA256 (`kdf` / `pbkdf2_hash`)
+    pub fn pbkdf2_hash(&self, password: &[u8], salt: &[u8], iterations: u32) -> IfaResult<Vec<u8>> {
+        self.esu
+            .enforce_crossroads(&crate::sandbox_shim::Ofun::Crypto, "Irete.pbkdf2_hash")?;
+        let nonzero_iters = std::num::NonZeroU32::new(iterations).ok_or_else(|| {
+            IfaError::ArgumentError("Irete.pbkdf2_hash: iterations must be >= 1".into())
+        })?;
+        let mut out = vec![0u8; 32];
+        pbkdf2::derive(
+            pbkdf2::PBKDF2_HMAC_SHA256,
+            nonzero_iters,
+            salt,
+            password,
+            &mut out,
+        );
+        Ok(out)
+    }
+
+    /// Constant-time verify a PBKDF2-HMAC-SHA256 derived key (`kdf_verify` / `pbkdf2_verify`)
+    pub fn pbkdf2_verify(
+        &self,
+        password: &[u8],
+        salt: &[u8],
+        iterations: u32,
+        expected: &[u8],
+    ) -> IfaResult<bool> {
+        self.esu
+            .enforce_crossroads(&crate::sandbox_shim::Ofun::Crypto, "Irete.pbkdf2_verify")?;
+        let nonzero_iters = std::num::NonZeroU32::new(iterations).ok_or_else(|| {
+            IfaError::ArgumentError("Irete.pbkdf2_verify: iterations must be >= 1".into())
+        })?;
+        Ok(pbkdf2::verify(
+            pbkdf2::PBKDF2_HMAC_SHA256,
+            nonzero_iters,
+            salt,
+            password,
+            expected,
+        )
+        .is_ok())
     }
 
     // =========================================================================
@@ -359,6 +400,23 @@ mod tests {
         assert!(
             !irete
                 .ed25519_verify(&pub_key, b"Wrong data", &signature)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn test_pbkdf2_hash_and_verify() {
+        let irete = test_irete();
+        let hash = irete.pbkdf2_hash(b"secret", b"somesalt", 1000).unwrap();
+        assert_eq!(hash.len(), 32);
+        assert!(
+            irete
+                .pbkdf2_verify(b"secret", b"somesalt", 1000, &hash)
+                .unwrap()
+        );
+        assert!(
+            !irete
+                .pbkdf2_verify(b"wrong", b"somesalt", 1000, &hash)
                 .unwrap()
         );
     }

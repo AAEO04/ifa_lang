@@ -30,7 +30,8 @@ fn call_method(
 
 #[test]
 fn capability_matrix_denies_without_grant_and_allows_with_grant() {
-    let matrix: Vec<(u8, &str, Vec<IfaValue>, Ofun)> = vec![
+    #[allow(unused_mut)]
+    let mut matrix: Vec<(u8, &str, Vec<IfaValue>, Ofun)> = vec![
         (
             domain::OGBE,
             "env",
@@ -43,17 +44,60 @@ fn capability_matrix_denies_without_grant_and_allows_with_grant() {
         (domain::OYEKU, "duro", vec![IfaValue::Int(0)], Ofun::Time),
         (domain::IWORI, "bayi", vec![], Ofun::Time),
         (domain::IWORI, "akoko", vec![], Ofun::Time),
+        (domain::IWORI, "akoko_ms", vec![], Ofun::Time),
         (
             domain::IROSU,
             "fo",
             vec![IfaValue::str("test")],
             Ofun::Stdio,
         ),
+        (
+            domain::IROSU,
+            "fo_asise",
+            vec![IfaValue::str("test_err")],
+            Ofun::Stdio,
+        ),
+        (
+            domain::ODI,
+            "akojo",
+            vec![IfaValue::str(".")],
+            Ofun::ReadFiles {
+                root: std::path::PathBuf::from("."),
+            },
+        ),
+        (
+            domain::ODI,
+            "ipo",
+            vec![IfaValue::str(".")],
+            Ofun::ReadFiles {
+                root: std::path::PathBuf::from("."),
+            },
+        ),
+        (
+            domain::ODI,
+            "fidi_igba",
+            vec![IfaValue::str("cap_matrix_")],
+            Ofun::WriteFiles {
+                root: std::env::temp_dir(),
+            },
+        ),
         (domain::OWONRIN, "nọmba", vec![], Ofun::Random),
         (domain::OWONRIN, "yan_bool", vec![], Ofun::Random),
         (domain::OWONRIN, "uuid", vec![], Ofun::Random),
         (domain::OSA, "sun", vec![IfaValue::Int(0)], Ofun::Time),
     ];
+
+    #[cfg(feature = "crypto")]
+    matrix.push((
+        domain::IRETE,
+        "kdf",
+        vec![
+            IfaValue::str("pw"),
+            IfaValue::str("salt"),
+            IfaValue::Int(1000),
+        ],
+        Ofun::Crypto,
+    ));
 
     for (dom, method, args, required_cap) in matrix {
         // 1. Empty capability set must fail closed with PermissionDenied.
@@ -83,8 +127,9 @@ fn capability_matrix_denies_without_grant_and_allows_with_grant() {
         // 3. Granting the required capability must succeed.
         let mut ok_caps = CapabilitySet::new();
         ok_caps.grant(required_cap);
-        call_method(ok_caps, dom, method, args)
-            .expect(&format!("domain {dom}.{method} should succeed with grant"));
+        call_method(ok_caps, dom, method, args).unwrap_or_else(|e| {
+            panic!("domain {dom}.{method} should succeed with grant: {e}");
+        });
     }
 }
 

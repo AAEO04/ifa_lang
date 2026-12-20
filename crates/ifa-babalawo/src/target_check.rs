@@ -33,19 +33,17 @@ pub fn check_statement_target(stmt: &Statement, target: &Target, baba: &mut Baba
                 );
             }
         }
-        Statement::Throw { span, .. } => {
-            if !target.allows_exceptions() {
-                baba.error(
-                    "EMBEDDED_FEATURE",
-                    &format!(
-                        "Throw statements are not supported on target '{:?}'",
-                        target
-                    ),
-                    file,
-                    span.line,
-                    span.column,
-                );
-            }
+        Statement::Throw { span, .. } if !target.allows_exceptions() => {
+            baba.error(
+                "EMBEDDED_FEATURE",
+                &format!(
+                    "Throw statements are not supported on target '{:?}'",
+                    target
+                ),
+                file,
+                span.line,
+                span.column,
+            );
         }
         _ => {}
     }
@@ -138,19 +136,17 @@ pub fn check_expression_target(
                 );
             }
         }
-        ExprKind::Await(_) => {
-            if !target.allows_async() {
-                baba.error(
-                    "EMBEDDED_FEATURE",
-                    &format!(
-                        "Async/Await syntax is not supported on target '{:?}'",
-                        target
-                    ),
-                    file,
-                    span.line,
-                    span.column,
-                );
-            }
+        ExprKind::Await(_) if !target.allows_async() => {
+            baba.error(
+                "EMBEDDED_FEATURE",
+                &format!(
+                    "Async/Await syntax is not supported on target '{:?}'",
+                    target
+                ),
+                file,
+                span.line,
+                span.column,
+            );
         }
         _ => {}
     }

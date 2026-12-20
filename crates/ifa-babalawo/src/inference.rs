@@ -39,12 +39,12 @@ pub fn infer_expression_type(expr: &Expression, ctx: &LintContext) -> Option<Typ
         ExprKind::BinaryOp {
             left, right, op, ..
         } => {
-            let lhs = infer_expression_type(&left, ctx)?;
-            let rhs = infer_expression_type(&right, ctx)?;
+            let lhs = infer_expression_type(left, ctx)?;
+            let rhs = infer_expression_type(right, ctx)?;
             binary_op_result_type(op, &lhs, &rhs)
         }
 
-        ExprKind::UnaryOp { op: _, expr } => match infer_expression_type(&expr, ctx)? {
+        ExprKind::UnaryOp { op: _, expr } => match infer_expression_type(expr, ctx)? {
             TypeHint::Int => Some(TypeHint::Int),
             TypeHint::Float => Some(TypeHint::Float),
             _ => None,
@@ -164,7 +164,7 @@ pub fn infer_expression_type(expr: &Expression, ctx: &LintContext) -> Option<Typ
             if has_exprs {
                 for part in parts {
                     if let InterpolatedPart::Expression(expr) = part {
-                        infer_expression_type(&expr, ctx);
+                        infer_expression_type(expr, ctx);
                     }
                 }
             }

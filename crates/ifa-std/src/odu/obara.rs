@@ -173,6 +173,36 @@ impl Obara {
             std::cmp::Ordering::Greater => 1,
         })
     }
+
+    pub fn big_div(&self, a: &str, b: &str) -> IfaResult<String> {
+        let ba = BigIntDec::parse(a)?;
+        let bb = BigIntDec::parse(b)?;
+        let (q, _) = ba.div_rem(&bb)?;
+        Ok(q.to_decimal_string())
+    }
+
+    pub fn big_rem(&self, a: &str, b: &str) -> IfaResult<String> {
+        let ba = BigIntDec::parse(a)?;
+        let bb = BigIntDec::parse(b)?;
+        let (_, r) = ba.div_rem(&bb)?;
+        Ok(r.to_decimal_string())
+    }
+
+    pub fn big_abs(&self, a: &str) -> IfaResult<String> {
+        let mut ba = BigIntDec::parse(a)?;
+        ba.neg = false;
+        Ok(ba.to_decimal_string())
+    }
+
+    pub fn big_pow(&self, base: &str, exp: u32) -> IfaResult<String> {
+        if exp > 100_000 {
+            return Err(IfaError::ArgumentError(
+                "big_pow exponent exceeds 100000 limit".into(),
+            ));
+        }
+        let ba = BigIntDec::parse(base)?;
+        Ok(ba.pow_u32(exp).to_decimal_string())
+    }
 }
 
 const BIGINT_BASE: u64 = 1_000_000_000;
@@ -281,8 +311,8 @@ impl BigIntDec {
     fn sub_abs(a: &[u32], b: &[u32]) -> Vec<u32> {
         let mut out = Vec::with_capacity(a.len());
         let mut borrow = 0i64;
-        for i in 0..a.len() {
-            let av = a[i] as i64;
+        for (i, &limb_a) in a.iter().enumerate() {
+            let av = limb_a as i64;
             let bv = *b.get(i).unwrap_or(&0) as i64;
             let mut diff = av - bv - borrow;
             if diff < 0 {
@@ -365,6 +395,96 @@ impl BigIntDec {
             (true, true) => Self::cmp_abs(&other.limbs, &self.limbs),
         }
     }
+
+    fn mul_u32(a: &[u32], k: u32) -> Vec<u32> {
+        if a.is_empty() || k == 0 {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(a.len() + 1);
+        let mut carry = 0u64;
+        for &av in a {
+            let prod = (av as u64) * (k as u64) + carry;
+            out.push((prod % BIGINT_BASE) as u32);
+            carry = prod / BIGINT_BASE;
+        }
+        if carry > 0 {
+            out.push(carry as u32);
+        }
+        while out.last() == Some(&0) {
+            out.pop();
+        }
+        out
+    }
+
+    fn div_rem(&self, other: &Self) -> IfaResult<(Self, Self)> {
+        if other.limbs.is_empty() {
+            return Err(IfaError::DivisionByZero(
+                "BigInt division by zero".to_string(),
+            ));
+        }
+        if Self::cmp_abs(&self.limbs, &other.limbs) == std::cmp::Ordering::Less {
+            return Ok((Self::zero(), self.clone()));
+        }
+        let mut quot_be = Vec::with_capacity(self.limbs.len());
+        let mut rem_limbs: Vec<u32> = Vec::new();
+        for &limb in self.limbs.iter().rev() {
+            rem_limbs.insert(0, limb);
+            while rem_limbs.last() == Some(&0) {
+                rem_limbs.pop();
+            }
+            if Self::cmp_abs(&rem_limbs, &other.limbs) == std::cmp::Ordering::Less {
+                quot_be.push(0);
+                continue;
+            }
+            let mut lo = 1u64;
+            let mut hi = BIGINT_BASE - 1;
+            let mut best = 0u64;
+            while lo <= hi {
+                let mid = lo + (hi - lo) / 2;
+                let prod = Self::mul_u32(&other.limbs, mid as u32);
+                if Self::cmp_abs(&prod, &rem_limbs) != std::cmp::Ordering::Greater {
+                    best = mid;
+                    lo = mid + 1;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            let sub_term = Self::mul_u32(&other.limbs, best as u32);
+            rem_limbs = Self::sub_abs(&rem_limbs, &sub_term);
+            quot_be.push(best as u32);
+        }
+        quot_be.reverse();
+        let mut quot = Self {
+            neg: self.neg ^ other.neg,
+            limbs: quot_be,
+        };
+        quot.normalize();
+        let mut rem = Self {
+            neg: self.neg,
+            limbs: rem_limbs,
+        };
+        rem.normalize();
+        Ok((quot, rem))
+    }
+
+    fn pow_u32(&self, mut exp: u32) -> Self {
+        let mut base = self.clone();
+        let mut acc = Self {
+            neg: false,
+            limbs: vec![1],
+        };
+        while exp > 0 {
+            if exp & 1 == 1 {
+                acc = acc.mul(&base);
+            }
+            exp >>= 1;
+            if exp > 0 {
+                base = base.mul(&base);
+            }
+        }
+        acc.normalize();
+        acc
+    }
 }
 
 #[cfg(test)]
@@ -428,5 +548,26 @@ mod tests {
             "1219326311370217952237463801111263526900"
         );
         assert_eq!(obara.big_cmp("-500", "1").unwrap(), -1);
+        assert_eq!(
+            obara
+                .big_div(
+                    "1219326311370217952237463801111263526900",
+                    "98765432109876543210"
+                )
+                .unwrap(),
+            "12345678901234567890"
+        );
+        assert_eq!(obara.big_div("-10000000000", "3").unwrap(), "-3333333333");
+        assert_eq!(obara.big_rem("-10000000000", "3").unwrap(), "-1");
+        assert_eq!(
+            obara.big_abs("-99999999999999999999").unwrap(),
+            "99999999999999999999"
+        );
+        assert_eq!(
+            obara.big_pow("2", 100).unwrap(),
+            "1267650600228229401496703205376"
+        );
+        assert!(obara.big_div("123", "0").is_err());
+        assert!(obara.big_rem("123", "0").is_err());
     }
 }

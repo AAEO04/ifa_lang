@@ -102,8 +102,8 @@ pub(crate) fn check_expression(
         ExprKind::BinaryOp {
             left, right, op, ..
         } => {
-            check_expression(&left, ctx, baba, file, span);
-            check_expression(&right, ctx, baba, file, span);
+            check_expression(left, ctx, baba, file, span);
+            check_expression(right, ctx, baba, file, span);
 
             // Check for division by zero and constant-fold i64 overflow in binary op
             if matches!(
@@ -193,7 +193,7 @@ pub(crate) fn check_expression(
 
         ExprKind::Index { object, index, .. } => {
             check_expression(object, ctx, baba, file, span);
-            check_expression(&index, ctx, baba, file, span);
+            check_expression(index, ctx, baba, file, span);
             if ctx.in_ailewu
                 && let ExprKind::Identifier(buf) = &object.kind
                 && let Err(msg) = ctx.iwa_engine.check_buffer_access(buf, false)
@@ -236,7 +236,7 @@ pub(crate) fn check_expression(
         } => {
             check_expression(object, ctx, baba, file, span);
             for arg in args {
-                check_expression(&arg, ctx, baba, file, span);
+                check_expression(arg, ctx, baba, file, span);
             }
 
             let inner_obj = &**object;
@@ -354,21 +354,20 @@ pub(crate) fn check_expression(
             }
 
             // Validate domain method
-            if !call.domain.is_reserved() {
-                if let Some(_err_msg) =
+            if !call.domain.is_reserved()
+                && let Some(_err_msg) =
                     crate::metadata::validate_odu_call(&call.domain, &call.method)
-                {
-                    baba.error(
-                        "UNKNOWN_MODULE_METHOD",
-                        &format!(
-                            "Èèwọ̀: Method '{}' does not exist in domain '{:?}'",
-                            call.method, call.domain
-                        ),
-                        file,
-                        span.line,
-                        span.column,
-                    );
-                }
+            {
+                baba.error(
+                    "UNKNOWN_MODULE_METHOD",
+                    &format!(
+                        "Èèwọ̀: Method '{}' does not exist in domain '{:?}'",
+                        call.method, call.domain
+                    ),
+                    file,
+                    span.line,
+                    span.column,
+                );
             }
 
             // Check for division by zero
@@ -478,7 +477,7 @@ pub(crate) fn check_expression(
             }
 
             for arg in &call.args {
-                check_expression(&arg, ctx, baba, file, span);
+                check_expression(arg, ctx, baba, file, span);
             }
 
             if is_parallel_for {
@@ -641,14 +640,14 @@ pub(crate) fn check_expression(
             }
 
             for arg in args {
-                check_expression(&arg, ctx, baba, file, span);
+                check_expression(arg, ctx, baba, file, span);
             }
         }
 
         ExprKind::InterpolatedString { parts } => {
             for part in parts {
                 if let ifa_types::ast::InterpolatedPart::Expression(expr) = part {
-                    check_expression(&expr, ctx, baba, file, span);
+                    check_expression(expr, ctx, baba, file, span);
                 }
             }
         }
@@ -674,7 +673,7 @@ pub(crate) fn check_expression(
                 }
             }
             _ => {
-                check_expression(&expr, ctx, baba, file, span);
+                check_expression(expr, ctx, baba, file, span);
             }
         },
         ExprKind::Lambda { params, body } => {
@@ -910,10 +909,8 @@ pub(crate) fn check_view_expr(
                 ctx.iwa_engine.release_device_views();
             }
         }
-        ExprKind::OduCall(call) => {
-            if view_var.is_some() {
-                handle_view_odu_call(call, view_var, ctx, baba, file, span);
-            }
+        ExprKind::OduCall(call) if view_var.is_some() => {
+            handle_view_odu_call(call, view_var, ctx, baba, file, span);
         }
         _ => {}
     }

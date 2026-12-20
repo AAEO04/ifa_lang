@@ -7,7 +7,6 @@
 use crate::esu::Esu;
 use crate::impl_odu_domain;
 use ifa_vm::error::{IfaError, IfaResult};
-use memmap2::MmapOptions;
 #[cfg(feature = "database")]
 use rusqlite::Connection;
 use std::fs::{self, File, OpenOptions};
@@ -118,27 +117,6 @@ impl Odi {
         fs::read(&canonical).map_err(|e| IfaError::IoError(e.to_string()))
     }
 
-    /// Memory map file for zero-copy access (returns base64-encoded string for now, to fit value system)
-    /// In a pure VM integration, this would return an opaque Bytes handle.
-    pub fn ka_mmap(&self, path: &str) -> IfaResult<String> {
-        let canonical = self.check_read(Path::new(path))?;
-        let file = File::open(&canonical).map_err(|e| IfaError::IoError(e.to_string()))?;
-        // SAFETY: `MmapOptions::new().map` is unsafe because the underlying file can be truncated
-        // concurrently by another process, causing SIGBUS on access. In Ifá-Lang, file locks
-        // or capabilities should mitigate this, but it remains a known OS-level risk for memory maps.
-        let mmap = unsafe {
-            MmapOptions::new()
-                .map(&file)
-                .map_err(|e| IfaError::IoError(format!("Mmap error: {}", e)))?
-        };
-        // Zero-copy abstraction natively passes mmap bytes directly into Regex or parser without BufReader
-        // But since AST needs an IfaValue return, we serialize it.
-        // A true zero-copy would hold the Mmap object natively in IfaValue::Bytes or IfaValue::Object.
-        // We simulate native speed over the bridge by passing as UTF-8 directly.
-        String::from_utf8(mmap.to_vec())
-            .map_err(|e| IfaError::IoError(format!("Invalid text in mmap: {}", e)))
-    }
-
     /// Read file lines
     pub fn ka_ila(&self, path: &str) -> IfaResult<Vec<String>> {
         let canonical = self.check_read(Path::new(path))?;
@@ -205,6 +183,55 @@ impl Odi {
         self.check_read(&path)?;
         let meta = fs::metadata(&path).map_err(|e| IfaError::IoError(e.to_string()))?;
         Ok(meta.len())
+    }
+
+    /// File metadata (ìpò / stat): (size, is_file, is_dir, modified_unix_secs)
+    pub fn stat(&self, path: &str) -> IfaResult<(u64, bool, bool, u64)> {
+        let canonical = self.check_read(Path::new(path))?;
+        let meta = fs::metadata(&canonical).map_err(|e| IfaError::IoError(e.to_string()))?;
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        Ok((meta.len(), meta.is_file(), meta.is_dir(), modified))
+    }
+
+    /// Create a unique temporary file in the system temp directory (fìdí ìgbà)
+    pub fn temp_file(&self, prefix: &str) -> IfaResult<String> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+        let dir = std::env::temp_dir();
+        let safe_prefix: String = prefix
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .take(32)
+            .collect();
+        let stem = if safe_prefix.is_empty() {
+            "ifa_tmp"
+        } else {
+            safe_prefix.as_str()
+        };
+
+        for _ in 0..64 {
+            let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let candidate = dir.join(format!("{}_{}_{}.tmp", stem, std::process::id(), seq));
+            let checked = self.check_write(&candidate)?;
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&checked)
+            {
+                Ok(_) => return Ok(checked.to_string_lossy().into_owned()),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(IfaError::IoError(e.to_string())),
+            }
+        }
+        Err(IfaError::IoError(
+            "Failed to create unique temporary file".into(),
+        ))
     }
 
     /// Copy file (dà_kọ)
@@ -369,9 +396,8 @@ mod tests {
         // 1. Reading allowed path should pass (logic check, file doesn't exist but capability does)
         let allowed_path = dir.path().join("allowed.txt");
         // We expect IoError (NotFound) not PermissionDenied
-        match odi.ka(allowed_path.to_str().unwrap()) {
-            Err(IfaError::PermissionDenied(_)) => panic!("Should have permission!"),
-            _ => {} // IoError is expected
+        if let Err(IfaError::PermissionDenied(_)) = odi.ka(allowed_path.to_str().unwrap()) {
+            panic!("Should have permission!");
         }
 
         // 2. Reading disallowed path should fail

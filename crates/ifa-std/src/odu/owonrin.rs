@@ -183,7 +183,7 @@ mod tests {
         let mut owonrin = Owonrin::new(caps);
         for _ in 0..100 {
             let n = owonrin.pese(10, 20);
-            assert!(n >= 10 && n <= 20);
+            assert!((10..=20).contains(&n));
         }
     }
 }

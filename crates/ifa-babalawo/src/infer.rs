@@ -119,12 +119,12 @@ fn scan_odu_call(call: &OduCall, base: &Path, out: &mut Vec<CapabilityRequiremen
             );
         }
         "odi" => match method {
-            "ka" | "ka_bytes" | "ka_mmap" | "ka_ila" | "read" | "wa" | "exists" | "akojo"
-            | "ls" | "list" | "iwon" | "size" => {
+            "ka" | "ka_bytes" | "ka_ila" | "read" | "wa" | "exists" | "akojo" | "ls" | "list"
+            | "iwon" | "size" | "ipo" | "stat" => {
                 push(out, span, read_requirement(literal_path(&call.args)));
             }
             "ko" | "fi" | "write" | "append" | "pa_faili" | "remove" | "delete" | "seda_apoti"
-            | "mkdir" => {
+            | "mkdir" | "fidi_igba" | "temp_file" => {
                 push(out, span, write_requirement(literal_path(&call.args)));
             }
             // SQLite opens read-write (`odi.rs:188-194`).

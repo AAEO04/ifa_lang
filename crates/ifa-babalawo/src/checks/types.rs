@@ -116,7 +116,7 @@ pub(crate) fn infer_expression_type(expr: &Expression, ctx: &LintContext) -> Opt
         ExprKind::Identifier(name) => {
             // Check aliases first
             if let Some(target) = ctx.aliases.get(name) {
-                return infer_expression_type(&target, ctx);
+                return infer_expression_type(target, ctx);
             }
             // Look up variable type in context
             ctx.get_var_type(name).cloned()

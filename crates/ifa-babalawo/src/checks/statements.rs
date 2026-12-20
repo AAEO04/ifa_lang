@@ -20,7 +20,7 @@ pub(crate) fn check_statement(
             type_hint,
             ..
         } => {
-            check_expression(&value, ctx, baba, file, span);
+            check_expression(value, ctx, baba, file, span);
 
             // Check for self-referencing initialization
             if expression_uses_var(value, name) {
@@ -52,7 +52,7 @@ pub(crate) fn check_statement(
                 }
 
                 // Check expression type matches declared type (basic check)
-                if let Some(inferred) = infer_expression_type(&value, ctx)
+                if let Some(inferred) = infer_expression_type(value, ctx)
                     && !types_compatible(th, &inferred)
                 {
                     baba.error(
@@ -92,13 +92,13 @@ pub(crate) fn check_statement(
             value,
             span,
         } => {
-            check_expression(&value, ctx, baba, file, span);
+            check_expression(value, ctx, baba, file, span);
             check_assign_target(target, ctx, baba, file, span);
 
             if let ifa_types::ast::AssignTarget::Variable(name) = target {
                 // Check type compatibility for static types
                 if let Some(declared_type) = ctx.get_var_type(name) {
-                    if let Some(inferred_type) = infer_expression_type(&value, ctx)
+                    if let Some(inferred_type) = infer_expression_type(value, ctx)
                         && !types_compatible(declared_type, &inferred_type)
                     {
                         baba.error(
@@ -270,11 +270,11 @@ pub(crate) fn check_statement(
         }
 
         Statement::Const { value, span, .. } => {
-            check_expression(&value, ctx, baba, file, span);
+            check_expression(value, ctx, baba, file, span);
         }
 
         Statement::Alias { target, span, .. } => {
-            check_expression(&target, ctx, baba, file, span);
+            check_expression(target, ctx, baba, file, span);
         }
 
         Statement::Instruction { call, span } => {
@@ -380,7 +380,7 @@ pub(crate) fn check_statement(
             else_body,
             span,
         } => {
-            check_expression(&condition, ctx, baba, file, span);
+            check_expression(condition, ctx, baba, file, span);
 
             // H1: Snapshot move tracker before each branch, then merge.
             // A move on only one branch produces MaybeMoved; on both produces Moved.
@@ -466,7 +466,7 @@ pub(crate) fn check_statement(
             body,
             span,
         } => {
-            check_expression(&condition, ctx, baba, file, span);
+            check_expression(condition, ctx, baba, file, span);
 
             let pre_loop_ptrs = ctx.var_ptr_origin.clone();
             for s in body {
@@ -486,7 +486,7 @@ pub(crate) fn check_statement(
             arms,
             span,
         } => {
-            check_expression(&condition, ctx, baba, file, span);
+            check_expression(condition, ctx, baba, file, span);
 
             let mut has_wildcard = false;
             let mut has_ire = false;
@@ -499,10 +499,14 @@ pub(crate) fn check_statement(
                 let mut bound_arm_vars: Vec<String> = Vec::new();
                 match &arm.pattern {
                     ifa_types::ast::MatchPattern::Wildcard => {
-                        has_wildcard = true;
+                        if arm.guard.is_none() {
+                            has_wildcard = true;
+                        }
                     }
                     ifa_types::ast::MatchPattern::Ire(binding) => {
-                        has_ire = true;
+                        if arm.guard.is_none() {
+                            has_ire = true;
+                        }
                         if let Some(var) = binding {
                             if !ctx.defined_vars.contains_key(var) {
                                 bound_arm_vars.push(var.clone());
@@ -511,7 +515,9 @@ pub(crate) fn check_statement(
                         }
                     }
                     ifa_types::ast::MatchPattern::Ibi(binding) => {
-                        has_ibi = true;
+                        if arm.guard.is_none() {
+                            has_ibi = true;
+                        }
                         if let Some(var) = binding {
                             if !ctx.defined_vars.contains_key(var) {
                                 bound_arm_vars.push(var.clone());
@@ -788,12 +794,12 @@ pub(crate) fn check_statement(
         }
 
         Statement::Expr { expr, span } => {
-            check_expression(&expr, ctx, baba, file, span);
+            check_expression(expr, ctx, baba, file, span);
             check_view_expr(expr, None, ctx, baba, file, span);
         }
 
         Statement::Throw { value, span } => {
-            check_expression(&value, ctx, baba, file, span);
+            check_expression(value, ctx, baba, file, span);
             if expr_ptr_origin(value, ctx).is_some_and(|d| d > 0) {
                 baba.error(
                     "REGION_ESCAPE",
@@ -826,7 +832,7 @@ pub(crate) fn check_statement(
             message: _,
             span,
         } => {
-            check_expression(&condition, ctx, baba, file, span);
+            check_expression(condition, ctx, baba, file, span);
         }
 
         Statement::AssertType {
@@ -834,7 +840,7 @@ pub(crate) fn check_statement(
             type_hint: _,
             span,
         } => {
-            check_expression(&value, ctx, baba, file, span);
+            check_expression(value, ctx, baba, file, span);
         }
 
         Statement::Yield { duration, span } => {
@@ -901,7 +907,7 @@ pub(crate) fn check_assign_target(
             }
         }
         AssignTarget::Index { name, index } => {
-            check_expression(&index, ctx, baba, file, span);
+            check_expression(index, ctx, baba, file, span);
             if !ctx.defined_vars.contains_key(AsRef::<str>::as_ref(&name)) {
                 baba.error(
                     "UNDEFINED_VARIABLE",
@@ -937,7 +943,7 @@ pub(crate) fn check_assign_target(
             }
         }
         AssignTarget::Dereference(expr) => {
-            check_expression(&expr, ctx, baba, file, span);
+            check_expression(expr, ctx, baba, file, span);
         }
     }
 }

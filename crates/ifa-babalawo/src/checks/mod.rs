@@ -783,4 +783,29 @@ mod tests {
             "Expected MAYBE_USE_AFTER_MOVE after divergent branch"
         );
     }
+
+    #[test]
+    fn test_guarded_ire_and_wildcard_not_exhaustive() {
+        let src = r#"
+            ese check_res(res) {
+                ayanmo out = 0;
+                match (res) {
+                    Ire(x) if x > 0 => { out = x; }
+                    Ibi(e) => { out = 1; }
+                }
+                pada out;
+            }
+        "#;
+        let program = parse(src).expect("guarded Ire match should parse");
+        let baba = check_program(&program, "test.ifa");
+        let has_err = baba
+            .diagnostics
+            .iter()
+            .any(|d| d.error.code == "NON_EXHAUSTIVE_MATCH");
+        assert!(
+            has_err && baba.has_errors(),
+            "Guarded Ire arm should trigger NON_EXHAUSTIVE_MATCH error, got: {:?}",
+            baba.diagnostics
+        );
+    }
 }

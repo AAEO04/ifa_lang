@@ -217,6 +217,7 @@ impl OduDomain {
 
     /// Classify a bytecode instruction's side effects.
     /// Returns `Some(domain)` if the instruction is associated with a specific Odù domain's side effects.
+    #[inline(always)]
     pub fn classify_effect(op: ifa_bytecode::OpCode) -> Option<Self> {
         match op {
             ifa_bytecode::OpCode::Print
