@@ -405,8 +405,8 @@ const timestamp = Date.now();</code></pre>
                     <div class="code-header">
                         <span class="code-title">Ifa-Lang</span>
                     </div>
-                    <pre><code>ayanmo now = Iwori.bayi();       // now/current
-ayanmo timestamp = Iwori.akoko(); // timestamp</code></pre>
+                    <pre><code>ayanmo now = Iwori.bayi();         // now/current
+ayanmo timestamp = Iwori.akoko_ms(); // timestamp in milliseconds (akoko() returns SECONDS)</code></pre>
                 </div>
             </div>
 
@@ -424,7 +424,7 @@ setTimeout(() => {}, 1000);</code></pre>
                         <span class="code-title">Ifa-Lang</span>
                     </div>
                     <pre><code>Oyeku.jade(0);         // exit/quit/halt
-Oyeku.sun(1000);       // sleep/wait</code></pre>
+Oyeku.sun(1);         // sleep 1 second (Oyeku.sun takes seconds, not ms)</code></pre>
                 </div>
             </div>
 
@@ -537,12 +537,12 @@ Irosu.fo("Hello");</code></pre>
                     <tr><td><code>console.error</code></td><td><code>Irosu.kigbe</code></td></tr>
                     <tr><td><code>Math.random()</code></td><td><code>Owonrin.pese()</code></td></tr>
                     <tr><td><code>Math.sqrt()</code></td><td><code>Obara.gbongbo()</code></td></tr>
-                    <tr><td><code>Date.now()</code></td><td><code>Iwori.akoko()</code></td></tr>
+                    <tr><td><code>Date.now()</code></td><td><code>Iwori.akoko_ms()</code> (milliseconds; <code>akoko()</code> returns <strong>seconds</strong>)</td></tr>
                     <tr><td><code>fetch()</code></td><td><code>Otura.gba()</code></td></tr>
                     <tr><td><code>fs.readFile()</code></td><td><code>Odi.ka()</code></td></tr>
                     <tr><td><code>fs.writeFile()</code></td><td><code>Odi.ko()</code></td></tr>
                     <tr><td><code>process.exit()</code></td><td><code>Oyeku.jade()</code></td></tr>
-                    <tr><td><code>setTimeout()</code></td><td><code>Oyeku.sun()</code></td></tr>
+                    <tr><td><code>setTimeout()</code></td><td><code>Oyeku.sun()</code> (takes <strong>seconds</strong>: 1000&nbsp;ms → <code>sun(1)</code>)</td></tr>
                     <tr><td><code>Array.map()</code></td><td><code>Ogunda.yi_pada()</code></td></tr>
                     <tr><td><code>Array.filter()</code></td><td><code>Ogunda.yan()</code></td></tr>
                     <tr><td><code>Array.reduce()</code></td><td><code>Ogunda.seku()</code></td></tr>

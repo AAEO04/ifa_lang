@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Data Pipeline - Ifá-Lang</title>
-    <meta name="description" content="Data pipeline example using Ifá-Lang's Ogunda list ops, CPU parallel processing, and Osa concurrency">
+    <meta name="description" content="Data processing pipeline example using Ifá-Lang's Cpu, Ogunda, and Osa domains">
     <link rel="stylesheet" href="../../js/common.css">
     <script src="../../js/nav.js"></script>
 </head>
@@ -23,119 +23,166 @@
         <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">data-pipeline.ifa</span></div><div class="terminal-body">
         <header>
             <h1>Data Pipeline</h1>
-            <p class="subtitle">Parallel Data Processing with Ifá-Lang</p>
+            <p class="subtitle">Parallel Processing with Ifá-Lang</p>
         </header>
 
         <div class="step">
             <h2>Overview</h2>
-            <p>This example demonstrates a data processing pipeline using <strong>Ogunda</strong> for list operations (map, filter, reduce), <strong>CPU</strong> domain for parallel map/reduce, and <strong>Osa</strong> for concurrent task orchestration.</p>
+            <p>Build a data processing pipeline using <strong>Cpu</strong> for parallel operations, <strong>Ogunda</strong> for list manipulation, and <strong>Osa</strong> for concurrent task orchestration.</p>
+            <div class="note" style="border-left: 3px solid var(--accent, #4a9eff); padding: 0.75rem 1rem; margin: 1rem 0; background: rgba(74,158,255,0.08);">
+                <strong>Verified on Ifá-Lang 1.3.1:</strong>
+                <ul style="margin: 0.5rem 0 0 1.25rem;">
+                    <li><code>Cpu.par_map</code>/<code>par_reduce</code> take a
+                        <strong>buffer view</strong> from <code>Cpu.alloc_buffer</code>,
+                        not a plain list.</li>
+                    <li>Closures are <code>ese(x) { … }</code> — the arrow form
+                        <code>{ x -&gt; … }</code> does not parse as a closure.</li>
+                    <li><code>Ogunda.reduce(list, init, f)</code> is the fold;
+                        <code>Ogunda.ge(a, i, j)</code> is an end-exclusive slice.</li>
+                    <li><code>Ogunda.iwon(list)</code> is the length (no diacritic).</li>
+                    <li><code>Oyeku.sun(n)</code> sleeps <strong>n seconds</strong>.</li>
+                    <li><code>Osa.sa</code> returns a future; <code>Osa.gbogbo([f1, …])</code>
+                        awaits them before the process exits.</li>
+                </ul>
+            </div>
         </div>
 
         <div class="step">
             <h2>Domains Used</h2>
             <ul>
-                <li><strong>Ogunda</strong> - iwọn (len), maapu (map), yan (filter), ṣẹ́kù/din (reduce), fi (push)</li>
-                <li><strong>CPU</strong> - threads, par_map (parallel map with ops: square, double, increment, etc.), par_reduce (sum, product, min, max)</li>
-                <li><strong>Osa</strong> - ise (spawn), gbogbo (all), sun (sleep)</li>
-                <li><strong>Irosu</strong> - Logging</li>
+                <li><strong>Cpu</strong> - threads, alloc_buffer, write_buffer, read_buffer, par_map, par_reduce</li>
+                <li><strong>Ogunda</strong> - iwon (len), fi (push), yi_pada (map), yan (filter), reduce (fold), ge (slice)</li>
+                <li><strong>Osa</strong> - sa (spawn task), gbogbo (await futures)</li>
+                <li><strong>Irosu</strong> - Console output</li>
             </ul>
         </div>
 
         <div class="step">
-            <h2>Parallel Map with CPU</h2>
+            <h2>CPU Parallel Processing</h2>
             <div class="code-example">
                 <div class="code-header">
-                    <span class="code-title">CPU Parallel Processing</span>
+                    <span class="code-title">Buffer-Based Parallelism</span>
                 </div>
-                <pre><code>ese process_numbers(data) {
-    ayanmo cores = Cpu.threads();
-    Irosu.fo("Using " + cores + " cores");
+                <pre><code>ese process_numbers() -&gt; effects(Impure) {
+    Irosu.fo("Using " + Cpu.threads() + " cores");
 
-    // Parallel map: square each element
-    ayanmo squared = Cpu.par_map(data, "square");
-    Irosu.fo("Squared: " + squared);
+    ayanmo buf = Cpu.alloc_buffer(4);
+    Cpu.write_buffer(buf, [1, 2, 3, 4]);
 
-    // Parallel map: double each element
-    ayanmo doubled = Cpu.par_map(data, "double");
-    Irosu.fo("Doubled: " + doubled);
+    // Parallel map: square each element (returns a NEW buffer view)
+    ayanmo squared = Cpu.par_map(buf, "square");
+    Irosu.fo("Squared:");
+    fun x ninu Cpu.read_buffer(squared) { Irosu.fo("  " + x); }
 
-    // Parallel reduce: sum all values
-    ayanmo total = Cpu.par_reduce(squared, "sum");
-    Irosu.fo("Sum of squares: " + total);
-
-    // Parallel reduce: find max
-    ayanmo maximum = Cpu.par_reduce(data, "max");
-    Irosu.fo("Max value: " + maximum);
+    // Parallel reduce over the original buffer
+    Irosu.fo("Sum: " + Cpu.par_reduce(buf, "sum"));
 }
 
-ayanmo values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-process_numbers(values);</code></pre>
+process_numbers();</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output:</p>
+            <pre style="font-size: 0.8rem;"><code>Using 4 cores
+Squared:
+  1
+  4
+  9
+  16
+Sum: 10</code></pre>
         </div>
 
         <div class="step">
-            <h2>List Processing with Ogunda</h2>
+            <h2>Ogunda List Operations</h2>
             <div class="code-example">
                 <div class="code-header">
-                    <span class="code-title">Ogunda Map / Filter / Reduce</span>
+                    <span class="code-title">Map, Filter, Reduce</span>
                 </div>
-                <pre><code>ese analyze_data(items) {
-    ayanmo count = Ogunda.iwọn(items);
-    Irosu.fo("Total items: " + count);
+                <pre><code>ayanmo items = [1, 2, 3, 4, 5, 6];
 
-    // Map: increment each value
-    ayanmo incremented = Ogunda.yi_pada(items, { x -> x + 1 });
-    Irosu.fo("Incremented: " + incremented);
+Irosu.fo("Total items: " + Ogunda.iwon(items));
 
-    // Filter: keep numbers > 3
-    ayanmo evens = Ogunda.yan(items, { x -> ti (x > 3) { pada x; } bibẹkọ { pada ofifo; } });
-    Irosu.fo("Filtered (>3): " + evens);
+// Map: increment each value (closure syntax: ese(x) { … })
+ayanmo incremented = Ogunda.yi_pada(items, ese(x) { pada x + 1; });
+Irosu.fo("Incremented:");
+fun i ninu incremented { Irosu.fo("  " + i); }
 
-    // Reduce: sum all values
-    ayanmo sum = Ogunda.ge(items, { a, b -> a + b }, 0);
-    Irosu.fo("Sum: " + sum);
-}
+// Filter: keep numbers > 3
+ayanmo big = Ogunda.yan(items, ese(x) { pada x > 3; });
+Irosu.fo("Over 3:");
+fun b ninu big { Irosu.fo("  " + b); }
 
-analyze_data([1, 2, 3, 4, 5, 6]);</code></pre>
+// Reduce (fold): sum all values — seku is the diacritic spelling
+ayanmo sum = Ogunda.reduce(items, 0, ese(a, b) { pada a + b; });
+Irosu.fo("Sum: " + sum);</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output:</p>
+            <pre style="font-size: 0.8rem;"><code>Total items: 6
+Incremented:
+  2
+  3
+  4
+  5
+  6
+  7
+Over 3:
+  4
+  5
+  6
+Sum: 21</code></pre>
         </div>
 
         <div class="step">
-            <h2>Concurrent Pipeline Stages</h2>
+            <h2>Concurrent Pipeline with Osa</h2>
             <div class="code-example">
                 <div class="code-header">
-                    <span class="code-title">Osa Concurrency</span>
+                    <span class="code-title">Parallel Stage Execution</span>
                 </div>
-                <pre><code>ese stage_one(data) {
-    Oyeku.sun(500);
-    pada Cpu.par_map(data, "increment");
+                <pre><code>ayanmo out_a = null;
+ayanmo out_b = null;
+
+ese stage_a(view) -&gt; effects(Impure) {
+    Oyeku.sun(1);
+    out_a = Cpu.par_map(view, "increment");
+    Irosu.fo("stage-a done");
 }
 
-ese stage_two(data) {
-    Oyeku.sun(300);
-    pada Cpu.par_reduce(data, "sum");
+ese stage_b(view) -&gt; effects(Impure) {
+    Oyeku.sun(1);
+    out_b = Cpu.par_map(view, "square");
+    Irosu.fo("stage-b done");
 }
 
-ese stage_three(data) {
-    Oyeku.sun(200);
-    pada Cpu.par_map(data, "square");
+ese run_pipeline() -&gt; effects(Impure) {
+    ayanmo buf = Cpu.alloc_buffer(4);
+    Cpu.write_buffer(buf, [1, 2, 3, 4]);
+
+    // Osa.sa returns a future; Osa.gbogbo awaits them
+    ayanmo f1 = Osa.sa(ese() { stage_a(buf); });
+    ayanmo f2 = Osa.sa(ese() { stage_b(buf); });
+    Osa.gbogbo([f1, f2]);
+
+    Irosu.fo("stage-a output:");
+    fun x ninu Cpu.read_buffer(out_a) { Irosu.fo("  " + x); }
+    Irosu.fo("stage-b output:");
+    fun y ninu Cpu.read_buffer(out_b) { Irosu.fo("  " + y); }
 }
 
-ese run_pipeline(data) {
-    // Run stages concurrently
-    ayanmo results = Osa.gbogbo([
-        { -> stage_one(data) },
-        { -> stage_two(data) },
-        { -> stage_three(data) }
-    ]);
-
-    fun i ninu results {
-        Irosu.fo("Stage result: " + i);
-    }
-}
-
-run_pipeline([1, 2, 3, 4]);</code></pre>
+run_pipeline();</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output — the
+                two stages run concurrently (~1s total, not 2s), and
+                <code>Osa.gbogbo</code> blocks until both futures resolve:</p>
+            <pre style="font-size: 0.8rem;"><code>stage-a done
+stage-b done
+stage-a output:
+  2
+  3
+  4
+  5
+stage-b output:
+  1
+  4
+  9
+  16</code></pre>
         </div>
 
         <footer>

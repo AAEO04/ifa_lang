@@ -28,16 +28,37 @@
 
         <div class="step">
             <h2>Overview</h2>
-            <p>A simple terminal-based game using the <strong>Ose</strong> domain (requires `game` feature) for TUI operations: init, draw, listen for input, layout. Combined with <strong>Owonrin</strong> for random elements, <strong>Oyeku</strong> for timing, and <strong>Irosu</strong> for console output.</p>
+            <p>A simple terminal-based game using the <strong>Ose</strong> domain for TUI operations: init, draw, wait for events, layout. Combined with <strong>Owonrin</strong> for random elements, <strong>Oyeku</strong> for timing, and <strong>Irosu</strong> for console output.</p>
+            <div class="note" style="border-left: 3px solid var(--accent, #4a9eff); padding: 0.75rem 1rem; margin: 1rem 0; background: rgba(74,158,255,0.08);">
+                <strong>Verified on Ifá-Lang 1.3.1:</strong>
+                <ul style="margin: 0.5rem 0 0 1.25rem;">
+                    <li>Ose requires the <code>tui</code> feature — included in the
+                        default build (<code>full</code>), absent from
+                        <code>--features minimal</code>.</li>
+                    <li><code>Ose.emi</code>/<code>Ose.pari_ẹmí</code> (mouse capture)
+                        take the terminal handle from <code>Ose.bere()</code>.</li>
+                    <li><code>Ose.iwọn()</code> returns <code>{cols, rows}</code> (map
+                        keys, not <code>.width</code>/<code>.height</code>).</li>
+                    <li><code>Ose.duro(ms)</code> waits for one event and always returns
+                        a map — <code>{type: "key", key: …}</code> or
+                        <code>{type: "timeout"}</code>. Prefer it over
+                        <code>Ose.gbile()</code>, which <strong>blocks</strong> until a
+                        key arrives.</li>
+                    <li><code>Oyeku.sun(n)</code> sleeps <strong>n seconds</strong>.</li>
+                    <li><code>da</code> breaks the innermost loop (verified).</li>
+                    <li>Any <code>ese</code> calling Irosu/Ose/Oyeku needs
+                        <code>-&gt; effects(Impure)</code>.</li>
+                </ul>
+            </div>
         </div>
 
         <div class="step">
             <h2>Domains Used</h2>
             <ul>
-                <li><strong>Ose</strong> - bere (init), ya (draw), gboran (listen), gbile (read_key), ipile (layout), iwọn (size), duro (wait), pari (end)</li>
+                <li><strong>Ose</strong> - bere (init terminal), ya (draw), duro (wait for event), iwọn (size), emi/pari_ẹmí (mouse capture), pari (end)</li>
                 <li><strong>Owonrin</strong> - pese (random)</li>
-                <li><strong>Oyeku</strong> - sun (sleep)</li>
-                <li><strong>Irosu</strong> - fo, kigbe</li>
+                <li><strong>Oyeku</strong> - sun (sleep, seconds)</li>
+                <li><strong>Irosu</strong> - fo, gbo_nomba</li>
             </ul>
         </div>
 
@@ -47,10 +68,11 @@
                 <div class="code-header">
                     <span class="code-title">Guess the Number</span>
                 </div>
-                <pre><code>ese guess_game() {
+                <pre><code>ese guess_game() -&gt; effects(Impure) {
     ayanmo tty = Ose.bere();
     ayanmo target = Owonrin.pese(1, 100);
     ayanmo attempts = 0;
+    ayanmo max_attempts = 5;
     ayanmo playing = otito;
 
     Ose.ya(tty, {"type": "ipinro", "text": "I'm thinking of a number 1-100"});
@@ -62,10 +84,15 @@
         ti (guess == target) {
             Ose.ya(tty, {"type": "ipinro", "text": "Correct! You got it in " + attempts + " tries"});
             playing = iro;
-        } bibẹkọ ti (guess < target) {
+        } bibẹkọ ti (guess &lt; target) {
             Ose.ya(tty, {"type": "ipinro", "text": "Too low! Try again"});
         } bibẹkọ {
             Ose.ya(tty, {"type": "ipinro", "text": "Too high! Try again"});
+        }
+
+        ti (attempts &gt;= max_attempts and playing) {
+            Ose.ya(tty, {"type": "ipinro", "text": "Out of tries! It was " + target});
+            playing = iro;
         }
     }
 
@@ -75,6 +102,13 @@
 
 guess_game();</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified run (piped
+                guesses <code>50 25 12 6 3</code> against a random target) —
+                <code>Ose.ya</code> redraws in place, so the final screen shows:</p>
+            <pre style="font-size: 0.8rem;"><code>Out of tries! It was 72</code></pre>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">…then, after the
+                alternate screen closes:</p>
+            <pre style="font-size: 0.8rem;"><code>Thanks for playing!</code></pre>
         </div>
 
         <div class="step">
@@ -83,25 +117,32 @@ guess_game();</code></pre>
                 <div class="code-header">
                     <span class="code-title">Reaction Timer</span>
                 </div>
-                <pre><code>ese reaction_game() {
+                <pre><code>ese reaction_game() -&gt; effects(Impure) {
     ayanmo tty = Ose.bere();
 
-    // Wait random time, then signal
-    ayanmo delay = Owonrin.pese(1000, 4000);
+    // Wait a random 1-4 seconds, then signal (Oyeku.sun takes seconds)
+    ayanmo delay = Owonrin.pese(1, 4);
     Oyeku.sun(delay);
 
     Ose.ya(tty, {"type": "ipinro", "text": "PRESS ANY KEY NOW!"});
 
-    // Read key press
-    ayanmo key = Ose.gbile();
-    Ose.ya(tty, {"type": "ipinro", "text": "You pressed: " + key});
+    // Wait up to 3 seconds for a keypress; returns {type: "timeout"} if none
+    ayanmo ev = Ose.duro(3000);
+    ti (ev["type"] == "key") {
+        Ose.ya(tty, {"type": "ipinro", "text": "You pressed: " + ev["key"]});
+    } bibẹkọ {
+        Ose.ya(tty, {"type": "ipinro", "text": "No key detected (timeout)"});
+    }
 
-    Oyeku.sun(1000);
+    Oyeku.sun(1);
     Ose.pari();
 }
 
 reaction_game();</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified run (no key
+                available) — final screen:</p>
+            <pre style="font-size: 0.8rem;"><code>No key detected (timeout)</code></pre>
         </div>
 
         <div class="step">
@@ -110,30 +151,40 @@ reaction_game();</code></pre>
                 <div class="code-header">
                     <span class="code-title">Layout and Listen</span>
                 </div>
-                <pre><code>ese layout_demo() {
+                <pre><code>ese layout_demo() -&gt; effects(Impure) {
     ayanmo tty = Ose.bere();
 
-    // Get terminal size
+    // Terminal size: {cols, rows}
     ayanmo sz = Ose.iwọn();
-    Ose.ya(tty, {"type": "ipinro", "text": "Terminal: " + sz.width + "x" + sz.height});
+    Ose.ya(tty, {"type": "ipinro", "text": "Terminal: " + sz["cols"] + "x" + sz["rows"]});
 
-    // Listen for mouse events
-    Ose.ẹmí();
+    // Enable mouse capture (takes the terminal handle)
+    Ose.ẹmí(tty);
 
-    nigba (otito) {
-        ayanmo event = Ose.gboran();
-        ti (event == "q" or event == "quit") { da; }
-        ti (Ika.gigun(event) > 0) {
-            Ose.ya(tty, {"type": "ipinro", "text": "Event: " + event});
+    // Poll for events — bounded so the demo always finishes;
+    // a real game would loop until the player presses "q"
+    ayanmo polls = 0;
+    nigbati (polls &lt; 20) {
+        ayanmo ev = Ose.duro(100); // wait up to 100ms per event
+        polls = polls + 1;
+        ti (ev["type"] == "key") {
+            ti (ev["key"] == "q") { da; }
+            Ose.ya(tty, {"type": "ipinro", "text": "Key: " + ev["key"]});
         }
     }
 
-    Ose.pari_ẹmí();
+    Ose.pari_ẹmí(tty);
     Ose.pari();
 }
 
 layout_demo();</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified run (20 polls
+                × 100&nbsp;ms, no input) — final screen:</p>
+            <pre style="font-size: 0.8rem;"><code>Terminal: 120x50</code></pre>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">The inner
+                <code>da</code> exits the poll loop when the player presses
+                <code>q</code> (verified: <code>da</code> breaks the innermost loop).</p>
         </div>
 
         <footer>

@@ -54,9 +54,17 @@ impl Ose {
             "gboran" | "listen" => Self::handle_gboran(),
             "gbile" | "read_key" => Self::handle_gbile(),
             "ipile" | "layout" => Self::handle_ipile(args, ctx),
-            "ẹmí" | "mouse_on" => Self::handle_mouse_on(args, ctx),
-            "pari_ẹmí" | "mouse_off" => Self::handle_mouse_off(args, ctx),
-            "iwọn" | "size" => Self::handle_iwọn(),
+            // Widget types are no-ops when called as standalone methods; they
+            // take effect as {"type": ...} values passed to `ya`. The non-tui
+            // stub in vm_registry mirrors these arms.
+            "apoti" | "box" => Ok(IfaValue::null()),
+            "ipinro" | "section" => Ok(IfaValue::null()),
+            // `method_name_from_id` dispatches the canonical ASCII `yoruba`
+            // name from odu_metadata ("emi", "pari_emi", "iwon"), so both the
+            // folded and diacritic spellings must match here.
+            "ẹmí" | "emi" | "mouse_on" => Self::handle_mouse_on(args, ctx),
+            "pari_ẹmí" | "pari_emi" | "mouse_off" => Self::handle_mouse_off(args, ctx),
+            "iwọn" | "iwon" | "size" => Self::handle_iwọn(),
             "duro" | "wait" => Self::handle_duro(args),
             _ => Err(IfaError::Custom(format!(
                 "Ose: unknown method '{}'",

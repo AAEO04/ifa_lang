@@ -6,6 +6,7 @@ pub struct EffectChecker {
     pub current_effects: Vec<Effect>,
     pub errors: Vec<IfaError>,
     pub in_function: bool,
+    stack: Vec<Vec<Effect>>,
 }
 
 impl Default for EffectChecker {
@@ -20,17 +21,25 @@ impl EffectChecker {
             current_effects: Vec::new(),
             errors: Vec::new(),
             in_function: false,
+            stack: Vec::new(),
         }
     }
 
     pub fn enter_function(&mut self, effects: Vec<Effect>) {
+        self.stack.push(effects.clone());
         self.current_effects = effects;
         self.in_function = true;
     }
 
     pub fn leave_function(&mut self) {
-        self.current_effects.clear();
-        self.in_function = false;
+        self.stack.pop();
+        if let Some(effects) = self.stack.last() {
+            self.current_effects = effects.clone();
+            self.in_function = true;
+        } else {
+            self.current_effects.clear();
+            self.in_function = false;
+        }
     }
 
     pub fn check_call(

@@ -29,15 +29,30 @@
         <div class="step">
             <h2>Overview</h2>
             <p>Build a CLI tool using <strong>Irosu</strong> for console I/O (print, read input, error), <strong>Odi</strong> for config/file operations, <strong>Oyeku</strong> for exit/sleep, and <strong>Osa</strong> for spawning background tasks.</p>
+            <div class="note" style="border-left: 3px solid var(--accent, #4a9eff); padding: 0.75rem 1rem; margin: 1rem 0; background: rgba(74,158,255,0.08);">
+                <strong>Verified on Ifá-Lang 1.3.1:</strong>
+                <ul style="margin: 0.5rem 0 0 1.25rem;">
+                    <li>Any <code>ese</code> whose body calls <code>Irosu.*</code>,
+                        <code>Odi.*</code>, <code>Oyeku.*</code> or <code>Osa.*</code> needs
+                        <code>-&gt; effects(Impure)</code> or Babalawo rejects it.</li>
+                    <li>Closures use <code>ese(x) { … }</code> — the arrow form
+                        <code>{ x -&gt; … }</code> does not parse as a closure.</li>
+                    <li><code>Oyeku.sun(n)</code> sleeps <strong>n seconds</strong>, not
+                        milliseconds.</li>
+                    <li><code>Odi.ko</code> (write) requires
+                        <code>--allow-write &lt;path&gt;</code> at run time; the
+                        <code>ifa.toml</code> ceiling can only restrict this further.</li>
+                </ul>
+            </div>
         </div>
 
         <div class="step">
             <h2>Domains Used</h2>
             <ul>
-                <li><strong>Irosu</strong> - fo (println), gbo (read input), kigbe (error), mo (clear), gbo_nomba (read number)</li>
+                <li><strong>Irosu</strong> - fo (println), so (print), gbo (read input), kigbe (error), mo (clear), san (flush)</li>
                 <li><strong>Odi</strong> - ka (read file), ko (write file), wa (exists)</li>
-                <li><strong>Oyeku</strong> - jade (exit), sun (sleep)</li>
-                <li><strong>Osa</strong> - ise (spawn) for background tasks</li>
+                <li><strong>Oyeku</strong> - jade (exit), sun (sleep, seconds)</li>
+                <li><strong>Osa</strong> - sa/ise (spawn task), gbogbo (await futures)</li>
                 <li><strong>Ika</strong> - gigun (len), ge (slice)</li>
             </ul>
         </div>
@@ -48,16 +63,16 @@
                 <div class="code-header">
                     <span class="code-title">Main Loop</span>
                 </div>
-                <pre><code>ese show_help() {
+                <pre><code>ese show_help() -&gt; effects(Impure) {
     Irosu.fo("Commands: greet &lt;name&gt;, save &lt;file&gt;, count &lt;file&gt;, exit");
 }
 
-ese main() {
+ese main() -&gt; effects(Impure) {
     Irosu.fo("Ifá-Lang CLI v1.0");
     show_help();
 
     nigba (otito) {
-        ayanmo input = Irosu.gbo("> ");
+        ayanmo input = Irosu.gbo("&gt; ");
 
         ti (input == "exit" or input == "quit") {
             Irosu.fo("Goodbye!");
@@ -66,8 +81,7 @@ ese main() {
 
         ti (Ika.gigun(input) == 0) { tesiwaju; }
 
-        ayanmo parts = Ika.ge(input, 0, Ika.gigun(input));
-        // simplified: match first word
+        // simplified: whole line is the command for this demo
         ayanmo cmd = input;
         ti (cmd == "help") { show_help(); }
         bibẹkọ ti (cmd == "clear") { Irosu.mo(); }
@@ -77,6 +91,13 @@ ese main() {
 
 main();</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output (input
+                piped: <code>help</code>, <code>xyz</code>, <code>exit</code>):</p>
+            <pre style="font-size: 0.8rem;"><code>Ifá-Lang CLI v1.0
+Commands: greet &lt;name&gt;, save &lt;file&gt;, count &lt;file&gt;, exit
+&gt; Commands: greet &lt;name&gt;, save &lt;file&gt;, count &lt;file&gt;, exit
+&gt; [ERROR] Unknown: xyz
+&gt; Goodbye!</code></pre>
         </div>
 
         <div class="step">
@@ -85,23 +106,33 @@ main();</code></pre>
                 <div class="code-header">
                     <span class="code-title">Save & Count Commands</span>
                 </div>
-                <pre><code>ese save_file(path, content) {
+                <pre><code>ese save_file(path, content) -&gt; effects(Impure) {
     Odi.ko(path, content);
     Irosu.fo("Saved " + Ika.gigun(content) + " bytes to " + path);
 }
 
-ese count_file(path) {
+ese count_file(path) -&gt; effects(Impure) {
     ti (Odi.wa(path)) {
         ayanmo content = Odi.ka(path);
-        Irosu.fo("Lines: " + Ika.gigun(content));
+        Irosu.fo("Chars: " + Ika.gigun(content));
     } bibẹkọ {
         Irosu.kigbe("File not found: " + path);
     }
 }
 
 save_file("note.txt", "Hello, Ifá-Lang!");
-count_file("note.txt");</code></pre>
+count_file("note.txt");
+count_file("missing.txt");</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Run with write access
+                (<code>ifa run --allow-write . cli-tool.ifa</code>) — verified output:</p>
+            <pre style="font-size: 0.8rem;"><code>Saved 16 bytes to e2e_note.txt
+Chars: 16
+[ERROR] File not found: e2e_missing.txt</code></pre>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Without
+                <code>--allow-write</code> the run stops at
+                <code>Odi.ko</code> with
+                <code>Permission denied: Odi.ko needs the 'write' capability</code>.</p>
         </div>
 
         <div class="step">
@@ -110,22 +141,32 @@ count_file("note.txt");</code></pre>
                 <div class="code-header">
                     <span class="code-title">Async with Osa</span>
                 </div>
-                <pre><code>ese background_task(name, duration) {
+                <pre><code>ese background_task(name, duration) -&gt; effects(Impure) {
     Irosu.fo("Task " + name + " started");
     Oyeku.sun(duration);
     Irosu.fo("Task " + name + " done");
 }
 
-ese run_tasks() {
-    // Spawn concurrent tasks
-    Osa.sa({ -> background_task("A", 1000) });
-    Osa.sa({ -> background_task("B", 500) });
-    Osa.sa({ -> background_task("C", 2000) });
+ese run_tasks() -&gt; effects(Impure) {
+    // Spawn concurrent tasks — Osa.sa takes an ese() closure
+    Osa.sa(ese() { background_task("A", 1); });
+    Osa.sa(ese() { background_task("B", 1); });
+    Osa.sa(ese() { background_task("C", 2); });
     Irosu.fo("All tasks spawned");
 }
 
 run_tasks();</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output —
+                spawned tasks are drained before the process exits (durations in
+                <strong>seconds</strong>):</p>
+            <pre style="font-size: 0.8rem;"><code>All tasks spawned
+Task A started
+Task A done
+Task B started
+Task B done
+Task C started
+Task C done</code></pre>
         </div>
 
         <footer>

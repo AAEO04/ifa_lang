@@ -932,21 +932,36 @@ impl IfaVM {
         self.resume_execution(bytecode)
     }
 
-    /// Execute bytecode to completion, automatically resuming if execution yields (e.g. coroutines / jowo).
+    /// Execute bytecode to completion, automatically resuming if execution yields (e.g. coroutines / jowo)
+    /// and draining any spawned async `task_queue` tasks before returning.
     pub fn execute_to_completion(&mut self, bytecode: &Bytecode) -> IfaResult<IfaValue> {
-        match self.execute(bytecode) {
-            Ok(val) => Ok(val),
+        let val = match self.execute(bytecode) {
+            Ok(val) => val,
             Err(IfaError::Yielded) => loop {
                 #[cfg(feature = "std")]
                 std::thread::yield_now();
                 match self.resume_execution(bytecode) {
-                    Ok(val) => break Ok(val),
+                    Ok(val) => break val,
                     Err(IfaError::Yielded) => continue,
-                    Err(err) => break Err(err),
+                    Err(err) => return Err(err),
                 }
             },
-            Err(err) => Err(err),
+            Err(err) => return Err(err),
+        };
+
+        loop {
+            match self.poll_one_task(bytecode) {
+                Ok(true) => continue,
+                Ok(false) => break,
+                Err(IfaError::Yielded) => {
+                    #[cfg(feature = "std")]
+                    std::thread::yield_now();
+                    continue;
+                }
+                Err(err) => return Err(err),
+            }
         }
+        Ok(val)
     }
 
     fn set_current_file_from_source(&mut self, source_name: &str) {
@@ -4250,6 +4265,10 @@ impl IfaVM {
         {
             let mut worker_vm = IfaVM::new();
             worker_vm.globals = self.globals.clone();
+            worker_vm.registry = self
+                .registry
+                .as_ref()
+                .map(|r| RegistryArc::from(r.clone_registry()));
             let items_snapshot = items_vec.borrow().clone();
             let mut results_vec = Vec::with_capacity(items_snapshot.len());
             for item in items_snapshot.iter() {

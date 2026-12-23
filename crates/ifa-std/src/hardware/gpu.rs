@@ -361,7 +361,9 @@ pub fn dispatch(
 ) -> IfaResult<IfaValue> {
     match method {
         "init" | "bere" => handle_init(args, ctx),
-        "dispatch" => handle_dispatch_pipeline(args, ctx),
+        // Canonical yoruba in odu_metadata is "dispatch_pipeline"; keep the
+        // short English alias for slow-path (user-written) calls.
+        "dispatch" | "dispatch_pipeline" => handle_dispatch_pipeline(args, ctx),
         "sync" | "baramu" => handle_sync(args, ctx),
         "alloc_buffer" | "pinapo" => handle_alloc_buffer(args, ctx),
         "read_buffer" | "kaapo" => handle_read_buffer(args, ctx),

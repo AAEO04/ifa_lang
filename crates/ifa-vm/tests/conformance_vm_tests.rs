@@ -1684,3 +1684,26 @@ fn conformance_vm_closure_odu_calls_pada_direct_and_chained_indexing() {
     // Obara.fikun returns Float: 3.0 + 4.0 + 5.0 + 7 = 19.0
     assert_eq!(res, IfaValue::float(19.0));
 }
+
+#[test]
+fn conformance_vm_daro_async_tasks_drain_before_completion() {
+    let src = r#"
+    ayanmo ran = 0;
+    daro ese worker() -> effects(Impure, Async) {
+        ran = 42;
+        pada ran;
+    }
+    worker();
+    pada ran;
+    "#;
+    let ast = parse(src).expect("parse failed");
+    let bytecode = Compiler::new("daro_drain")
+        .compile(&ast)
+        .expect("compile failed");
+
+    let mut vm = IfaVM::new();
+    let _ = vm
+        .execute_to_completion(&bytecode)
+        .expect("async drain failed");
+    assert!(vm.globals().values.contains(&Some(IfaValue::int(42))));
+}

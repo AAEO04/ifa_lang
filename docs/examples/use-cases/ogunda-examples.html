@@ -20,15 +20,33 @@
     <div class="container">
         <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ogunda-examples.ifa</span></div><div class="terminal-body">
         <h1>Ogunda: List Operations</h1>
-        <p>List manipulation with push, pop, len, map, filter, and reduce.</p>
+        <p>Shopping carts, queues, transforms, and inventory — every snippet below was run
+            on Ifá-Lang 1.3.1 and produced the output shown.</p>
+
+        <div class="note" style="border-left: 3px solid var(--accent, #4a9eff); padding: 0.75rem 1rem; margin: 1rem 0; background: rgba(74,158,255,0.08);">
+            <strong>Rules these examples rely on (verified on 1.3.1):</strong>
+            <ul style="margin: 0.5rem 0 0 1.25rem;">
+                <li>Closures use <code>ese(x) { … }</code> syntax — the arrow form
+                    <code>{ x -&gt; … }</code> does not parse.</li>
+                <li>An <code>ese</code> whose body calls <code>Irosu.*</code> or
+                    <code>Oyeku.*</code> needs <code>-&gt; effects(Impure)</code> or Babalawo
+                    rejects it.</li>
+                <li><code>Ogunda.fi(list, v)</code> mutates in place as a
+                    <strong>statement</strong> — <code>x = Ogunda.fi(...)</code> assigns
+                    <code>null</code>.</li>
+                <li><code>Ogunda.mu(list)</code> pops the <strong>last</strong> element (LIFO);
+                    FIFO slicing uses <code>Ogunda.ge</code>.</li>
+                <li>List length is <code>Ogunda.iwon()</code> (not <code>iwọn</code>).</li>
+            </ul>
+        </div>
 
         <h2>Use Case 1: Shopping Cart</h2>
         <pre><code>// cart.ifa - Shopping cart with push/filter
 
 ayanmo cart = [];
 
-ese add_item(product_id, name, price, quantity) {
-    cart = Ogunda.fi(cart, {
+ese add_item(product_id, name, price, quantity) -&gt; effects(Impure) {
+    Ogunda.fi(cart, {
         "id": product_id,
         "name": name,
         "price": price,
@@ -37,8 +55,8 @@ ese add_item(product_id, name, price, quantity) {
     Irosu.fo("Added: " + name + " x" + quantity);
 }
 
-ese remove_item(product_id) {
-    cart = Ogunda.yan(cart, { item -> item["id"] != product_id });
+ese remove_item(product_id) -&gt; effects(Impure) {
+    cart = Ogunda.yan(cart, ese(item) { pada item["id"] != product_id; });
     Irosu.fo("Removed item: " + product_id);
 }
 
@@ -50,8 +68,8 @@ ese get_total() {
     pada total;
 }
 
-ese display_cart() {
-    Irosu.fo("\nShopping Cart");
+ese display_cart() -&gt; effects(Impure) {
+    Irosu.fo("Shopping Cart");
     Irosu.fo("-----------------");
 
     fun item ninu cart {
@@ -63,34 +81,52 @@ ese display_cart() {
     Irosu.fo("Total: $" + get_total());
 }
 
-// Usage
 add_item("SKU001", "Laptop", 999.99, 1);
 add_item("SKU002", "Mouse", 29.99, 2);
+display_cart();
+remove_item("SKU002");
 display_cart();</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output:</p>
+        <pre style="font-size: 0.8rem;"><code>Added: Laptop x1
+Added: Mouse x2
+Shopping Cart
+-----------------
+Laptop x1 = $999.99
+Mouse x2 = $59.98
+-----------------
+Total: $1059.97
+Removed item: SKU002
+Shopping Cart
+-----------------
+Laptop x1 = $999.99
+-----------------
+Total: $999.99</code></pre>
 
         <h2>Use Case 2: Task Queue (FIFO)</h2>
-        <pre><code>// queue.ifa - Queue with push and pop
+        <pre><code>// queue.ifa - Queue with enqueue/dequeue
 
 ayanmo queue = [];
 
-ese enqueue(task) {
-    queue = Ogunda.fi(queue, task);
+ese enqueue(task) -&gt; effects(Impure) {
+    Ogunda.fi(queue, task);
     Irosu.fo("Enqueued: " + task["name"]);
 }
 
-ese dequeue() {
-    ti (Ogunda.iwọn(queue) == 0) {
+ese dequeue() -&gt; effects(Impure) {
+    ti (Ogunda.iwon(queue) == 0) {
+        Irosu.fo("Nothing to dequeue");
         pada null;
     }
-    ayanmo item = Ogunda.mu(queue, 0);
-    queue = item[1]; // remaining list
-    pada item[0];    // removed item
+    // Ogunda.mu(queue) pops the LAST element (LIFO); FIFO takes the front
+    ayanmo front = Ogunda.ge(queue, 0, 1);
+    queue = Ogunda.ge(queue, 1, Ogunda.iwon(queue));
+    pada front[0];
 }
 
-ese process_queue(handler) {
-    Irosu.fo("Processing " + Ogunda.iwọn(queue) + " tasks...");
+ese process_queue(handler) -&gt; effects(Impure) {
+    Irosu.fo("Processing " + Ogunda.iwon(queue) + " tasks...");
 
-    nigba (Ogunda.iwọn(queue) > 0) {
+    nigba (Ogunda.iwon(queue) &gt; 0) {
         ayanmo item = dequeue();
         Irosu.fo("Processing: " + item["name"]);
         handler(item);
@@ -100,11 +136,20 @@ ese process_queue(handler) {
     Irosu.fo("Queue empty");
 }
 
-// Usage
 enqueue({"name": "Send email", "to": "user@example.com"});
 enqueue({"name": "Generate report", "type": "monthly"});
 
-process_queue({ task -> Oyeku.sun(500); });</code></pre>
+process_queue(ese(task) { Oyeku.sun(1); });</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output (each task
+            handler sleeps 1&nbsp;second — <code>Oyeku.sun</code> takes seconds):</p>
+        <pre style="font-size: 0.8rem;"><code>Enqueued: Send email
+Enqueued: Generate report
+Processing 2 tasks...
+Processing: Send email
+Completed
+Processing: Generate report
+Completed
+Queue empty</code></pre>
 
         <h2>Use Case 3: Map, Filter, Reduce</h2>
         <pre><code>// transform.ifa - Data transformation
@@ -112,26 +157,46 @@ process_queue({ task -> Oyeku.sun(500); });</code></pre>
 ayanmo numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 // Map: square each number
-ayanmo squares = Ogunda.yi_pada(numbers, { n -> Obara.isodipupo(n, n) });
+ayanmo squares = Ogunda.yi_pada(numbers, ese(n) { pada n * n; });
 Irosu.fo("Squares:");
 fun s ninu squares {
     Irosu.fo("  " + s);
 }
 
 // Filter: even numbers
-ayanmo evens = Ogunda.yan(numbers, { n -> n % 2 == 0 });
+ayanmo evens = Ogunda.yan(numbers, ese(n) { pada n % 2 == 0; });
 Irosu.fo("Evens:");
 fun e ninu evens {
     Irosu.fo("  " + e);
 }
 
 // Reduce: sum all numbers
-ayanmo sum = Ogunda.ge(numbers, 0, { acc, n -> Obara.fikun(acc, n) });
+ayanmo sum = Ogunda.reduce(numbers, 0, ese(acc, n) { pada acc + n; });
 Irosu.fo("Sum: " + sum);
 
 // Reduce: product of all numbers
-ayanmo prod = Ogunda.ge(numbers, 1, { acc, n -> Obara.isodipupo(acc, n) });
+ayanmo prod = Ogunda.reduce(numbers, 1, ese(acc, n) { pada acc * n; });
 Irosu.fo("Product: " + prod);</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output:</p>
+        <pre style="font-size: 0.8rem;"><code>Squares:
+  1
+  4
+  9
+  16
+  25
+  36
+  49
+  64
+  81
+  100
+Evens:
+  2
+  4
+  6
+  8
+  10
+Sum: 55
+Product: 3628800</code></pre>
 
         <h2>Use Case 4: Inventory Management</h2>
         <pre><code>// inventory.ifa - Stock tracking
@@ -139,7 +204,7 @@ Irosu.fo("Product: " + prod);</code></pre>
 ayanmo inventory = [];
 
 ese add_product(sku, name, quantity, min_stock) {
-    inventory = Ogunda.fi(inventory, {
+    Ogunda.fi(inventory, {
         "sku": sku,
         "name": name,
         "quantity": quantity,
@@ -148,29 +213,31 @@ ese add_product(sku, name, quantity, min_stock) {
 }
 
 ese update_stock(sku, delta) {
-    inventory = Ogunda.yi_pada(inventory, { item ->
-        ti (item["sku"] == sku) {
-            ayanmo new_qty = item["quantity"] + delta;
-            ti (new_qty < 0) { new_qty = 0; }
-            item["quantity"] = new_qty;
+    inventory = Ogunda.yi_pada(inventory, ese(item) {
+        ti (item["sku"] != sku) {
+            pada item;
+        }
+        item["quantity"] = item["quantity"] + delta;
+        ti (item["quantity"] &lt; 0) {
+            item["quantity"] = 0;
         }
         pada item;
     });
 }
 
 ese get_low_stock() {
-    pada Ogunda.yan(inventory, { item -> item["quantity"] <= item["min_stock"] });
+    pada Ogunda.yan(inventory, ese(item) { pada item["quantity"] &lt;= item["min_stock"]; });
 }
 
-ese generate_reorder_report() {
+ese generate_reorder_report() -&gt; effects(Impure) {
     ayanmo low = get_low_stock();
 
-    ti (Ogunda.iwọn(low) == 0) {
+    ti (Ogunda.iwon(low) == 0) {
         Irosu.fo("All items adequately stocked");
         pada;
     }
 
-    Irosu.fo("\nREORDER NEEDED");
+    Irosu.fo("REORDER NEEDED");
     Irosu.fo("---------------------");
     fun item ninu low {
         ayanmo needed = item["min_stock"] * 2 - item["quantity"];
@@ -179,12 +246,18 @@ ese generate_reorder_report() {
     }
 }
 
-// Usage
 add_product("WDG-001", "Widget A", 50, 20);
 add_product("GDG-002", "Gadget Y", 5, 10);
 
 update_stock("WDG-001", -35);
 generate_reorder_report();</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output:</p>
+        <pre style="font-size: 0.8rem;"><code>REORDER NEEDED
+---------------------
+WDG-001 | Widget A
+  Current: 15 | Order: 25
+GDG-002 | Gadget Y
+  Current: 5 | Order: 15</code></pre>
 
         <footer class="doc-footer">
             <p><a href="domains.html">All Domain Use Cases</a></p>

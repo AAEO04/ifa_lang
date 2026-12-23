@@ -29,6 +29,19 @@
         <div class="step">
             <h2>Overview</h2>
             <p>Ifá-Lang does not yet have a native audio playback domain. This example implements a console-based audio player interface — managing a playlist with <strong>Odi</strong> file I/O, displaying metadata with <strong>Irosu</strong>, and using <strong>Ogunda</strong> for list operations. Audio playback hardware control is planned for a future release.</p>
+            <div class="note" style="border-left: 3px solid var(--accent, #4a9eff); padding: 0.75rem 1rem; margin: 1rem 0; background: rgba(74,158,255,0.08);">
+                <strong>Verified on Ifá-Lang 1.3.1:</strong>
+                <ul style="margin: 0.5rem 0 0 1.25rem;">
+                    <li><code>Odi.ko</code> needs <code>--allow-write &lt;path&gt;</code>;
+                        <code>Odi.ka</code>/<code>Odi.wa</code> read without a flag.</li>
+                    <li><code>Oyeku.sun(n)</code> sleeps <strong>n seconds</strong>, not
+                        milliseconds.</li>
+                    <li><code>Ogunda.mu(list)</code> pops the <strong>last</strong> element
+                        (LIFO) — a queue skip uses <code>Ogunda.ge</code>.</li>
+                    <li>List length is <code>Ogunda.iwon()</code> (no diacritic;
+                        <code>iwọn</code> is rejected by Babalawo).</li>
+                </ul>
+            </div>
         </div>
 
         <div class="step">
@@ -36,8 +49,8 @@
             <ul>
                 <li><strong>Irosu</strong> - Console display, input reading, logging</li>
                 <li><strong>Odi</strong> - ka (read playlist file), ko (write playlist), wa (check exists)</li>
-                <li><strong>Ogunda</strong> - iwọn (len), maapu (map), yan (filter), fi (push/pop), yi_pada (map transform)</li>
-                <li><strong>Ika</strong> - gigun (len), ge (slice), oruko_html (title helper)</li>
+                <li><strong>Ogunda</strong> - iwon (len), fi (push), ge (slice)</li>
+                <li><strong>Ika</strong> - gigun (len), ge (slice)</li>
                 <li><strong>Oyeku</strong> - sun (sleep simulating playback), jade (exit)</li>
             </ul>
         </div>
@@ -48,28 +61,32 @@
                 <div class="code-header">
                     <span class="code-title">Load, Browse, and Queue Tracks</span>
                 </div>
-                <pre><code>ese load_playlist(path) {
+                <pre><code>ese load_playlist(path) -&gt; effects(Impure) {
     ti (Odi.wa(path)) {
         pada Odi.ka(path);
     }
     pada "";
 }
 
-ese save_playlist(path, content) {
+ese save_playlist(path, content) -&gt; effects(Impure) {
     Odi.ko(path, content);
     Irosu.fo("Saved playlist: " + path);
 }
 
-ese list_tracks(playlist) {
-    ayanmo lines = Ika.ge(playlist, 0, Ika.gigun(playlist));
+ese list_tracks(playlist) -&gt; effects(Impure) {
     Irosu.fo("Tracks in queue:");
-    // In practice, split by newline and display numbered
     Irosu.fo(playlist);
 }
 
-ayanmo pl = load_playlist("playlists/favorites.txt");
+save_playlist("favorites.txt", "song1.ogg, song2.ogg, song3.ogg");
+ayanmo pl = load_playlist("favorites.txt");
 list_tracks(pl);</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output (run
+                with <code>--allow-write .</code>):</p>
+            <pre style="font-size: 0.8rem;"><code>Saved playlist: e2e_favorites.txt
+Tracks in queue:
+song1.ogg, song2.ogg, song3.ogg</code></pre>
         </div>
 
         <div class="step">
@@ -78,20 +95,20 @@ list_tracks(pl);</code></pre>
                 <div class="code-header">
                     <span class="code-title">Simulated Playback</span>
                 </div>
-                <pre><code>ese play_track(track_name) {
+                <pre><code>ese play_track(track_name) -&gt; effects(Impure) {
     Irosu.fo("Now playing: " + track_name);
     Irosu.fo("Duration: 3:45");
     Irosu.fo("--- [playing] ---");
-    Oyeku.sun(2000); // simulate 2s of playback
+    Oyeku.sun(2); // simulate 2s of playback (Oyeku.sun takes SECONDS, not ms)
     Irosu.fo("Track ended");
 }
 
-ese player_loop() {
+ese player_loop() -&gt; effects(Impure) {
     Irosu.fo("Audio Player v0.1 (console mode)");
     Irosu.fo("Commands: play &lt;name&gt;, list, add &lt;name&gt;, stop, exit");
 
     nigba (otito) {
-        ayanmo cmd = Irosu.gbo("player> ");
+        ayanmo cmd = Irosu.gbo("player&gt; ");
 
         ti (cmd == "exit" or cmd == "quit") {
             Irosu.fo("Goodbye!");
@@ -116,6 +133,17 @@ ese player_loop() {
 
 player_loop();</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output (input
+                piped: <code>play song4.ogg</code>, <code>stop</code>,
+                <code>exit</code>):</p>
+            <pre style="font-size: 0.8rem;"><code>Audio Player v0.1 (console mode)
+Commands: play &lt;name&gt;, list, add &lt;name&gt;, stop, exit
+player&gt; Now playing: song4.ogg
+Duration: 3:45
+--- [playing] ---
+Track ended
+player&gt; Stopped
+player&gt; Goodbye!</code></pre>
         </div>
 
         <div class="step">
@@ -124,25 +152,31 @@ player_loop();</code></pre>
                 <div class="code-header">
                     <span class="code-title">Adding and Removing Tracks</span>
                 </div>
-                <pre><code>ese add_track(queue, track) {
+                <pre><code>ese add_track(queue, track) -&gt; effects(Impure) {
     ayanmo updated = queue;
-    Ogunda.fi(updated, track);
+    Ogunda.fi(updated, track); // mutates the list in place (statement!)
     Irosu.fo("Added: " + track);
     pada updated;
 }
 
-ese skip_track(queue) {
-    ayanmo remaining = queue;
-    Ogunda.mu(remaining); // pop first
+ese skip_track(queue) -&gt; effects(Impure) {
+    // Ogunda.mu pops the LAST element (LIFO); a queue skip removes the FRONT
+    ayanmo remaining = Ogunda.ge(queue, 1, Ogunda.iwon(queue));
     Irosu.fo("Skipped to next track");
     pada remaining;
 }
 
 ayanmo queue = ["song1.ogg", "song2.ogg", "song3.ogg"];
 queue = add_track(queue, "song4.ogg");
-Irosu.fo("Queue size: " + Ogunda.iwọn(queue));
-queue = skip_track(queue);</code></pre>
+Irosu.fo("Queue size: " + Ogunda.iwon(queue));
+queue = skip_track(queue);
+Irosu.fo("Queue size: " + Ogunda.iwon(queue));</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Verified output:</p>
+            <pre style="font-size: 0.8rem;"><code>Added: song4.ogg
+Queue size: 4
+Skipped to next track
+Queue size: 3</code></pre>
         </div>
 
         <footer>

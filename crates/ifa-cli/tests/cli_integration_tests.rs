@@ -1740,6 +1740,44 @@ fn test_cli_ase_cert_chain_mint_delegate_pack_and_verify() {
 }
 
 #[test]
+fn test_cli_run_allow_crypto_grants_irete_sha256() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_allow_crypto");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("crypto_test.ifa");
+    fs::write(&src, "Irosu.fo(Irete.sha256_hex(\"abc\"));\n").unwrap();
+
+    let denied = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&src)
+        .output()
+        .expect("Failed to run without --allow-crypto");
+    assert!(
+        !denied.status.success(),
+        "Irete.sha256_hex must fail without --allow-crypto"
+    );
+
+    let allowed = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&src)
+        .arg("--allow-crypto")
+        .output()
+        .expect("Failed to run with --allow-crypto");
+    assert!(
+        allowed.status.success(),
+        "Irete.sha256_hex failed with --allow-crypto: {}",
+        String::from_utf8_lossy(&allowed.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&allowed.stdout)
+            .contains("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn test_cli_run_closure_with_odu_call() {
     let dir = std::env::temp_dir().join(format!("ifa_cli_closure_odu_{}", std::process::id()));
     let _ = fs::create_dir_all(&dir);
@@ -1748,7 +1786,7 @@ fn test_cli_run_closure_with_odu_call() {
         &src_file,
         r#"
 ese make_logger(prefix) {
-    ese log_it(x) {
+    ese log_it(x) -> effects(Impure) {
         Irosu.fo(prefix);
         Irosu.fo(x);
     }

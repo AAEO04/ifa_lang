@@ -100,7 +100,8 @@ impl StdRegistry {
             Ok(())
         } else {
             Err(IfaError::PermissionDenied(format!(
-                "{what} needs the `{}` capability (declare it in ifa.toml [capabilities])",
+                "{what} needs the `{}` capability \
+                 (grant via --allow-* flags; ifa.toml [capabilities] acts as a ceiling)",
                 cap.family()
             )))
         }
@@ -1081,7 +1082,7 @@ impl StdRegistry {
             {
                 return Err(IfaError::PermissionDenied(format!(
                     "Otura.{method} needs the `network` capability \
-                     (declare it in ifa.toml [capabilities])"
+                     (grant via --allow-* flags; ifa.toml [capabilities] acts as a ceiling)"
                 )));
             }
             match method {
@@ -1090,7 +1091,9 @@ impl StdRegistry {
                     let result = self.net_runtime().block_on(self.otura().gba(&url))?;
                     Ok(IfaValue::str(result))
                 }
-                "get_async" => {
+                // `method_name_from_id` dispatches the canonical `yoruba`
+                // spelling from odu_metadata; keep the ASCII alias too.
+                "get_async" | "gba_ni_ifarabale" => {
                     let url = args.first().map(|v| v.to_string()).unwrap_or_default();
                     let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
                         std::sync::RwLock::new(ifa_types::value_union::NativeFutureState::Pending),
@@ -3242,44 +3245,10 @@ fn dispatch_ose(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
     }
     #[cfg(not(feature = "tui"))]
     {
-        let _ = args;
-        let _ = ctx;
-        match method {
-            "bere" | "init" => Ok(IfaValue::str("terminal")),
-            "pari" | "end" => Ok(IfaValue::null()),
-            "gbile" | "read_key" => Ok(IfaValue::str("q")),
-            "apoti" | "box" => Ok(IfaValue::null()),
-            "ipinro" | "section" => Ok(IfaValue::null()),
-            "ya" | "draw" => Ok(IfaValue::null()),
-            "nu" | "clear" => Ok(IfaValue::null()),
-            "wo" | "debug" => Ok(args.first().cloned().unwrap_or(IfaValue::Null)),
-            "gboran" | "listen" => Ok(IfaValue::null()),
-            "ipile" | "layout" => {
-                let mut m = std::collections::HashMap::new();
-                m.insert("x".into(), IfaValue::int(0));
-                m.insert("y".into(), IfaValue::int(0));
-                m.insert("width".into(), IfaValue::int(80));
-                m.insert("height".into(), IfaValue::int(24));
-                Ok(IfaValue::list(vec![IfaValue::map(m)]))
-            }
-            "ẹmí" | "mouse_on" => Ok(IfaValue::null()),
-            "pari_ẹmí" | "mouse_off" => Ok(IfaValue::null()),
-            "iwọn" | "size" => {
-                let mut map = std::collections::HashMap::new();
-                map.insert("cols".into(), IfaValue::int(80));
-                map.insert("rows".into(), IfaValue::int(24));
-                Ok(IfaValue::map(map))
-            }
-            "duro" | "wait" => {
-                let mut map = std::collections::HashMap::new();
-                map.insert("type".into(), IfaValue::str("timeout"));
-                Ok(IfaValue::map(map))
-            }
-            _ => Err(IfaError::Custom(format!(
-                "Ose: unknown method '{}'",
-                method
-            ))),
-        }
+        let _ = (args, ctx);
+        Err(IfaError::Runtime(format!(
+            "Ose requires the 'tui' feature (method: {method})"
+        )))
     }
 }
 

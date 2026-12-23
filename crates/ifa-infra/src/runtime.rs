@@ -54,7 +54,7 @@ impl SysRuntime {
         #[cfg(not(feature = "tokio"))]
         {
             // Suppress unused variable warning for future
-            let _ = future;
+            drop(future);
             Err(IfaError::Runtime(
                 "Async runtime not available (requires 'tokio' feature)".into(),
             ))

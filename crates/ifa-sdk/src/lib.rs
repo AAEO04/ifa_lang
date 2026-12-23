@@ -14,6 +14,7 @@ use ifa_vm::vm::IfaVM;
 use ifa_vm::witness::WitnessLog;
 
 pub use ifa_types::capability::{CapabilitySet, OduGrid, Ofun};
+pub use ifa_types::pack::{AseCert, verify_ase_chain};
 pub use ifa_types::value_union::IfaValue;
 pub use ifa_vm::error::IfaResult;
 pub use ifa_vm::witness::{CrossroadsEvent, WitnessMode};
@@ -27,6 +28,8 @@ pub enum SdkError {
     Analysis(String),
     #[error("compile error: {0}")]
     Compile(String),
+    #[error("certificate error: {0}")]
+    Certificate(String),
     #[error("runtime error: {0}")]
     Runtime(#[from] IfaError),
 }
@@ -75,6 +78,53 @@ impl Engine {
         let mut registry = StdRegistry::new();
         registry.set_capabilities(config.capabilities.clone());
         Self { config, registry }
+    }
+
+    /// Create a new [`Engine`] governed by a verified Àṣẹ capability certificate chain.
+    ///
+    /// Enforces `cert_caps` (intersected with `config.capabilities` if non-empty) and caps
+    /// `config.fuel` to the leaf certificate's `fuel_slice`.
+    pub fn from_ase_chain(
+        mut config: RunConfig,
+        certs: &[AseCert],
+        trusted_root_pk: Option<&[u8]>,
+        now_unix_secs: u64,
+    ) -> Result<Self, SdkError> {
+        let mut crypto_caps = CapabilitySet::new();
+        crypto_caps.grant(Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+        let sha256_fn = |data: &[u8]| -> [u8; 32] {
+            use ring::digest::{Context, SHA256};
+            let mut ctx = Context::new(&SHA256);
+            ctx.update(data);
+            let digest = ctx.finish();
+            let mut out = [0u8; 32];
+            out.copy_from_slice(digest.as_ref());
+            out
+        };
+        let verify_fn = |pk: &[u8], payload: &[u8], sig: &[u8]| -> Result<bool, String> {
+            irete
+                .ed25519_verify(pk, payload, sig)
+                .map_err(|e| format!("Àṣẹ certificate verify error: {e}"))
+        };
+        let cert_caps = verify_ase_chain(
+            certs,
+            trusted_root_pk,
+            now_unix_secs,
+            &sha256_fn,
+            &verify_fn,
+        )
+        .map_err(SdkError::Certificate)?;
+
+        if config.capabilities.all().is_empty() {
+            config.capabilities = cert_caps;
+        } else {
+            config.capabilities = config.capabilities.intersect(&cert_caps);
+        }
+        if let Some(leaf_fuel) = certs.last().and_then(|c| c.fuel_slice) {
+            config.fuel = Some(config.fuel.map_or(leaf_fuel, |f| f.min(leaf_fuel)));
+        }
+        Ok(Self::new(config))
     }
 
     /// Register a host function callable from Ifá via `Coop.host(namespace, name, args)`.
@@ -281,5 +331,59 @@ mod tests {
             .expect("replay should succeed");
         assert_eq!(replayed.value, IfaValue::str("v:port"));
         assert!(replayed.witness.unwrap().verify_head(&expected_head));
+    }
+
+    #[test]
+    fn engine_enforces_ase_cert_chain_and_fuel_slice() {
+        use ifa_types::pack::ase_cert_signing_payload;
+        let mut crypto_caps = CapabilitySet::new();
+        crypto_caps.grant(Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+        let (root_priv, root_pub) = irete.ed25519_generate().unwrap();
+        let (_leaf_priv, leaf_pub) = irete.ed25519_generate().unwrap();
+
+        let mut root_cert = AseCert {
+            issuer_key: root_pub.clone(),
+            subject_key: leaf_pub,
+            capabilities: vec![Ofun::Stdio],
+            odu_grid: OduGrid::ALL.as_bytes(),
+            deny_grid: [0; 32],
+            fuel_slice: Some(2_000),
+            expiry_unix_secs: Some(2_000),
+            parent_hash: None,
+            signature: Vec::new(),
+        };
+        let payload = ase_cert_signing_payload(&root_cert).unwrap();
+        root_cert.signature = irete.ed25519_sign(&root_priv, &payload).unwrap();
+
+        let engine = Engine::from_ase_chain(
+            RunConfig {
+                fuel: Some(50_000),
+                witness: true,
+                ..Default::default()
+            },
+            &[root_cert.clone()],
+            Some(&root_pub),
+            1_000,
+        )
+        .expect("valid Àṣẹ cert should construct Engine");
+
+        let out = engine
+            .run_source("Irosu.fo(\"sdk-ase\");\npada 7;")
+            .expect("Stdio granted by Àṣẹ cert should succeed");
+        assert_eq!(out.value, IfaValue::int(7));
+        assert!(out.fuel_remaining.unwrap() <= 2_000);
+
+        let denied = engine
+            .run_source("Odi.ka(\"secret.txt\");")
+            .expect_err("ReadFiles not in Àṣẹ cert must fail");
+        assert!(matches!(
+            denied,
+            SdkError::Runtime(IfaError::PermissionDenied(_))
+        ));
+
+        let expired =
+            Engine::from_ase_chain(RunConfig::default(), &[root_cert], Some(&root_pub), 3_000);
+        assert!(matches!(expired, Err(SdkError::Certificate(_))));
     }
 }

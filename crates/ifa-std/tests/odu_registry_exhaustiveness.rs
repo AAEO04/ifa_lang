@@ -41,6 +41,7 @@ fn domain_dispatcher_name(domain: OduDomain) -> Option<&'static str> {
 #[test]
 fn test_every_odu_method_has_vm_registry_dispatch_arm() {
     let src = include_str!("../src/vm_registry.rs");
+    let ose_src = include_str!("../src/odu/ose.rs");
     let mut missing = Vec::new();
 
     for (domain, methods) in ODU_METHODS {
@@ -48,11 +49,16 @@ fn test_every_odu_method_has_vm_registry_dispatch_arm() {
             continue;
         };
         let body = dispatcher_slice(src, fn_name);
+        let extra = if *domain == OduDomain::Ose {
+            ose_src
+        } else {
+            ""
+        };
         for m in *methods {
             let yoruba_pat = format!("\"{}\"", m.yoruba);
             let english_pat = format!("\"{}\"", m.english);
-            let has_yoruba = body.contains(&yoruba_pat);
-            let has_english = body.contains(&english_pat);
+            let has_yoruba = body.contains(&yoruba_pat) || extra.contains(&yoruba_pat);
+            let has_english = body.contains(&english_pat) || extra.contains(&english_pat);
             if !has_yoruba && !has_english {
                 missing.push(format!(
                     "{domain:?}.{} / {} (0x{:04X}) missing in {fn_name}",

@@ -64,6 +64,9 @@ enum Commands {
         /// Allow execution of time functions
         #[arg(long)]
         allow_time: bool,
+        /// Allow cryptographic operations (Irete)
+        #[arg(long)]
+        allow_crypto: bool,
 
         /// Allow random number generation (on by default unless --cert-chain is used)
         #[arg(long)]
@@ -171,6 +174,9 @@ enum Commands {
         /// Allow execution of time functions
         #[arg(long)]
         allow_time: bool,
+        /// Allow cryptographic operations (Irete)
+        #[arg(long)]
+        allow_crypto: bool,
 
         /// Allow random number generation (on by default unless --cert-chain is used)
         #[arg(long)]
@@ -265,6 +271,9 @@ enum Commands {
         /// Allow execution of time functions
         #[arg(long)]
         allow_time: bool,
+        /// Allow cryptographic operations (Irete)
+        #[arg(long)]
+        allow_crypto: bool,
         /// Allow random number generation (on by default unless --cert-chain is used)
         #[arg(long)]
         allow_random: Option<bool>,
@@ -618,6 +627,9 @@ struct CertCapArgs {
     /// Allow time functions
     #[arg(long)]
     allow_time: bool,
+    /// Allow cryptographic operations (Irete)
+    #[arg(long)]
+    allow_crypto: bool,
     /// Allow random number generation
     #[arg(long)]
     allow_random: bool,
@@ -674,6 +686,7 @@ fn grant_capability_flags(
     allow_env: &[String],
     allow_exec: &[String],
     allow_time: bool,
+    allow_crypto: bool,
     allow_random: bool,
     allow_js: bool,
     allow_python: bool,
@@ -708,6 +721,9 @@ fn grant_capability_flags(
     }
     if allow_time {
         caps.grant(Ofun::Time);
+    }
+    if allow_crypto {
+        caps.grant(Ofun::Crypto);
     }
     if allow_random {
         caps.grant(Ofun::Random);
@@ -744,6 +760,7 @@ impl CertCapArgs {
             &self.allow_env,
             &self.allow_exec,
             self.allow_time,
+            self.allow_crypto,
             self.allow_random,
             self.allow_js,
             self.allow_python,
@@ -2016,6 +2033,7 @@ fn run_cli() -> Result<()> {
             allow_env,
             allow_exec,
             allow_time,
+            allow_crypto,
             allow_random,
             allow_js,
             allow_python,
@@ -2072,6 +2090,9 @@ fn run_cli() -> Result<()> {
                 }
                 if allow_time || sandbox == "none" {
                     caps.grant(Ofun::Time);
+                }
+                if allow_crypto {
+                    caps.grant(Ofun::Crypto);
                 }
                 if allow_random.unwrap_or(true) || sandbox == "none" {
                     caps.grant(Ofun::Random);
@@ -2349,6 +2370,7 @@ fn run_cli() -> Result<()> {
             allow_env,
             allow_exec,
             allow_time,
+            allow_crypto,
             allow_random,
             allow_js,
             allow_python,
@@ -2427,6 +2449,9 @@ fn run_cli() -> Result<()> {
                 }
                 if allow_time {
                     caps.grant(Ofun::Time);
+                }
+                if allow_crypto {
+                    caps.grant(Ofun::Crypto);
                 }
                 if allow_random.unwrap_or(true) {
                     caps.grant(Ofun::Random);
@@ -2527,6 +2552,7 @@ fn run_cli() -> Result<()> {
             allow_env,
             allow_exec,
             allow_time,
+            allow_crypto,
             allow_random,
             allow_js,
             allow_python,
@@ -2562,6 +2588,7 @@ fn run_cli() -> Result<()> {
                 &allow_env,
                 &allow_exec,
                 allow_time,
+                allow_crypto,
                 effective_allow_random,
                 allow_js,
                 allow_python,

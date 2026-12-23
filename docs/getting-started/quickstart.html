@@ -198,30 +198,34 @@ for n in items {
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>// Irete - Crypto operations
+            <pre class="code-yoruba"><code>// Irete - Crypto operations (needs --allow-all at run time)
 ayanmo hash = Irete.sha256_hex("Ifá");
 Irosu.fo("SHA256: " + hash);
 
-// Ogunda - List operations
+// Obara - Math: sum of a list
 ayanmo awon = [1, 2, 3, 4, 5];
 ayanmo lapapo = Obara.apapo(awon);
 Irosu.fo("Sum: " + lapapo);
 
-// Ogbe - System info
-ayanmo eto = Ogbe.eto();
-Irosu.fo("OS: " + eto);</code></pre>
-            <pre class="code-english"><code>// Irete - Crypto operations
+// Sys - System info
+Irosu.fo("CPU cores: " + Sys.cores());
+Irosu.fo("Uptime: " + Sys.uptime() + " seconds");</code></pre>
+            <pre class="code-english"><code>// Irete - Crypto operations (needs --allow-all at run time)
 let hash = Irete.sha256_hex("Ifá");
 Irosu.println("SHA256: " + hash);
 
-// Ogunda - List operations
+// Obara - Math: sum of a list
 let numbers = [1, 2, 3, 4, 5];
 let total = Obara.apapo(numbers);
 Irosu.println("Sum: " + total);
 
-// Ogbe - System info
-let os = Ogbe.eto();
-Irosu.println("OS: " + os);</code></pre>
+// Sys - System info
+Irosu.println("CPU cores: " + Sys.cores());
+Irosu.println("Uptime: " + Sys.uptime() + " seconds");</code></pre>
+            <p style="color: var(--text-dim); font-size: 0.85rem;">Run with
+                <code>ifa run --allow-all domains.ifa</code> — the crypto call is
+                blocked by default (capabilities are granted by CLI flags;
+                <code>ifa.toml</code> can only narrow them further).</p>
         </div>
 
         <h2>Next Steps</h2>
