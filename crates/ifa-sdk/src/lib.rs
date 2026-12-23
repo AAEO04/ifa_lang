@@ -270,10 +270,10 @@ mod tests {
         let denied = engine
             .run_source("Odi.ka(\"secret.txt\");")
             .expect_err("undeclared read must fail closed");
-        assert!(matches!(
-            denied,
-            SdkError::Runtime(IfaError::PermissionDenied(_))
-        ));
+        assert!(
+            matches!(denied, SdkError::Runtime(IfaError::PermissionDenied(_))),
+            "expected PermissionDenied, got {denied:?}"
+        );
 
         let low_fuel_engine = Engine::new(RunConfig {
             capabilities: CapabilitySet::new(),
@@ -377,10 +377,10 @@ mod tests {
         let denied = engine
             .run_source("Odi.ka(\"secret.txt\");")
             .expect_err("ReadFiles not in Àṣẹ cert must fail");
-        assert!(matches!(
-            denied,
-            SdkError::Runtime(IfaError::PermissionDenied(_))
-        ));
+        assert!(
+            matches!(denied, SdkError::Runtime(IfaError::PermissionDenied(_))),
+            "expected PermissionDenied, got {denied:?}"
+        );
 
         let expired =
             Engine::from_ase_chain(RunConfig::default(), &[root_cert], Some(&root_pub), 3_000);

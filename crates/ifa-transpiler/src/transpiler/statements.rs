@@ -679,10 +679,15 @@ fn __opon_load(ptr: IfaValue) -> IfaValue {{
             } => {
                 let iter = self.transpile_expression(iterable);
                 let m_var = self.mangle_identifier(var);
-                let mut result = format!("{}if let IfaValue::List(items) = {} {{\n", indent, iter);
-                self.indent += 1;
-                let indent2 = self.indent_str();
-                result.push_str(&format!("{}for {} in items {{\n", indent2, m_var));
+                let mut result = format!(
+                    "{}let __iter_items: Vec<IfaValue> = match {} {{\n\
+                     {}    IfaValue::List(items) => items,\n\
+                     {}    IfaValue::Str(s) => s.chars().map(|c| IfaValue::Str(c.to_string())).collect(),\n\
+                     {}    other => panic!(\"Cannot iterate over {{:?}} in for loop (maps require Ogunda.awon_kokoro)\", other),\n\
+                     {}}};\n\
+                     {}for {} in __iter_items {{\n",
+                    indent, iter, indent, indent, indent, indent, indent, m_var
+                );
 
                 self.indent += 1;
                 for s in body {
@@ -691,8 +696,6 @@ fn __opon_load(ptr: IfaValue) -> IfaValue {{
                 }
                 self.indent -= 1;
 
-                result.push_str(&format!("{}}}\n", indent2));
-                self.indent -= 1;
                 result.push_str(&format!("{}}}", indent));
                 result
             }

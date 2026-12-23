@@ -166,7 +166,7 @@ taboo_kw = { "èèwọ̀" | "ewọ" | "taboo" }
 
 // Assertion: ewo x > 0; or assert balance >= 0;
 ewo_stmt = { ewo_kw ~ expression ~ ("," ~ string)? ~ ";" }
-ewo_kw = { "ewo" | "ẹ̀wọ̀" | "assert" | "verify" }
+ewo_kw = @{ ("ewo" | "ẹ̀wọ̀" | "assert" | "verify") ~ !ident_cont }
 
 // AssertType: assert_type(x, Int);
 assert_type_stmt = { assert_type_kw ~ "(" ~ expression ~ "," ~ type_name ~ ")" ~ ";" }
@@ -217,7 +217,7 @@ defer_kw = _{ "defer" | "gbe" }
 // Yield: jowo 1000; or yield 1000;
 // Yoruba: jọ̀wọ́ (please/yield) - using jowo for "yielding control"
 yield_stmt = { yield_kw ~ expression ~ ";" }
-yield_kw = _{ "jowo" | "jọ̀wọ́" | "yield" }
+yield_kw = @{ ("jowo" | "jọ̀wọ́" | "yield") ~ !ident_cont }
 
 // Try/Catch/Finally: gbiyanju { ... } gba (e) { ... } nipari { ... }
 // Yoruba: gbiyanju (try), gba (accept/take/catch), nipari (finally/in conclusion)
@@ -230,7 +230,7 @@ nipari_kw = _{ "nipari" | "nípàrí" | "finally" }
 
 // Throw: ta expression;
 throw_stmt = { throw_kw ~ expression ~ ";" }
-throw_kw = _{ "ta" | "tá" | "throw" }
+throw_kw = @{ ("ta" | "tá" | "throw") ~ !ident_cont }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EXPRESSIONS
@@ -347,7 +347,7 @@ optional_chain_op = { "?." }
 // KEYWORDS (Yoruba + English)
 // ═══════════════════════════════════════════════════════════════════════════
 
-import_kw = _{ "iba" | "ìbà" | "import" | "mu" }
+import_kw = @{ ("iba" | "ìbà" | "import" | "mu") ~ !ident_cont }
 from_kw = _{ "lati" | "láti" | "from" }
 var_kw = _{ "ayanmo" | "ayanmọ" | "àyànmọ́" | "variable" | "let" | "var" }
 enum_kw = _{ "iru" | "ìrú" | "enum" }
@@ -358,11 +358,11 @@ else_kw = _{ "bibẹkọ" | "else" }
 while_kw = _{ "nigbati" | "nigba" | "while" }
 for_kw = _{ "fun" | "for" }
 in_kw = _{ "ninu" | "in" }
-return_kw = _{ "pada" | "return" }
+return_kw = @{ ("pada" | "return") ~ !ident_cont }
 break_kw = _{ "da" | "break" }
 continue_kw = _{ "tesiwaju" | "bayan" | "continue" }
 ase_kw = _{ "ase" | "àṣẹ" | "end" }
-match_kw = _{ "yàn" | "yán" | "match" }
+match_kw = @{ ("yàn" | "yán" | "yan" | "match") ~ !ident_cont }
 public_mod = { "gbangba" | "public" | "fi" | "export" }
 async_mod = { async_kw }
 async_kw = _{ "daro" | "async" }

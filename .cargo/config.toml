@@ -47,6 +47,12 @@ rustflags = ["-C", "target-feature=+crt-static"]
 # Optimize for release by default
 # rustflags = ["-C", "opt-level=3"]
 
+[env]
+# Match CI (ci.yml:14): pest's deep debug frames (e.g. a lambda nested in an
+# odu_call) overflow Windows' default test-thread stack in `cargo test`.
+# Stacks are lazily committed, so 32 MB virtual per thread is free on 64-bit.
+RUST_MIN_STACK = "33554432"
+
 [profile.release]
 # Already configured in Cargo.toml, but can add more here
 # strip = true  # Strip debug symbols (smaller binary)

@@ -193,4 +193,18 @@ mod tests {
         assert!(rust_code.contains("compile_error!"));
         assert!(!rust_code.contains("struct __IfaStdBridge"));
     }
+
+    #[test]
+    fn test_for_loop_transpiles_list_str_and_panics_on_non_iterable() {
+        let source = r#"
+        fun ch ninu "ọṣẹ" {
+            Irosu.fo(ch);
+        }
+        "#;
+        let program = parse(source).unwrap();
+        let rust_code = transpile_to_rust(&program);
+        assert!(rust_code.contains("IfaValue::List(items) => items"));
+        assert!(rust_code.contains("IfaValue::Str(s) => s.chars()"));
+        assert!(rust_code.contains("Cannot iterate over"));
+    }
 }

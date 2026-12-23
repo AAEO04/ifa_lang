@@ -926,4 +926,41 @@ mod tests {
             undefs
         );
     }
+
+    #[test]
+    fn test_for_loop_map_warns_non_iterable_while_list_and_str_are_clean() {
+        let map_src = r#"
+            ayanmo m: Map = { "a": 1 };
+            fun k ninu m {
+                Irosu.fo(k);
+            }
+        "#;
+        let map_prog = ifa_parser::parse(map_src).expect("should parse");
+        let map_baba = check_program(&map_prog, "map_for.ifa");
+        assert!(
+            map_baba
+                .diagnostics
+                .iter()
+                .any(|d| d.error.code == "NON_ITERABLE"),
+            "expected NON_ITERABLE warning for Map in for-loop: {:?}",
+            map_baba.diagnostics
+        );
+
+        let ok_src = r#"
+            ayanmo xs: List = [1, 2];
+            ayanmo s: Str = "ọṣẹ";
+            fun x ninu xs { Irosu.fo(x); }
+            fun ch ninu s { Irosu.fo(ch); }
+        "#;
+        let ok_prog = ifa_parser::parse(ok_src).expect("should parse");
+        let ok_baba = check_program(&ok_prog, "ok_for.ifa");
+        assert!(
+            !ok_baba
+                .diagnostics
+                .iter()
+                .any(|d| d.error.code == "NON_ITERABLE"),
+            "List and Str should not trigger NON_ITERABLE: {:?}",
+            ok_baba.diagnostics
+        );
+    }
 }

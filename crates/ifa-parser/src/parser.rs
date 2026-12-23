@@ -237,6 +237,7 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
 
         Rule::import_stmt => {
             let mut inner = pair.into_inner();
+            let _kw = inner.next();
             let path_pair = inner
                 .next()
                 .ok_or_else(|| IfaError::Parse("Import missing path".to_string()))?;
@@ -259,6 +260,7 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
 
             for p in inner {
                 match p.as_rule() {
+                    Rule::import_kw => {}
                     Rule::ident => names.push(p.as_str().to_string()),
                     Rule::module_path => {
                         path = Some(p.into_inner().map(|seg| seg.as_str().to_string()).collect());
@@ -376,8 +378,9 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
         }
 
         Rule::return_stmt => {
-            let inner = pair.into_inner().next();
-            let value = inner.map(parse_expression).transpose()?;
+            let mut inner = pair.into_inner();
+            let _kw = inner.next();
+            let value = inner.next().map(parse_expression).transpose()?;
             Ok(Some(Statement::Return { value, span }))
         }
 
@@ -502,7 +505,7 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
 
         Rule::yield_stmt => {
             let mut inner = pair.into_inner();
-            // Keyword is silent in grammar, so first item IS the expression
+            let _kw = inner.next();
             let duration = parse_expression(
                 inner
                     .next()
@@ -769,6 +772,7 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
 
         Rule::match_stmt => {
             let mut inner = pair.into_inner();
+            let _kw = inner.next();
             let condition = parse_expression(
                 inner
                     .next()
@@ -899,6 +903,7 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
 
         Rule::throw_stmt => {
             let mut inner = pair.into_inner();
+            let _kw = inner.next();
             let expr_pair = inner
                 .next()
                 .ok_or_else(|| IfaError::Parse("Throw missing expression".to_string()))?;
@@ -2013,6 +2018,20 @@ fn merge_spans(a: &ifa_types::ast::Span, b: &ifa_types::ast::Span) -> ifa_types:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_ascii_yan_match_and_ogunda_yan() {
+        let src = r#"
+        yan (x) {
+            1 => { Irosu.fo("one"); }
+            _ => { Irosu.fo("other"); }
+        }
+        ayanmo ys = Ogunda.yan([1, 2, 3], ese(n) { pada n > 1; });
+        ayanmo yansi = 5;
+        "#;
+        let program = parse(src).expect("ASCII yan match + Ogunda.yan + yansi should parse");
+        assert!(matches!(program.statements[0], Statement::Match { .. }));
+    }
 
     #[test]
     fn test_parse_pipeline_operator() {

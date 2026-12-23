@@ -658,23 +658,33 @@ fn check_statement_inner(stmt: &Statement, ctx: &mut LintContext, baba: &mut Bab
             ctx.use_var(var);
 
             // Iterable validation: warn if the expression is statically known
-            // to not be a collection type.
+            // to not be a directly iterable type (List, Str, or Array).
             if let Some(inferred) = infer_expression_type(iterable, ctx) {
-                let is_iterable = matches!(
-                    inferred,
-                    TypeHint::List | TypeHint::Map | TypeHint::Str | TypeHint::Array { .. }
-                );
-                if !is_iterable {
+                if inferred == TypeHint::Map {
                     baba.warning(
                         "NON_ITERABLE",
-                        &format!(
-                            "For loop iterates over '{:?}', which is not a collection type. Expected List, Map, Str, or Array.",
-                            inferred
-                        ),
+                        "Maps are not directly iterable in 'fun' loops; use Ogunda.awon_kokoro(map) to iterate keys.",
                         file,
                         span.line,
                         span.column,
                     );
+                } else {
+                    let is_iterable = matches!(
+                        inferred,
+                        TypeHint::List | TypeHint::Str | TypeHint::Array { .. }
+                    );
+                    if !is_iterable {
+                        baba.warning(
+                            "NON_ITERABLE",
+                            &format!(
+                                "For loop iterates over '{:?}', which is not an iterable type. Expected List, Str, or Array.",
+                                inferred
+                            ),
+                            file,
+                            span.line,
+                            span.column,
+                        );
+                    }
                 }
             }
 

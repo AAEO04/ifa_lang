@@ -1878,6 +1878,11 @@ impl IfaVM {
             let redacted = Self::redact_witness_args(domain_id, method_name, args);
             let replayed =
                 witness.next_replay_event(self.ticks, domain_id, method_name, &redacted)?;
+            if let IfaValue::Str(ref msg) = replayed
+                && let Some(err_msg) = msg.strip_prefix("__ERR__:")
+            {
+                return Err(IfaError::Runtime(err_msg.to_string()));
+            }
             if let IfaValue::Result(ref payload) = replayed
                 && let ResultPayload::Ibi(IfaValue::Str(msg)) = &**payload
                 && let Some(err_msg) = msg.strip_prefix("__ERR__:")
@@ -1923,7 +1928,7 @@ impl IfaVM {
                 }
                 Err(ifa_types::IfaError::Yielded) => {}
                 Err(err) => {
-                    let err_val = IfaValue::ibi(IfaValue::str(format!("__ERR__:{err}")));
+                    let err_val = IfaValue::str(format!("__ERR__:{err}"));
                     witness.record_event_with_redaction(
                         self.ticks,
                         domain_id,
@@ -1962,6 +1967,11 @@ impl IfaVM {
         {
             let redacted = Self::redact_witness_args(domain_id, label, args);
             let replayed = witness.next_replay_event(self.ticks, domain_id, label, &redacted)?;
+            if let IfaValue::Str(ref msg) = replayed
+                && let Some(err_msg) = msg.strip_prefix("__ERR__:")
+            {
+                return Err(IfaError::Runtime(err_msg.to_string()));
+            }
             if let IfaValue::Result(ref payload) = replayed
                 && let ResultPayload::Ibi(IfaValue::Str(msg)) = &**payload
                 && let Some(err_msg) = msg.strip_prefix("__ERR__:")
@@ -2014,7 +2024,7 @@ impl IfaVM {
                 }
                 Err(ifa_types::IfaError::Yielded) => {}
                 Err(err) => {
-                    let err_val = IfaValue::ibi(IfaValue::str(format!("__ERR__:{err}")));
+                    let err_val = IfaValue::str(format!("__ERR__:{err}"));
                     witness.record_event_with_redaction(
                         self.ticks,
                         domain_id,
