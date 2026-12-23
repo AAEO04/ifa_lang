@@ -134,28 +134,52 @@ for fruit in fruits {
 // I like orange</code></pre>
         </div>
 
-        <h3>Iterating with Range</h3>
-        <p>The <code>range</code> function (from Iwori domain) creates number sequences:</p>
+        <div class="note" style="border-left: 3px solid var(--amber); padding: 0.5rem 1rem; margin: 1rem 0; background: rgba(255, 193, 7, 0.06);">
+            <p style="margin: 0.35rem 0;"><strong>What you can iterate:</strong> lists and strings.
+                Maps are <em>not</em> iterable — <code>fun k ninu some_map</code> fails at the first
+                element with <code>Type mismatch: expected Str, got Int</code>, because indexing a map
+                needs a string key. To walk a map, iterate its keys:</p>
+            <pre style="margin: 0.5rem 0 0.25rem;"><code>fun key ninu Ogunda.awon_kokoro(inventory) {
+    Irosu.fo(key + ": " + inventory[key]);
+}
+// Output:
+// apple: 2
+// banana: 3</code></pre>
+        </div>
+
+        <h3>Counted Loops (there is no range())</h3>
+        <p>Ifá-Lang has no <code>range()</code> sequence builder — build the count with a
+            <code>nigbati</code>/<code>while</code> loop:</p>
         <div class="code-example">
             <div class="code-header">
-                <span class="code-title">Range Loop</span>
+                <span class="code-title">Counted Loop</span>
                 <div class="lang-toggle">
                     <button class="toggle-yoruba active" onclick="setLang('yoruba')">Yoruba</button>
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>// Using range() to create number sequences
-ayanmo numbers = range(1, 6);  // [1, 2, 3, 4, 5]
-
-fun n ninu numbers {
-    Irosu.fo("Number: " + n);
-}</code></pre>
-            <pre class="code-english"><code>// Using range() to create number sequences
-let numbers = range(1, 6);  // [1, 2, 3, 4, 5]
-
-for n in numbers {
-    Irosu.println("Number: " + n);
-}</code></pre>
+            <pre class="code-yoruba"><code>ayanmo i = 1;
+nigbati i < 6 {
+    Irosu.fo(i);
+    i += 1;
+}
+// Output:
+// 1
+// 2
+// 3
+// 4
+// 5</code></pre>
+            <pre class="code-english"><code>let i = 1;
+while i < 6 {
+    Irosu.println(i);
+    i += 1;
+}
+// Output:
+// 1
+// 2
+// 3
+// 4
+// 5</code></pre>
         </div>
 
         <h2>Break and Continue</h2>
@@ -175,7 +199,7 @@ for n in numbers {
             <pre class="code-yoruba"><code>ayanmo i = 0;
 
 nigba (i < 10) {
-    ayanmo i = i + 1;
+    i = i + 1;
     
     ti (i == 3) {
         tesiwaju;  // skip 3 (continue)
@@ -191,7 +215,7 @@ nigba (i < 10) {
             <pre class="code-english"><code>let i = 0;
 
 while (i < 10) {
-    let i = i + 1;
+    i = i + 1;
     
     if (i == 3) {
         continue;  // skip 3
@@ -216,8 +240,8 @@ while (i < 10) {
                 </div>
             </div>
             <pre class="code-yoruba"><code>// Multiplication table
-fun i ninu range(1, 4) {
-    fun j ninu range(1, 4) {
+fun i ninu [1, 2, 3] {
+    fun j ninu [1, 2, 3] {
         ayanmo product = i * j;
         Irosu.so(product + " ");
     }
@@ -228,8 +252,8 @@ fun i ninu range(1, 4) {
 // 2 4 6
 // 3 6 9</code></pre>
             <pre class="code-english"><code>// Multiplication table
-for i in range(1, 4) {
-    for j in range(1, 4) {
+for i in [1, 2, 3] {
+    for j in [1, 2, 3] {
         let product = i * j;
         Irosu.print(product + " ");
     }

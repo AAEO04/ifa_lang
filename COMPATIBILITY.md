@@ -4,17 +4,17 @@ Ifá-Lang is designed for **Binary Compatibility** across supported runtimes whe
 
 ## Bytecode Compatibility (.ifab)
 
-The `.ifab` format (Version 1) is the standard for checking compatibility.
+The `.ifab` format (Version 2) is the standard for checking compatibility (`ifa_bytecode::format::VERSION`).
 
 ### Supported Runtimes
 
 | Feature | ifa-vm (Desktop/Server) | ifa-embedded (Microcontrollers) | ifa-wasm (Browser) |
 |---------|-------------------------|---------------------------------|--------------------|
-| **OpCodes** | Full Support | ~95% Support (No File/Net/OS) | ~90% (No File/OS direct) |
-| **Types** | Dynamic (All) | 32-bit Integer/Float Optimized | Dynamic (All) |
-| **Strings** | Full Unicode | UTF-8 Stored, Streamed Access | Full Unicode |
+| **OpCodes** | Full Support | Strict `no_std` subset | Core subset (no native FS/OS) |
+| **Types** | Dynamic (All) | Primitives + fixed-capacity Lists (no Maps/closures/try-catch) | Dynamic (All) |
+| **Strings** | Full Unicode | UTF-8 / flash-interned strings | Full Unicode |
 | **Lists** | `Vec<T>` | `heapless::Vec` (Fixed Capacity) | `Vec<T>` |
-| **Maps** | `HashMap` | Bounded `BTreeMap` | `HashMap` |
+| **Maps** | `HashMap` | Rejected by Babalawo `target_check` | `HashMap` |
 
 ### Breaking Changes
 - **Embedded**: Code dealing with `File`, `Network`, or `Process` APIs will result in a runtime error (`ErrorCode::NotImplemented`) on embedded devices unless using specific HAL bridges.

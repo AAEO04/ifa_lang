@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>5. Your first program — The Ifá-Lang Book</title>
+    <meta name="description" content="Your first Ifá-Lang program line by line: running it, what goes to stdout versus stderr, exit codes, the three output methods, comment styles, and what ifa run actually does.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .maturity.planned { border-style: dashed; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">hello.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>5. Your first program</h1>
+                <p class="subtitle">One line of source, four comment styles, and exactly what happens when you run it</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> Both listings are
+                fixtures under <code>tests/book_examples/vol1/</code>; their output is compared byte-for-byte in CI,
+                and the terminal sessions below are the real interleaved output of <code>ifa run</code>. The
+                <strong>▶ Run</strong> buttons execute the same source in your browser (WASM) — an extra affordance,
+                not the verified expectation.
+            </div>
+
+            <h2 class="section-header">5.1 The program</h2>
+            <p>Here is the entire program. Save it as <code>hello.ifa</code>:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">hello.ifa</span></div>
+                <pre><code>// hello.ifa — comment styles: // /* */ and #
+Irosu.fo("Kaabo, Ifá!");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>Kaabo, Ifá!</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch05_hello.ifa</p>
+
+            <p>Line by line:</p>
+            <ul>
+                <li><code>// hello.ifa …</code> is a line comment — the parser skips it entirely
+                    (<span class="source">grammar.pest:418-423,427</span>).</li>
+                <li><code>Irosu</code> is the output domain, one of the sixteen Odù domains, registered as
+                    <strong>domain 4</strong> (<span class="source">vm_registry.rs:168</span>).</li>
+                <li><code>.fo(…)</code> prints a value followed by a newline to stdout; its English alias is
+                    <code>println</code> (<span class="source">vm_registry.rs:1697</span>).</li>
+                <li><code>"Kaabo, Ifá!"</code> is a UTF-8 string literal — non-ASCII text is first-class
+                    (<span class="source">grammar.pest:410</span>).</li>
+                <li>The <code>;</code> terminates the statement. Top-level statements run in order; the CLI reports
+                    how many parsed as <code>Parsed 1 statements</code>.</li>
+            </ul>
+
+            <h2 class="section-header">5.2 Run it</h2>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run hello.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: hello.ifa
+
+Parsed 1 statements
+---
+
+Kaabo, Ifá!
+
+---
+Program completed successfully</code>
+            </div>
+
+            <p>What you just saw is two streams mixed together, and the split matters for scripting:</p>
+            <table class="field-table">
+                <tr><th>Stream</th><th>Carries</th><th>Source</th></tr>
+                <tr><td>stdout</td><td>Your program's output — everything <code>Irosu.fo</code>/<code>Irosu.so</code>
+                    writes — plus the VM's result value when there is one</td>
+                    <td class="source">main.rs:2203-2205</td></tr>
+                <tr><td>stderr</td><td>Everything the CLI says about itself: the version banner,
+                    <code>Running:</code>, <code>Parsed N statements</code>, the <code>---</code> markers,
+                    <code>Program completed successfully</code> — and <code>Irosu.kigbe</code> errors</td>
+                    <td class="source">main.rs:2034-2036, 2123-2125, 2206-2208</td></tr>
+            </table>
+            <p>So <code>ifa run hello.ifa 2&gt;/dev/null</code> (or <code>2&gt;$null</code> in PowerShell) leaves you
+                with exactly your program's output — the trick the book's own test harness relies on
+                (<span class="source">book_examples.rs:49-61</span>).</p>
+
+            <p><strong>Exit codes:</strong> a clean run exits <code>0</code>. If Babalawo rejects the program, the
+                process exits <code>1</code> <em>before</em> anything executes
+                (<span class="source">main.rs:2141-2143</span>); a runtime error prints
+                <code>Runtime error: …</code> and exits <code>1</code>
+                (<span class="source">main.rs:2213-2218</span>). Fixtures can pin this with
+                <code># expect-exit:</code> (<span class="source">book_examples.rs:40-46</span>).</p>
+
+            <h2 class="section-header">5.3 Check before you run</h2>
+            <p>Parsing plus the Babalawo static analysis takes milliseconds and executes nothing:</p>
+            <div class="output">
+                <div class="output-label">$ ifa check hello.ifa</div>
+                <code>🔍 Checking syntax of hello.ifa...
+✅ No syntax or static analysis errors found in hello.ifa</code>
+            </div>
+            <p class="source">Exit code 0; the full command set is in chapter 4, §4.1.</p>
+
+            <h2 class="section-header">5.4 Three ways to print</h2>
+            <p>The output domain offers three methods (each with an English alias). This fixture uses all of
+                them:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch05_output.ifa</span></div>
+                <pre><code>Irosu.fo("Line 1");
+Irosu.so("Hello, ");
+Irosu.so("World!");
+Irosu.fo("");
+Irosu.kigbe("this line goes to stderr");
+Irosu.fo(42);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch05_output.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch05_output.ifa
+
+Parsed 6 statements
+---
+
+Line 1
+Hello, World!
+[ERROR] this line goes to stderr
+42
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch05_output.ifa</p>
+
+            <table class="field-table">
+                <tr><th>Method</th><th>Alias</th><th>Writes</th><th>Newline?</th><th>Source</th></tr>
+                <tr><td><code>Irosu.fo(v)</code></td><td><code>println</code></td><td>stdout</td>
+                    <td>yes — <code>fo("")</code> prints just a newline (used above to end the
+                        <code>so</code> line)</td><td class="source">vm_registry.rs:1697</td></tr>
+                <tr><td><code>Irosu.so(v)</code></td><td><code>print</code></td><td>stdout</td>
+                    <td>no — that is why <code>Hello,</code> and <code>World!</code> share one line</td>
+                    <td class="source">vm_registry.rs:1704</td></tr>
+                <tr><td><code>Irosu.kigbe(v)</code></td><td><code>error</code></td>
+                    <td>stderr, prefixed <code>[ERROR] </code></td><td>yes</td>
+                    <td class="source">vm_registry.rs:1734</td></tr>
+            </table>
+            <p>Because <code>kigbe</code> writes to stderr, it never pollutes stdout — you can fail loudly from a
+                script while keeping your output stream clean.</p>
+
+            <h2 class="section-header">5.5 Comments</h2>
+            <p>Four comment styles exist; all four run in the program below:</p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">comments.ifa</span></div>
+                <pre><code>// line comment
+/* block
+   comment */
+/// doc comment
+# hash comment
+Irosu.fo("Kaabo, Ifá!");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>Kaabo, Ifá!</code>
+            </div>
+            <p class="source">grammar.pest:418-428 — <code>//</code> (:427), <code>/* */</code> (:426),
+                <code>///</code> doc (:425), <code>#</code> (:428)</p>
+            <div class="banner">
+                <strong>One grammar wart:</strong> a <code>#</code> comment may not <em>begin</em> with
+                <code>[</code>, <code>opon</code>, <code>Opon</code>, <code>mem</code>, <code>ori</code> or
+                <code>Ori</code> — those beginnings are reserved by the lexer
+                (<span class="source">grammar.pest:428</span>). Start the comment with a space if you need one.
+                This is also the comment style the book's fixtures use for their
+                <code># expect:</code> directives (<span class="source">book_examples.rs:9-10</span>).
+            </div>
+
+            <h2 class="section-header">5.6 What <code>ifa run</code> actually does</h2>
+            <ol>
+                <li>Reads the source file (<span class="source">main.rs:2116-2117</span>).</li>
+                <li>Parses it to statements (<span class="source">main.rs:2120-2121</span>) — this is where
+                    <code>Parsed N statements</code> comes from (<span class="source">main.rs:2123</span>).</li>
+                <li>Runs Babalawo static analysis and the compiler <em>in parallel</em>
+                    (<span class="source">main.rs:2128-2138</span>).</li>
+                <li>Two gates before execution: a Babalawo rejection exits <code>1</code>
+                    (<span class="source">main.rs:2141-2143</span>); a compile error surfaces as
+                    <code>Compilation error: …</code> (<span class="source">main.rs:2145-2146</span>).</li>
+                <li>Executes the bytecode on <code>IfaVM</code> under a capability set
+                    (<span class="source">main.rs:2187-2199</span>). By default that set grants stdio
+                    (<span class="source">main.rs:2046</span>), read access to the program's own directory
+                    (<span class="source">main.rs:2049-2055</span>), and intersects with any capabilities the
+                    file's manifest declares (<span class="source">main.rs:2109-2111</span>) — deny by default
+                    beyond that (chapter 1).</li>
+                <li>Prints the closing <code>---</code> marker and
+                    <code>Program completed successfully</code> on stderr
+                    (<span class="source">main.rs:2201-2208</span>).</li>
+            </ol>
+
+            <h2 class="section-header">5.7 How this chapter stays honest</h2>
+            <p>Both listings above are executable fixtures. The <code>book_examples</code> test target runs every
+                <code>.ifa</code> file under <code>tests/book_examples/</code> through the real
+                <code>ifa run</code> binary and compares stdout <em>exactly</em> against the
+                <code># expect:</code> lines (<span class="source">book_examples.rs:1-11, 87-150</span>). If a
+                future release changes any output on this page, the book build fails.</p>
+
+            <div class="chapter-nav">
+                <a href="ch04-development-environment.html">← 4. Development Environment</a>
+                <span style="color: var(--text-dim);">6. The 20-minute tour (planned)</span>
+            </div>
+
+            <footer class="book-meta">
+                <p><strong>Sources for this chapter:</strong> crates/ifa-parser/src/grammar.pest:410,418-428 ·
+                    crates/ifa-std/src/vm_registry.rs:168,1697,1704,1734 ·
+                    crates/ifa-cli/src/main.rs:2034-2036,2046,2049-2055,2109-2111,2116-2123,2128-2146,2201-2218 ·
+                    crates/ifa-cli/tests/book_examples.rs:1-11,40-46,49-61,87-150</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> ·
+                    examples: <code>tests/book_examples/vol1/ch05_hello.ifa</code>,
+                    <code>tests/book_examples/vol1/ch05_output.ifa</code> · updated 2026-12-22</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

@@ -489,6 +489,42 @@ fn collect_definitions(stmt: &Statement, ctx: &mut LintContext) {
             }
             ctx.imports.insert(path.join("."));
         }
+        Statement::Ebo {
+            body: Some(stmts), ..
+        } => {
+            for s in stmts {
+                collect_definitions(s, ctx);
+            }
+        }
+        Statement::Defer { body, .. } | Statement::Ailewu { body, .. } => {
+            for s in body {
+                collect_definitions(s, ctx);
+            }
+        }
+        Statement::Match { arms, .. } => {
+            for arm in arms {
+                for s in &arm.body {
+                    collect_definitions(s, ctx);
+                }
+            }
+        }
+        Statement::IwaDef(def) => {
+            ctx.define_var(&def.name, def.span.clone(), Visibility::Public);
+            for method in &def.methods {
+                for param in &method.params {
+                    if let Some(th) = &param.type_hint {
+                        ctx.define_var_typed(
+                            &param.name,
+                            th.clone(),
+                            method.span.clone(),
+                            Visibility::Private,
+                        );
+                    } else {
+                        ctx.define_var(&param.name, method.span.clone(), Visibility::Private);
+                    }
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -851,5 +887,43 @@ mod tests {
             })
             .unwrap();
         handle.join().unwrap();
+    }
+
+    #[test]
+    fn test_nested_ebo_and_match_vardecl_no_undefined_var() {
+        let src = r#"
+            ese main() {
+                ebo "tx" {
+                    ayanmo local_in_ebo = 42;
+                    Irosu.fo(local_in_ebo);
+                }
+                yàn (1) {
+                    1 => {
+                        ayanmo local_in_match = 7;
+                        Irosu.fo(local_in_match);
+                    }
+                    _ => {}
+                }
+                ayanmo items = [1, 2, 3];
+                ayanmo mapped = Ogunda.yi_pada(items, ese(x) {
+                    ayanmo doubled = x * 2;
+                    doubled = doubled + 1;
+                    pada doubled;
+                });
+                Irosu.fo(mapped);
+            }
+        "#;
+        let program = ifa_parser::parse(src).expect("should parse");
+        let baba = check_program(&program, "test.ifa");
+        let undefs: Vec<_> = baba
+            .diagnostics
+            .iter()
+            .filter(|d| d.error.code == "UNDEFINED_VARIABLE")
+            .collect();
+        assert!(
+            undefs.is_empty(),
+            "nested ebo/match declarations should not trigger UNDEFINED_VARIABLE: {:?}",
+            undefs
+        );
     }
 }

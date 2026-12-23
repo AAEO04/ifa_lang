@@ -1152,6 +1152,9 @@ fn parse_expression_inner(pair: pest::iterators::Pair<Rule>) -> IfaResult<Expres
 
                 // Now `current` is the atom (or anything else that `factor` allows at end, which is `atom`)
                 let mut expr = parse_expression(current)?;
+                for op_pair in inner {
+                    expr = apply_factor_postfix(expr, op_pair)?;
+                }
 
                 // Apply ops in reverse (right-to-left association)
                 // ex: -*p  ->  -(*(p))
@@ -1172,10 +1175,8 @@ fn parse_expression_inner(pair: pest::iterators::Pair<Rule>) -> IfaResult<Expres
             let mut left = parse_expression(first)?;
 
             while let Some(op_pair) = inner.next() {
-                // Check for postfix `?` (try_op) — not a binary infix, just a postfix marker.
-                if op_pair.as_rule() == Rule::try_op {
-                    let new_span = merge_spans(&left.span, &make_span(&op_pair));
-                    left = Expression::new(ExprKind::Try(Box::new(left)), new_span);
+                if matches!(op_pair.as_rule(), Rule::try_op | Rule::postfix_op) {
+                    left = apply_factor_postfix(left, op_pair)?;
                     continue;
                 }
                 if let Some(right_pair) = inner.next() {
@@ -1902,6 +1903,104 @@ fn desugar_pipeline(lhs: Expression, rhs: Expression) -> IfaResult<Expression> {
     }
 }
 
+fn apply_factor_postfix(
+    expr: Expression,
+    op_pair: pest::iterators::Pair<'_, Rule>,
+) -> IfaResult<Expression> {
+    let op_span = make_span(&op_pair);
+    let new_span = merge_spans(&expr.span, &op_span);
+    match op_pair.as_rule() {
+        Rule::try_op => Ok(Expression::new(ExprKind::Try(Box::new(expr)), new_span)),
+        Rule::postfix_op => {
+            let inner_op = op_pair
+                .into_inner()
+                .next()
+                .ok_or_else(|| IfaError::Parse("Empty postfix operator".into()))?;
+            match inner_op.as_rule() {
+                Rule::postfix_index => {
+                    let mut parts = inner_op.into_inner();
+                    let next_pair = parts.next().ok_or_else(|| {
+                        IfaError::Parse("Postfix index missing expression".into())
+                    })?;
+                    let (is_optional, idx_pair) = if next_pair.as_rule() == Rule::optional_chain_op
+                    {
+                        (
+                            true,
+                            parts.next().ok_or_else(|| {
+                                IfaError::Parse("Postfix index missing expression after ?.".into())
+                            })?,
+                        )
+                    } else {
+                        (false, next_pair)
+                    };
+                    let index = parse_expression(idx_pair)?;
+                    Ok(Expression::new(
+                        ExprKind::Index {
+                            object: Box::new(expr),
+                            index: Box::new(index),
+                            is_optional,
+                        },
+                        new_span,
+                    ))
+                }
+                Rule::postfix_method => {
+                    let mut parts = inner_op.into_inner();
+                    let op = parts
+                        .next()
+                        .ok_or_else(|| IfaError::Parse("Postfix method missing operator".into()))?;
+                    let is_optional = op.as_str() == "?.";
+                    let method = parts
+                        .next()
+                        .ok_or_else(|| IfaError::Parse("Postfix method missing name".into()))?
+                        .as_str()
+                        .to_string();
+                    let mut args = Vec::new();
+                    if let Some(args_pair) = parts.next() {
+                        for arg in args_pair.into_inner() {
+                            args.push(parse_expression(arg)?);
+                        }
+                    }
+                    Ok(Expression::new(
+                        ExprKind::MethodCall {
+                            object: Box::new(expr),
+                            method,
+                            args,
+                            is_optional,
+                        },
+                        new_span,
+                    ))
+                }
+                Rule::postfix_field => {
+                    let mut parts = inner_op.into_inner();
+                    let op = parts
+                        .next()
+                        .ok_or_else(|| IfaError::Parse("Postfix field missing operator".into()))?;
+                    let is_optional = op.as_str() == "?.";
+                    let name = parts
+                        .next()
+                        .ok_or_else(|| IfaError::Parse("Postfix field missing name".into()))?
+                        .as_str()
+                        .to_string();
+                    Ok(Expression::new(
+                        ExprKind::Get {
+                            object: Box::new(expr),
+                            name,
+                            is_optional,
+                        },
+                        new_span,
+                    ))
+                }
+                other => Err(IfaError::Parse(format!(
+                    "Unexpected postfix rule: {other:?}"
+                ))),
+            }
+        }
+        other => Err(IfaError::Parse(format!(
+            "Unexpected factor postfix rule: {other:?}"
+        ))),
+    }
+}
+
 fn merge_spans(a: &ifa_types::ast::Span, b: &ifa_types::ast::Span) -> ifa_types::ast::Span {
     ifa_types::ast::Span {
         start: std::cmp::min(a.start, b.start),
@@ -1988,5 +2087,25 @@ mod tests {
             })
             .unwrap();
         handle.join().unwrap();
+    }
+
+    #[test]
+    fn test_identifiers_starting_with_keyword_literals() {
+        let src = r#"
+            ayanmo otito_ni = 1;
+            ayanmo otito_x = 2;
+            ayanmo otitox = 3;
+            ayanmo iro_x = 4;
+            ayanmo true_flag = otito;
+            ayanmo false_flag = iro;
+            ayanmo null_ptr = ofo;
+            ayanmo nil_val = null;
+            ayanmo and_gate = ati_x;
+            ayanmo or_gate = tabi_y;
+            ayanmo not_gate = kii_z;
+            ayanmo r = otito_ni + otito_x + otitox + iro_x + and_gate + or_gate + not_gate;
+        "#;
+        let program = parse(src).expect("identifiers with literal prefixes must parse");
+        assert_eq!(program.statements.len(), 12);
     }
 }

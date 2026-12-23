@@ -242,7 +242,7 @@ pub fn spawn_actor_with_fuel(
 
         let init_fn_safe = match init_fn {
             IfaValue::Fn(f) => Ok(f),
-            IfaValue::Closure(c) => Ok(c.fn_data.clone()), // Support isolated closures
+            IfaValue::Closure(c) => Ok(c.borrow().fn_data.clone()), // Support isolated closures
             _ => Err(IfaError::Runtime(
                 "Actor must be spawned with a bytecode function or closure".into(),
             )),
@@ -301,12 +301,12 @@ pub fn transfer_resources(
             }
         }
         IfaValue::List(l) => {
-            for v in l.iter() {
+            for v in l.borrow().iter() {
                 transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id);
             }
         }
         IfaValue::Map(m) => {
-            for v in m.values() {
+            for v in m.borrow().values() {
                 transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id);
             }
         }
@@ -407,7 +407,7 @@ async fn actor_loop(
     let mut safe_vm = SafeVmWrapper({
         let mut vm = IfaVM::new();
         vm.actor_id = Some(id);
-        vm.registry = registry;
+        vm.registry = registry.map(Arc::from);
         vm.resource_registry = resource_registry;
         vm.fuel = child_fuel;
         vm

@@ -47,6 +47,8 @@ pub enum MoveState {
 pub struct MoveTracker {
     /// Current move state per variable name.
     state: HashMap<String, MoveState>,
+    /// Exact `(start, end)` spans of identifier expressions proven to be moved.
+    moved_spans: HashSet<(usize, usize)>,
 }
 
 impl MoveTracker {
@@ -63,6 +65,24 @@ impl MoveTracker {
     pub fn record_move(&mut self, name: &str, line: usize, col: usize) {
         self.state
             .insert(name.to_string(), MoveState::Moved { line, col });
+    }
+
+    /// Record a definitive move of `name` along with the identifier's byte span.
+    pub fn record_move_span(
+        &mut self,
+        name: &str,
+        line: usize,
+        col: usize,
+        start: usize,
+        end: usize,
+    ) {
+        self.record_move(name, line, col);
+        self.moved_spans.insert((start, end));
+    }
+
+    /// Byte spans `(start, end)` of identifier expressions proven to be moved.
+    pub fn moved_spans(&self) -> &HashSet<(usize, usize)> {
+        &self.moved_spans
     }
 
     /// Check a use of `name`. Returns an error description if the variable
@@ -119,7 +139,12 @@ impl MoveTracker {
             merged.insert(key.clone(), new_state);
         }
 
-        Self { state: merged }
+        let mut moved_spans = then_tracker.moved_spans.clone();
+        moved_spans.extend(&else_tracker.moved_spans);
+        Self {
+            state: merged,
+            moved_spans,
+        }
     }
 
     /// Apply states from another tracker into self (used after merge).
@@ -127,12 +152,14 @@ impl MoveTracker {
         for (k, v) in &other.state {
             self.state.insert(k.clone(), v.clone());
         }
+        self.moved_spans.extend(&other.moved_spans);
     }
 
     /// Clone the current tracker snapshot for branch analysis.
     pub fn snapshot(&self) -> Self {
         Self {
             state: self.state.clone(),
+            moved_spans: self.moved_spans.clone(),
         }
     }
 

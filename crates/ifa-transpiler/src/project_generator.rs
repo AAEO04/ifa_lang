@@ -20,6 +20,7 @@ pub struct ProjectConfig {
     pub needs_rand: bool,
     pub needs_ifa_std: bool,
     pub needs_ifa_vm: bool,
+    pub ifa_std_features: Vec<String>,
 }
 
 impl Default for ProjectConfig {
@@ -31,8 +32,34 @@ impl Default for ProjectConfig {
             needs_rand: false,
             needs_ifa_std: false,
             needs_ifa_vm: false,
+            ifa_std_features: Vec::new(),
         }
     }
+}
+
+fn infer_ifa_std_features<'a>(
+    rust_code: &str,
+    external_modules: impl Iterator<Item = &'a String>,
+) -> Vec<String> {
+    let ext: Vec<&str> = external_modules.map(String::as_str).collect();
+    let has = |needle: &str| rust_code.contains(needle) || ext.iter().any(|c| c.contains(needle));
+    let mut features = Vec::new();
+    if has("ifa_std::odu::irete") {
+        features.push("crypto".to_string());
+    }
+    if has("ifa_std::odu::otura") {
+        features.push("network".to_string());
+    }
+    if has("ifa_std::odu::odi") && (has("sqlite") || has("db_")) {
+        features.push("database".to_string());
+    }
+    if has("ifa_std::odu::osa") {
+        features.push("async_runtime".to_string());
+    }
+    if has("ifa_std::odu::ose") {
+        features.push("tui".to_string());
+    }
+    features
 }
 
 /// Generate a complete Cargo project from an Ifá program
@@ -60,6 +87,11 @@ pub fn generate_project(
             .external_modules
             .values()
             .any(|c| c.contains("ifa_vm::"));
+    let ifa_std_features = if needs_ifa_std {
+        infer_ifa_std_features(&rust_code, transpiler.external_modules.values())
+    } else {
+        Vec::new()
+    };
     let config = ProjectConfig {
         name: project_name.to_string(),
         needs_tokio: transpiler.needs_tokio,
@@ -67,6 +99,7 @@ pub fn generate_project(
         needs_rand: transpiler.needs_rand,
         needs_ifa_std,
         needs_ifa_vm,
+        ifa_std_features,
     };
 
     // Generate Cargo.toml
@@ -113,6 +146,11 @@ pub fn generate_project_with_types(
             .external_modules
             .values()
             .any(|c| c.contains("ifa_vm::"));
+    let ifa_std_features = if needs_ifa_std {
+        infer_ifa_std_features(&rust_code, transpiler.external_modules.values())
+    } else {
+        Vec::new()
+    };
     let config = ProjectConfig {
         name: project_name.to_string(),
         needs_tokio: transpiler.needs_tokio,
@@ -120,6 +158,7 @@ pub fn generate_project_with_types(
         needs_rand: transpiler.needs_rand,
         needs_ifa_std,
         needs_ifa_vm,
+        ifa_std_features,
     };
 
     // Generate Cargo.toml
@@ -167,15 +206,28 @@ fn generate_cargo_toml(config: &ProjectConfig) -> String {
     }
 
     if config.needs_ifa_std {
-        deps.push(format!(
-            "ifa-std = {{ path = \"{}\" }}",
-            crate_path_str("ifa-std")
-        ));
+        if config.ifa_std_features.is_empty() {
+            deps.push(format!(
+                "ifa-std = {{ path = \"{}\", default-features = false }}",
+                crate_path_str("ifa-std")
+            ));
+        } else {
+            let feats = config
+                .ifa_std_features
+                .iter()
+                .map(|f| format!("\"{f}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            deps.push(format!(
+                "ifa-std = {{ path = \"{}\", default-features = false, features = [{feats}] }}",
+                crate_path_str("ifa-std")
+            ));
+        }
     }
 
     if config.needs_ifa_vm {
         deps.push(format!(
-            "ifa-vm = {{ path = \"{}\" }}",
+            "ifa-vm = {{ path = \"{}\", default-features = false }}",
             crate_path_str("ifa-vm")
         ));
     }
@@ -234,6 +286,20 @@ mod tests {
         assert!(config.needs_ifa_std);
         let cargo_toml = fs::read_to_string(dir.join("Cargo.toml")).unwrap();
         assert!(cargo_toml.contains("ifa-std = { path ="));
+        assert!(cargo_toml.contains("default-features = false"));
+        assert!(!cargo_toml.contains("features = ["));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn generate_project_prunes_ifa_std_features() {
+        let crypto_toml = generate_cargo_toml(&ProjectConfig {
+            name: "crypto_proj".to_string(),
+            needs_ifa_std: true,
+            ifa_std_features: vec!["crypto".to_string()],
+            ..Default::default()
+        });
+        assert!(crypto_toml.contains("default-features = false, features = [\"crypto\"]"));
+        assert!(!crypto_toml.contains("network"));
     }
 }

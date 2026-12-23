@@ -161,4 +161,36 @@ mod tests {
             "expected raw backslash escapes preserved via Debug formatting:\n{rust_code}"
         );
     }
+
+    #[test]
+    fn test_std_bridge_fallback_for_registered_odu_methods() {
+        let source = r#"
+        ayanmo st = Odi.ipo("Cargo.toml");
+        ayanmo q = Obara.big_div("100", "3");
+        ayanmo h = Irete.sha256("hello");
+        Irosu.fo_asise("warn");
+        "#;
+        let program = parse(source).unwrap();
+        let rust_code = transpile_to_rust(&program);
+
+        assert!(rust_code.contains("crate::__ifa_call_odu("));
+        assert!(rust_code.contains("struct __IfaStdBridge"));
+        assert!(rust_code.contains("eprintln!(\"{}\","));
+        assert!(
+            !rust_code.contains("DefaultHasher"),
+            "Irete.sha256 must route through real StdRegistry SHA-256, not DefaultHasher"
+        );
+        assert!(!rust_code.contains("compile_error!"));
+    }
+
+    #[test]
+    fn test_unregistered_odu_method_still_emits_compile_error() {
+        let source = r#"
+        ayanmo bad = Odi.nonexistent_method_xyz("a");
+        "#;
+        let program = parse(source).unwrap();
+        let rust_code = transpile_to_rust(&program);
+        assert!(rust_code.contains("compile_error!"));
+        assert!(!rust_code.contains("struct __IfaStdBridge"));
+    }
 }

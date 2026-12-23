@@ -54,7 +54,8 @@ pub fn format(source: &str, config: FormatterConfig) -> String {
                 is_start_of_line = true;
             }
             Token::Comment(_c) => {
-                if !is_start_of_line && !formatted.ends_with(' ') {
+                if !formatted.is_empty() && !formatted.ends_with('\n') && !formatted.ends_with(' ')
+                {
                     formatted.push(' ');
                 }
                 formatted.push_str(original_text);
@@ -150,18 +151,38 @@ pub fn format(source: &str, config: FormatterConfig) -> String {
             | Token::Pub
             | Token::Private => {
                 formatted.push_str(original_text);
-                formatted.push(' '); // Keywords usually followed by space
+                if let Some(next) = iter.peek()
+                    && !matches!(
+                        next.value,
+                        Token::Semicolon
+                            | Token::Comma
+                            | Token::RParen
+                            | Token::RBracket
+                            | Token::Newline
+                    )
+                {
+                    formatted.push(' ');
+                }
             }
 
-            // Literals / Identifiers
+            // Literals / Identifiers / Unlisted keywords
             _ => {
                 formatted.push_str(original_text);
-                // Check next token to see if we need a space (e.g. ident followed by ident? shouldn't happen)
-                // ident followed by brace?
                 if let Some(next) = iter.peek() {
-                    // Space before opening brace if not already handled
-                    if matches!(next.value, Token::LBrace) && !matches!(token, Token::LParen) {
-                        // e.g. "if x {" -> "if x {"
+                    let next_text = &source[next.span.clone()];
+                    let cur_ends_word = original_text
+                        .chars()
+                        .last()
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '"');
+                    let next_starts_word = next_text
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '"');
+                    if (ifa_parser::is_keyword(original_text)
+                        && !matches!(next_text, ";" | "," | ")" | "]" | "." | "\n" | "\r\n"))
+                        || (cur_ends_word && next_starts_word)
+                    {
+                        formatted.push(' ');
                     }
                 }
             }
@@ -203,5 +224,48 @@ mod tests {
         let input = "ayanmo x = 1; # initial value\nx += 1;";
         let expected = "ayanmo x = 1; # initial value\nx += 1;\n";
         assert_eq!(format(input, FormatterConfig::default()), expected);
+    }
+
+    #[test]
+    fn test_format_is_idempotent() {
+        let samples = [
+            "ti x>5{Irosu.fo(1);}else{Irosu.fo(2);}",
+            "ese add(a,b){pada a+b;}",
+            "ayanmo x = 1; # comment\nx += 2;",
+            "gbiyanju{Irosu.fo(1);}gba(e){Irosu.fo(e);}nipari{Irosu.fo(2);}",
+            "nigbati i < 5 { Irosu.fo(i); }",
+            "fun i ninu [1, 2, 3] { Irosu.fo(i); }",
+        ];
+        for src in samples {
+            let once = format(src, FormatterConfig::default());
+            let twice = format(&once, FormatterConfig::default());
+            assert_eq!(once, twice, "formatter must be idempotent on:\n{src}");
+        }
+    }
+
+    #[test]
+    fn test_format_preserves_nigbati_and_fun_ninu_headers() {
+        let while_src = "nigbati i<5{Irosu.fo(i);}";
+        let while_fmt = format(while_src, FormatterConfig::default());
+        assert_eq!(while_fmt, "nigbati i < 5 {\n    Irosu.fo(i);\n}\n");
+        assert!(
+            ifa_parser::parse(&while_fmt).is_ok(),
+            "formatted nigbati loop must parse:\n{while_fmt}"
+        );
+
+        let for_src = "fun i ninu [1,2,3]{Irosu.fo(i);}";
+        let for_fmt = format(for_src, FormatterConfig::default());
+        assert_eq!(for_fmt, "fun i ninu [1, 2, 3] {\n    Irosu.fo(i);\n}\n");
+        assert!(
+            ifa_parser::parse(&for_fmt).is_ok(),
+            "formatted fun..ninu loop must parse:\n{for_fmt}"
+        );
+    }
+
+    #[test]
+    fn test_format_column_zero_comment_and_bare_return() {
+        let src = "# top comment\nese f() {\npada;\n}\n";
+        let out = format(src, FormatterConfig::default());
+        assert_eq!(out, "# top comment\nese f() {\n    pada;\n}\n");
     }
 }

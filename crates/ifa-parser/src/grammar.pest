@@ -191,8 +191,8 @@ match_pattern = {
     | list_pattern
     | variant_pattern
     | range_pattern
-    | literal_pattern
     | wildcard_pattern
+    | literal_pattern
 }
 result_pattern = { result_tag ~ "(" ~ result_binding ~ ")" }
 result_tag = { "Ire" | "ire" | "Ibi" | "ibi" }
@@ -250,7 +250,11 @@ arith_expr = { term ~ ((add_op | sub_op) ~ term)* }
 term = { pow_expr ~ ((mul_op | div_op | mod_op) ~ pow_expr)* }
 pow_expr = { factor ~ (pow_op ~ factor)* }
 // Postfix `?` (error propagation, §12.3) binds tightly to its atom.
-factor = { unary_op* ~ atom ~ try_op? }
+factor = { unary_op* ~ atom ~ postfix_op* ~ try_op? }
+postfix_op = { postfix_index | postfix_method | postfix_field }
+postfix_index = { optional_chain_op? ~ "[" ~ expression ~ "]" }
+postfix_method = { chain_op ~ ident ~ "(" ~ arguments? ~ ")" }
+postfix_field = { chain_op ~ ident }
 try_op = { "?" }
 
 atom = {
@@ -330,12 +334,12 @@ div_op = { "/" }
 mod_op = { "%" }
 pow_op = { "**" }
 null_coalesce_op = { "??" }
-unary_op = { "+" | "-" | ("&" ~ mut_keyword) | "&" | "*" }
+unary_op = { "+" | "-" | not_op | ("&" ~ mut_keyword) | "&" | "*" }
 
 comp_op = { "==" | "!=" | "<=" | ">=" | "<" | ">" }
-and_op = { "&&" | "ati" | "and" }
-or_op = { "||" | "tabi" | "or" }
-not_op = { "!" | "kii" | "not" }
+and_op = @{ "&&" | (("ati" | "and") ~ !ident_cont) }
+or_op = @{ "||" | (("tabi" | "or") ~ !ident_cont) }
+not_op = @{ "!" | (("kii" | "not") ~ !ident_cont) }
 chain_op = { "." | "?." }
 optional_chain_op = { "?." }
 
@@ -400,7 +404,8 @@ odu_name = @{
 // TERMINALS
 // ═══════════════════════════════════════════════════════════════════════════
 
-ident = @{ (ASCII_ALPHA | "_" | '\u{0080}'..'\u{FFFF}') ~ (ASCII_ALPHANUMERIC | "_" | '\u{0080}'..'\u{FFFF}')* }
+ident_cont = _{ ASCII_ALPHANUMERIC | "_" | '\u{0080}'..'\u{FFFF}' }
+ident = @{ (ASCII_ALPHA | "_" | '\u{0080}'..'\u{FFFF}') ~ ident_cont* }
 number = @{
     ("0x" ~ (ASCII_HEX_DIGIT | "_")+)
     | ("0b" ~ (ASCII_BIN_DIGIT | "_")+)
@@ -410,8 +415,8 @@ string = @{
     "\"" ~ ( (!("\"" | "\\") ~ ANY) | ("\\" ~ ANY) )* ~ "\""
     | "'" ~ ( (!("'" | "\\") ~ ANY) | ("\\" ~ ANY) )* ~ "'"
 }
-boolean = { "true" | "false" | "otito" | "iro" }
-nil = { "ofo" | "null" | "nil" }
+boolean = @{ ("true" | "false" | "otito" | "iro") ~ !ident_cont }
+nil = @{ ("ofo" | "null" | "nil") ~ !ident_cont }
 
 // Comments - multiple styles supported
 COMMENT = _{

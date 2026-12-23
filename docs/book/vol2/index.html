@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Volume II — The Language Reference — The Ifá-Lang Book</title>
+    <meta name="description" content="Volume II of the Ifá-Lang Book: generated language reference. Planned.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .maturity.planned { border-style: dashed; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .toc { list-style: none; padding-left: 0; }
+        .toc li { padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+        .toc .ch { color: var(--text-dim); display: inline-block; min-width: 4.2rem; }
+        .toc a { color: var(--green); text-decoration: none; }
+        .volume-card { border: 1px solid var(--border); padding: 1rem 1.2rem; margin: 1rem 0; }
+        .volume-card h3 { margin: 0 0 0.3rem 0; }
+        .volume-card p { margin: 0.3rem 0; color: var(--text-dim); font-size: 0.9rem; }
+        .volume-card a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">book/vol2.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>Volume II — The Language Reference</h1>
+                <p class="subtitle">Every keyword, operator, method, opcode and diagnostic — generated from source</p>
+            </header>
+
+            <div class="banner">
+                <strong>Planned.</strong> This volume is generated, not written by hand. Until it lands, the
+                existing <a href="../../reference/index.html">Reference</a> and <a href="../../api/api.html">API</a>
+                sections remain the live pages.
+            </div>
+
+            <h2 class="section-header">Planned contents</h2>
+            <ul class="toc">
+                <li><span class="ch">Ch 28</span> Keyword reference — Yoruba and English spellings, pronunciation, typing notes</li>
+                <li><span class="ch">Ch 29</span> Operator reference — including an explicit "not supported" section</li>
+                <li><span class="ch">Ch 30</span> Standard library by method — generated from <code>ODU_METHODS</code></li>
+                <li><span class="ch">Ch 31</span> Built-ins and type conversions</li>
+                <li><span class="ch">Ch 32</span> Grammar (annotated <code>grammar.pest</code>)</li>
+                <li><span class="ch">Ch 33</span> Diagnostic index — code, severity, proverb, mitigation, failing example</li>
+                <li><span class="ch">App A–T</span> Environment variables, configuration files, project layout, cheat sheet, glossary, version history</li>
+            </ul>
+
+            <h2 class="section-header">Generation plan</h2>
+            <p>
+                Three generators read the crates and emit these pages, with a CI drift check: methods from
+                <code>ODU_METHODS</code>, opcodes from <code>ifa-bytecode</code>, CLI from clap. The diagnostic index
+                is built from the Babalawo diagnostics, <code>ERROR_TO_ODU</code> and <code>Mitigation::for_code</code>.
+                <span class="source">(crates/ifa-types/src/odu_metadata.rs; crates/ifa-bytecode/src/lib.rs; crates/ifa-babalawo/src/diagnose.rs:85-95)</span>
+            </p>
+
+            <div class="chapter-nav">
+                <a href="../index.html">← The Ifá-Lang Book</a>
+                <a href="../vol3/index.html">Volume III →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-21</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+</body>
+
+</html>

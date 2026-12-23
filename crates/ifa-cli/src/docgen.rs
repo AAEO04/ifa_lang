@@ -32,13 +32,50 @@ pub struct DocItem {
     pub description: String,
 }
 
+fn escape_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 impl UserDoc {
     fn new() -> Self {
         Self::default()
     }
 
     fn add_odu(&mut self, name: String, description: String) -> &mut UserOdu {
-        let slug = name.to_lowercase();
+        let base: String = name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '_'
+                }
+            })
+            .collect::<String>()
+            .trim_matches('_')
+            .to_string();
+        let base = if base.is_empty() {
+            "domain".to_string()
+        } else {
+            base
+        };
+        let mut slug = base.clone();
+        let mut idx = 2usize;
+        while self.odus.iter().any(|o| o.slug == slug) {
+            slug = format!("{}_{}", base, idx);
+            idx += 1;
+        }
         self.odus.push(UserOdu {
             name,
             description,
@@ -414,9 +451,9 @@ pub fn generate_index_html(user_doc: &UserDoc) -> String {
                 <p>{desc}</p>
             </a>
         "#,
-                slug = odu.slug,
-                name = odu.name,
-                desc = odu.description
+                slug = escape_html(&odu.slug),
+                name = escape_html(&odu.name),
+                desc = escape_html(&odu.description)
             ));
         }
     }
@@ -441,9 +478,9 @@ pub fn generate_index_html(user_doc: &UserDoc) -> String {
                 </div>
             "#,
                 icon = icon,
-                name = item.name,
-                sig = item.signature,
-                desc = item.description
+                name = escape_html(&item.name),
+                sig = escape_html(&item.signature),
+                desc = escape_html(&item.description)
             ));
         }
         orphan_html.push_str("</div>");
@@ -815,8 +852,8 @@ pub fn generate_odu_page(odu: &OduInfo, methods: &[(String, String)]) -> String 
                 <div class="verse-desc">{desc}</div>
             </div>
         "#,
-            name = name,
-            desc = desc
+            name = escape_html(name),
+            desc = escape_html(desc)
         ));
     }
 
@@ -892,9 +929,9 @@ pub fn generate_user_odu_page(odu: &UserOdu) -> String {
             </div>
         "#,
             icon = icon,
-            name = item.name,
-            sig = item.signature,
-            desc = item.description
+            name = escape_html(&item.name),
+            sig = escape_html(&item.signature),
+            desc = escape_html(&item.description)
         ));
     }
 
@@ -933,8 +970,8 @@ pub fn generate_user_odu_page(odu: &UserOdu) -> String {
 </body>
 </html>"#,
         css = CSS,
-        name = odu.name,
-        desc = odu.description,
+        name = escape_html(&odu.name),
+        desc = escape_html(&odu.description),
         methods_html = if methods_html.is_empty() {
             "<p class=\"meaning\">No documentation found.</p>".to_string()
         } else {
@@ -984,17 +1021,8 @@ fn extract_docs_before(source: &str, span_start: usize) -> String {
 fn parse_file(path: &Path, doc: &mut UserDoc) -> Result<()> {
     let content = fs::read_to_string(path)?;
 
-    let program = match ifa_parser::parser::parse(&content) {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!(
-                "Docgen warning: Failed to parse AST for {}: {:?}",
-                path.display(),
-                e
-            );
-            return Ok(());
-        }
-    };
+    let program = ifa_parser::parser::parse(&content)
+        .map_err(|e| color_eyre::eyre::eyre!("Failed to parse {}: {:?}", path.display(), e))?;
 
     use ifa_types::ast::Statement;
     for stmt in program.statements {
@@ -1017,11 +1045,7 @@ fn parse_file(path: &Path, doc: &mut UserDoc) -> Result<()> {
                     signature: format!("{}({})", name, params_str),
                     description: docs,
                 };
-                if let Some(last_odu) = doc.odus.last_mut() {
-                    last_odu.items.push(item);
-                } else {
-                    doc.orphans.push(item);
-                }
+                doc.orphans.push(item);
             }
             Statement::VarDecl { name, .. } => {
                 let item = DocItem {
@@ -1030,11 +1054,7 @@ fn parse_file(path: &Path, doc: &mut UserDoc) -> Result<()> {
                     signature: format!("ayanmo {}", name),
                     description: docs,
                 };
-                if let Some(last_odu) = doc.odus.last_mut() {
-                    last_odu.items.push(item);
-                } else {
-                    doc.orphans.push(item);
-                }
+                doc.orphans.push(item);
             }
             Statement::Const { name, .. } => {
                 let item = DocItem {
@@ -1043,11 +1063,7 @@ fn parse_file(path: &Path, doc: &mut UserDoc) -> Result<()> {
                     signature: format!("const {}", name),
                     description: docs,
                 };
-                if let Some(last_odu) = doc.odus.last_mut() {
-                    last_odu.items.push(item);
-                } else {
-                    doc.orphans.push(item);
-                }
+                doc.orphans.push(item);
             }
             Statement::IwaDef(iwa) => {
                 doc.add_odu(iwa.name.clone(), docs);

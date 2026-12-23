@@ -26,10 +26,15 @@ The system is divided into three distinct execution layers:
 - **`ifa-fmt`**: Source code formatter and stylistic enforcer.
 
 ### Platforms & Tools
-- **`ifa-std`**: The standard library (16 Odù domains). Transitioning low-level logic to `ifa-infra`.
-- **`ifa-cli`**: The unified command-line tool (`ifa run`, `ifa check`, `ifa repl`).
-- **`ifa-sandbox`**: WASM-based execution environment for browser/edge deployment.
-- **`ifa-embedded`**: `no_std` runtime for IoT and microcontrollers.
+- **`ifa-std`**: The standard library (16 Odù domains + `hardware/` + `Coop` FFI), backed by `ifa-infra`.
+- **`ifa-infra`**: Native host infrastructure (`CpuContext`, `GpuContext`, `OduStore`, `SysRuntime`, kernel sysinfo).
+- **`ifa-cli`**: The unified command-line tool (`ifa run`, `ifa check`, `ifa pack`, `ifa build`, `ifa oja`, `ifa repl`).
+- **`ifa-runner-core`**: Minimal governed `IFAPACK\0` VM runtime stub (no parser, compiler, `wgpu`, or `wasmtime`).
+- **`ifa-sandbox`**: Wasmtime-based `OmniBox` isolation sandbox for untrusted bytecode and `Coop.load`.
+- **`ifa-wasm`** / **`ifa-wasm-guest`**: Browser `wasm-bindgen` bindings and OmniBox Wasm sandbox guest.
+- **`ifa-sdk`** / **`ifa-py`**: Shared Rust embedding SDK and Python (PyO3) bindings.
+- **`ifa-embedded`** / **`ifa-firmware-template`**: `no_std` runtime and firmware template for microcontrollers (`esp32`, `stm32`, `rp2040`).
+- **`ifa-macros`** / **`ifa-installer-core`** / **`ifa-installer-gui`**: Procedural macros and cross-platform installers.
 
 ## 🛠️ Building & Testing
 

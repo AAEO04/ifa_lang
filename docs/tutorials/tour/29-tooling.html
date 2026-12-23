@@ -44,7 +44,7 @@ ifa lsp
 
 # Common editor configuration:
 # VS Code: set ifa.lsp.path to "ifa lsp"
-# Neovim: use ifa-lsp via lspconfig
+# Neovim: use `ifa lsp` via lspconfig
 # Emacs: configure eglot with ifa lsp</code></pre>
         </div>
 
@@ -124,9 +124,8 @@ ifa runb script.ifab
 
 # Bytecode format:
 #   Magic bytes: "IFA\0"
-#   Version: 3
-#   Header: magic(4) + version(2) + sizes(9)
-#   93 opcodes (Push, Add, Call, Jump, etc.)</code></pre>
+#   Version: 2
+#   Stack-based bytecode instructions (Push, Add, Call, Jump, etc.)</code></pre>
         </div>
 
         <h2>Documentation Generator</h2>

@@ -27,27 +27,34 @@
 
         <h3>Features</h3>
         <ul style="margin-left: 1.5rem;">
-            <li>Syntax highlighting for keywords and Odu domains</li>
-            <li>Auto-completion for domain methods, keywords, variables</li>
+            <li>Auto-completion for domain methods, keywords, variables (trigger characters <code>.</code> and <code>:</code>)</li>
+            <li>Hover, go-to-definition and find-references</li>
+            <li>Code actions and document symbols</li>
             <li>Diagnostics for parse errors and type warnings from Babalawo</li>
-            <li>Real-time error checking via document sync</li>
+            <li>Document formatting (<code>textDocument/formatting</code>)</li>
+            <li>Full document sync on open/change</li>
         </ul>
+        <p class="source-note">Source: <code>crates/ifa-cli/src/lsp.rs:22-37</code> (capabilities), <code>:69-249</code> (handlers).
+        Syntax highlighting comes from the VS Code extension's grammar, not the LSP.</p>
 
         <h2>Visual Studio Code</h2>
         <div class="ide-card">
             <h3>settings.json</h3>
             <pre><code>{
-    "ifa.linter.enabled": true,
-    "ifa.linter.strict": false,
-    "ifa.format.onSave": true,
-    "ifa.lsp.path": "ifa",
-    "ifa.lsp.args": ["lsp"],
+    "ifa.path": "ifa",
+    "ifa.languageServer.enable": true,
+    "ifa.languageServer.path": "",
+    "ifa.trace.server": "off",
     "[ifa]": {
         "editor.tabSize": 4,
-        "editor.insertSpaces": true,
-        "editor.formatOnSave": true
+        "editor.insertSpaces": true
     }
 }</code></pre>
+            <p class="source-note">These are the settings the extension actually contributes
+                (<code>vscode_extension/package.json:119-147</code>). Install the bundled extension with
+                <code>code --install-extension vscode_extension/ifa-lang-1.0.0.vsix</code>; it registers the
+                <code>ifa</code> language for <code>.ifa</code> files and provides commands such as
+                <em>Run Ifa Program</em>, <em>Format</em>, <em>Check</em>, <em>Test</em> and <em>Build</em>.</p>
         </div>
 
         <h2>Neovim</h2>

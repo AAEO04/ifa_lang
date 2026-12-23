@@ -1,0 +1,28 @@
+# expect: 1
+# expect: 2
+# expect: 3
+# expect: 6
+# expect: 10
+# expect: 20
+# expect: 30
+# expect: a
+# expect: b
+# expect: c
+# For-in iteration (Vol I, Ch 12 fixture): Yoruba `fun x ninu`,
+# English `for x in`, List and Str iterables. The sum proves the loop
+# variable receives col[idx] each pass (6 = 1+2+3).
+ayanmo nums = [1, 2, 3];
+ayanmo total = 0;
+fun n ninu nums {
+    Irosu.fo(n);
+    total += n;
+}
+Irosu.fo(total);
+
+for i in [10, 20, 30] {
+    Irosu.fo(i);
+}
+
+fun c ninu "abc" {
+    Irosu.fo(c);
+}

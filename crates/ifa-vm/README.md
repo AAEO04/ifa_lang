@@ -41,15 +41,15 @@ The VM communicates directly with the **ifa-infra** crate:
 
 ### Running a Bytecode File
 ```bash
-ifa run path/to/program.ifab
+ifa runb path/to/program.ifab
 ```
+*(Note: `ifa runb` re-parses the matching `.ifa` source for Babalawo verification unless `--force` is passed.)*
 
 ### Embedding in Rust
 ```rust
-use ifa_vm::IfaVM;
-use ifa_types::Bytecode;
+use ifa_vm::{IfaVM, Bytecode};
 
 let mut vm = IfaVM::new();
-vm.load_bytecode(my_bytecode)?;
-vm.run()?;
+// Attach an OduRegistry (e.g., ifa_std::vm_registry::StdRegistry) for effectful bytecode
+let result = vm.execute_to_completion(&my_bytecode)?;
 ```

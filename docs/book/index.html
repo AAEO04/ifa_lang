@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Ifá-Lang Book — Ifá-Lang</title>
+    <meta name="description" content="The complete Ifá-Lang book: language guide, reference, runtime architecture, software engineering, and formal model. Every example verified.">
+    <link rel="stylesheet" href="../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .maturity.planned { border-style: dashed; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .toc { list-style: none; padding-left: 0; }
+        .toc li { padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+        .toc .ch { color: var(--text-dim); display: inline-block; min-width: 4.2rem; }
+        .toc a { color: var(--green); text-decoration: none; }
+        .volume-card { border: 1px solid var(--border); padding: 1rem 1.2rem; margin: 1rem 0; }
+        .volume-card h3 { margin: 0 0 0.3rem 0; }
+        .volume-card p { margin: 0.3rem 0; color: var(--text-dim); font-size: 0.9rem; }
+        .volume-card a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">book/index.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>The Ifá-Lang Book</h1>
+                <p class="subtitle">Five volumes. Every example runs in CI. Every claim cites its source.</p>
+            </header>
+
+            <div class="banner">
+                <strong>Status:</strong> Volume I is being written, one verified chapter at a time — chapters 1, 2, 4
+                and 5 are live.
+                Volumes II–V are outlined below and marked <span class="maturity planned">planned</span>.
+                Existing pages elsewhere on this site stay live until a book chapter supersedes them.
+            </div>
+
+            <h2 class="section-header">1. What this book is</h2>
+            <p>
+                This is the user-facing book for Ifá-Lang, organised the way mature language books are:
+                a learning path, a reference, an architecture volume, an engineering volume, and a formal
+                model. It is written <strong>from the crates</strong> — not from design intent.
+            </p>
+            <ul>
+                <li><strong>Executable examples.</strong> Every snippet shown in a chapter has a fixture under
+                    <code>tests/book_examples/</code> with its expected output. If the VM changes, the book build fails.</li>
+                <li><strong>Traceable claims.</strong> Factual statements carry a <code>crates/…:line</code> source note.</li>
+                <li><strong>Generated reference.</strong> Method, opcode, CLI and diagnostic tables are generated from
+                    <code>ODU_METHODS</code>, <code>ifa-bytecode</code>, clap and the Babalawo diagnostics — never hand-maintained.</li>
+                <li><strong>Honest maturity labels.</strong> <span class="maturity stable">stable</span>
+                    <span class="maturity experimental">experimental</span> <span class="maturity planned">planned</span></li>
+            </ul>
+
+            <h2 class="section-header">2. The five volumes</h2>
+
+            <div class="volume-card">
+                <h3><a href="vol1/index.html">Volume I — The Language: A Practical Guide</a> <span class="maturity experimental">in progress</span></h3>
+                <p>From zero to writing, testing and debugging real programs. Installation without Rust, the 20-minute tour
+                    (including deny-by-default capabilities), the full language, protocol-oriented design for OOP developers,
+                    memory, concurrency, and practical exercises.</p>
+            </div>
+
+            <div class="volume-card">
+                <h3><a href="vol2/index.html">Volume II — The Language Reference</a> <span class="maturity planned">planned</span></h3>
+                <p>Generated keyword, operator, method, opcode and diagnostic references; grammar; environment variables;
+                    configuration files; compatibility and version history.</p>
+            </div>
+
+            <div class="volume-card">
+                <h3><a href="vol3/index.html">Volume III — Runtime and Systems Architecture</a> <span class="maturity planned">planned</span></h3>
+                <p>Compilation pipeline, the IfaVM, Opon memory, the actor runtime, Êṣù crossroads enforcement, witness
+                    chains, Igbale containment, execution tiers, interop and performance.</p>
+            </div>
+
+            <div class="volume-card">
+                <h3><a href="vol4/index.html">Volume IV — Building Software</a> <span class="maturity planned">planned</span></h3>
+                <p>CLI applications, testing, debugging, code quality, performance, the security model and its limits,
+                    packaging, deployment and operations.</p>
+            </div>
+
+            <div class="volume-card">
+                <h3><a href="vol5/index.html">Volume V — Philosophy, Computational Model and Formal Specification</a> <span class="maturity planned">planned</span></h3>
+                <p>What the language actually implements and guarantees: Opon, Ebo, Opele, Ikin, Babalawo, Iwa Pele,
+                    Ofun, determinism, cost model and compatibility principles. Philosophy passages pass practitioner
+                    review before publication.</p>
+            </div>
+
+            <h2 class="section-header">3. Reading paths</h2>
+            <ul class="toc">
+                <li><span class="ch">New</span> Volume I, chapters 1–12, then the exercises as they arrive chapter by chapter.</li>
+                <li><span class="ch">OOP dev</span> Volume I chapter 1, then chapter 16 — <em>Protocol-Oriented Design (and Coming from OOP)</em>.</li>
+                <li><span class="ch">Systems</span> Volume I chapters 19–23, then Volume III.</li>
+                <li><span class="ch">Embedded</span> Volume I chapters 19–23 (memory, pointers, capabilities), then <a href="../deployment/embedded.html">Embedded</a> and Volume IV.</li>
+                <li><span class="ch">Auditor</span> Volume III (witness/replay) and Volume V (guarantees).</li>
+            </ul>
+
+            <h2 class="section-header">4. Maturity legend</h2>
+            <ul>
+                <li><span class="maturity stable">stable</span> implemented, tested, and covered by the conformance gate.</li>
+                <li><span class="maturity experimental">experimental</span> implemented but its surface may change; check the source note.</li>
+                <li><span class="maturity planned">planned</span> designed or roadmapped, not implemented — never presented as usable.</li>
+            </ul>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-22</p>
+                <p><a href="../index.html">Back to Documentation</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../js/nav.js"></script>
+    <script src="../js/common.js"></script>
+</body>
+
+</html>

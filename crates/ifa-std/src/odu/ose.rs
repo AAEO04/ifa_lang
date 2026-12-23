@@ -67,7 +67,10 @@ impl Ose {
 
     fn extract_token(
         args: &[IfaValue],
-    ) -> IfaResult<(ResourceToken, &HashMap<ifa_types::CompactString, IfaValue>)> {
+    ) -> IfaResult<(
+        ResourceToken,
+        ifa_types::gc::GcRef<'_, HashMap<ifa_types::CompactString, IfaValue>>,
+    )> {
         let token_arc = match args.first() {
             Some(IfaValue::Resource(arc)) => arc,
             Some(other) => {
@@ -82,7 +85,7 @@ impl Ose {
         };
         let token = **token_arc;
         let map = match args.get(1) {
-            Some(IfaValue::Map(m)) => m,
+            Some(IfaValue::Map(m)) => m.borrow(),
             Some(other) => {
                 return Err(IfaError::TypeError {
                     expected: "Map".into(),
@@ -148,7 +151,7 @@ impl Ose {
         let (token, ui_map) = Self::extract_token(&args)?;
 
         let area_override: Option<Rect> = args.get(2).and_then(|v| match v {
-            IfaValue::Map(m) => Some(Self::parse_area(m)),
+            IfaValue::Map(m) => Some(Self::parse_area(&m.borrow())),
             _ => None,
         });
 
@@ -162,7 +165,7 @@ impl Ose {
         terminal
             .draw(|f| {
                 let area = area_override.unwrap_or_else(|| f.area());
-                Self::render_widget(ui_map, area, f);
+                Self::render_widget(&ui_map, area, f);
             })
             .map_err(|e| IfaError::Runtime(e.to_string()))?;
 
@@ -374,9 +377,9 @@ impl Ose {
 
         let mut constraints: Vec<Constraint> = Vec::new();
         if let Some(IfaValue::List(items)) = layout_map.get("constraints") {
-            for item in items.iter() {
+            for item in items.borrow().iter() {
                 if let IfaValue::Map(item_map) = item {
-                    let c = Self::parse_constraint(item_map);
+                    let c = Self::parse_constraint(&item_map.borrow());
                     constraints.push(c);
                 }
             }
@@ -558,6 +561,7 @@ impl Ose {
             _ => None,
         }) {
             Some(list) => list
+                .borrow()
                 .iter()
                 .map(|v| ListItem::new(v.to_string()).style(style))
                 .collect(),
@@ -572,7 +576,7 @@ impl Ose {
         let highlight_style = ui_map
             .get("highlight_style")
             .and_then(|v| match v {
-                IfaValue::Map(m) => Some(Self::parse_style(m)),
+                IfaValue::Map(m) => Some(Self::parse_style(&m.borrow())),
                 _ => None,
             })
             .unwrap_or_else(|| {
@@ -605,6 +609,7 @@ impl Ose {
             _ => None,
         }) {
             Some(list) => list
+                .borrow()
                 .iter()
                 .map(|v| match v {
                     IfaValue::Int(n) => Constraint::Length(*n as u16),
@@ -618,7 +623,7 @@ impl Ose {
         let header_style = ui_map
             .get("header_style")
             .and_then(|v| match v {
-                IfaValue::Map(m) => Some(Self::parse_style(m)),
+                IfaValue::Map(m) => Some(Self::parse_style(&m.borrow())),
                 _ => None,
             })
             .unwrap_or_else(|| style.add_modifier(Modifier::BOLD));
@@ -627,9 +632,13 @@ impl Ose {
             IfaValue::List(l) => Some(l),
             _ => None,
         }) {
-            Some(list) => {
-                Row::new(list.iter().map(|v| v.to_string()).collect::<Vec<_>>()).style(header_style)
-            }
+            Some(list) => Row::new(
+                list.borrow()
+                    .iter()
+                    .map(|v| v.to_string())
+                    .collect::<Vec<_>>(),
+            )
+            .style(header_style),
             None => Row::new(Vec::<String>::new()),
         };
 
@@ -638,10 +647,13 @@ impl Ose {
             _ => None,
         }) {
             Some(list) => list
+                .borrow()
                 .iter()
                 .map(|row_v| {
                     let cells: Vec<String> = match row_v {
-                        IfaValue::List(cells) => cells.iter().map(|c| c.to_string()).collect(),
+                        IfaValue::List(cells) => {
+                            cells.borrow().iter().map(|c| c.to_string()).collect()
+                        }
                         _ => vec![row_v.to_string()],
                     };
                     Row::new(cells).style(style)
@@ -713,10 +725,11 @@ impl Ose {
         }
 
         let specs: Vec<DatasetSpec> = datasets_list
+            .borrow()
             .iter()
             .filter_map(|ds_v| {
                 let ds_map = match ds_v {
-                    IfaValue::Map(m) => m,
+                    IfaValue::Map(m) => m.borrow(),
                     _ => return None,
                 };
                 let name = ds_map
@@ -728,15 +741,17 @@ impl Ose {
                     _ => None,
                 }) {
                     Some(points) => points
+                        .borrow()
                         .iter()
                         .filter_map(|pt_v| match pt_v {
                             IfaValue::Map(pt) => {
-                                let x = pt.get("x").and_then(|v| match v {
+                                let pt_ref = pt.borrow();
+                                let x = pt_ref.get("x").and_then(|v| match v {
                                     IfaValue::Int(n) => Some(*n as f64),
                                     IfaValue::Float(f) => Some(*f),
                                     _ => None,
                                 })?;
-                                let y = pt.get("y").and_then(|v| match v {
+                                let y = pt_ref.get("y").and_then(|v| match v {
                                     IfaValue::Int(n) => Some(*n as f64),
                                     IfaValue::Float(f) => Some(*f),
                                     _ => None,
@@ -751,7 +766,7 @@ impl Ose {
                 let ds_style = ds_map
                     .get("style")
                     .and_then(|v| match v {
-                        IfaValue::Map(m) => Some(Self::parse_style(m)),
+                        IfaValue::Map(m) => Some(Self::parse_style(&m.borrow())),
                         _ => None,
                     })
                     .unwrap_or(style);
@@ -795,6 +810,7 @@ impl Ose {
             .and_then(|v| match v {
                 IfaValue::List(l) => {
                     let items: Vec<f64> = l
+                        .borrow()
                         .iter()
                         .filter_map(|v| match v {
                             IfaValue::Int(n) => Some(*n as f64),
@@ -817,6 +833,7 @@ impl Ose {
             .and_then(|v| match v {
                 IfaValue::List(l) => {
                     let items: Vec<f64> = l
+                        .borrow()
                         .iter()
                         .filter_map(|v| match v {
                             IfaValue::Int(n) => Some(*n as f64),
@@ -868,7 +885,11 @@ impl Ose {
             IfaValue::List(l) => Some(l),
             _ => None,
         }) {
-            Some(list) => list.iter().map(|v| Line::from(v.to_string())).collect(),
+            Some(list) => list
+                .borrow()
+                .iter()
+                .map(|v| Line::from(v.to_string()))
+                .collect(),
             None => return,
         };
 
@@ -883,7 +904,7 @@ impl Ose {
         let highlight_style = ui_map
             .get("highlight_style")
             .and_then(|v| match v {
-                IfaValue::Map(m) => Some(Self::parse_style(m)),
+                IfaValue::Map(m) => Some(Self::parse_style(&m.borrow())),
                 _ => None,
             })
             .unwrap_or_else(|| {
@@ -912,6 +933,7 @@ impl Ose {
             _ => None,
         }) {
             Some(list) => list
+                .borrow()
                 .iter()
                 .filter_map(|v| match v {
                     IfaValue::Int(n) => Some(*n as u64),
@@ -994,6 +1016,7 @@ impl Ose {
             None => return Style::default(),
         };
 
+        let style_map = style_map.borrow();
         let fg = parse_color_value(style_map.get("fg"))
             .or_else(|| parse_color_value(style_map.get("foreground")));
         let bg = parse_color_value(style_map.get("bg"))

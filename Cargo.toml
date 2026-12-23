@@ -8,6 +8,7 @@ members = [
     "crates/ifa-transpiler",
     "crates/ifa-std", 
     "crates/ifa-cli",
+    "crates/ifa-runner-core",
     "crates/ifa-embedded",
     "crates/ifa-macros",
     "crates/ifa-wasm",
@@ -19,7 +20,7 @@ members = [
     "crates/ifa-wasm-guest",
     "crates/ifa-sdk",
 ]
-exclude = ["crates/ifa-py"]
+exclude = ["crates/ifa-py", "fuzz"]
 
 [workspace.package]
 version = "1.3.1"

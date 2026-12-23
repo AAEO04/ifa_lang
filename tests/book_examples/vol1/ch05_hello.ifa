@@ -1,0 +1,4 @@
+# expect: Kaabo, Ifá!
+# Book: Vol I, Ch 5 — the first program, line by line.
+// hello.ifa — comment styles: // /* */ and #
+Irosu.fo("Kaabo, Ifá!");

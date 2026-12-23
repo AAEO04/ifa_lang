@@ -35,6 +35,8 @@ pub struct Compiler {
     aliases: HashMap<String, Box<Expression>>,
     enums: HashMap<String, Vec<ifa_types::ast::EnumVariant>>,
     in_ailewu: bool,
+    /// `(start, end)` byte spans of identifier expressions proven safe to move via `OpCode::MoveLocal`.
+    moved_spans: HashSet<(usize, usize)>,
 }
 
 #[derive(Debug)]
@@ -106,6 +108,15 @@ impl FunctionContext {
         None
     }
 
+    fn resolve_local_with_depth(&self, name: &str) -> Option<(usize, usize)> {
+        for (depth, scope) in self.locals.iter().enumerate().rev() {
+            if let Some(&slot) = scope.get(name) {
+                return Some((slot, depth));
+            }
+        }
+        None
+    }
+
     fn add_upvalue(&mut self, name: &str, index: usize, is_local: bool) -> usize {
         if let Some(pos) = self
             .upvalues
@@ -135,7 +146,15 @@ impl Compiler {
             aliases: HashMap::new(),
             enums: HashMap::new(),
             in_ailewu: false,
+            moved_spans: HashSet::new(),
         }
+    }
+
+    /// Attach Babalawo-proven move spans so `Identifier` reads emit `OpCode::MoveLocal`
+    /// instead of `OpCode::LoadLocal` (eliding `IfaGc` clones).
+    pub fn with_moved_spans(mut self, moved_spans: HashSet<(usize, usize)>) -> Self {
+        self.moved_spans = moved_spans;
+        self
     }
 
     pub fn with_constants(mut self, constants: HashMap<String, Expression>) -> Self {
@@ -548,6 +567,27 @@ impl Compiler {
                     self.bytecode.code.extend_from_slice(&imm.to_le_bytes());
                     return Ok(());
                 }
+                if let AssignTarget::Index { name, index } = target {
+                    // Push container, index, value to match OpCode::SetIndex stack order.
+                    if let Some(slot) = self.resolve_local(name) {
+                        self.emit(OpCode::LoadLocal);
+                        let s = slot as u16;
+                        self.emit_byte((s & 0xff) as u8);
+                        self.emit_byte((s >> 8) as u8);
+                    } else if let Some(slot) = self.resolve_upvalue(name) {
+                        self.emit(OpCode::LoadUpvalue);
+                        let s = slot as u16;
+                        self.emit_byte((s & 0xff) as u8);
+                        self.emit_byte((s >> 8) as u8);
+                    } else {
+                        self.emit(OpCode::LoadGlobal);
+                        self.emit_string(name);
+                    }
+                    self.compile_expression(index)?;
+                    self.compile_expression(value)?;
+                    self.emit(OpCode::SetIndex);
+                    return Ok(());
+                }
                 self.compile_expression(value)?;
                 match target {
                     AssignTarget::Variable(name) => {
@@ -576,27 +616,7 @@ impl Compiler {
                             self.emit_string(name);
                         }
                     }
-                    AssignTarget::Index { name, index } => {
-                        // Push container, index, value
-                        if let Some(slot) = self.resolve_local(name) {
-                            self.emit(OpCode::LoadLocal);
-                            let s = slot as u16;
-                            self.emit_byte((s & 0xff) as u8);
-                            self.emit_byte((s >> 8) as u8);
-                        } else if let Some(slot) = self.resolve_upvalue(name) {
-                            self.emit(OpCode::LoadUpvalue);
-                            let s = slot as u16;
-                            self.emit_byte((s & 0xff) as u8);
-                            self.emit_byte((s >> 8) as u8);
-                        } else {
-                            self.emit(OpCode::LoadGlobal);
-                            self.emit_string(name);
-                        }
-                        self.compile_expression(index)?;
-                        // Swap so stack is: value, container, index
-                        // Then call SetIndex
-                        self.emit(OpCode::SetIndex);
-                    }
+                    AssignTarget::Index { .. } => unreachable!(),
                     AssignTarget::Field { object, fields } => {
                         self.compile_field_assignment(object, fields)?;
                     }
@@ -694,27 +714,29 @@ impl Compiler {
                 body,
                 ..
             } => {
-                // 1. Compile Iterable
-                self.compile_expression(iterable)?;
-                // Store in hidden local ".iter_col"
-                let col_slot = self.declare_local(".iter_col");
-                self.emit(OpCode::StoreLocal);
-                let s = col_slot as u16;
-                self.emit_byte((s & 0xff) as u8);
-                self.emit_byte((s >> 8) as u8);
+                // Wrapper scope owns the hidden `.iter_col`/`.iter_idx` slots so
+                // that `break`, `continue` and natural loop exit share one cleanup:
+                // break/continue unwind the body scope (emitting Pop for `var`) and
+                // land below, where the wrapper's end_scope pops col and idx.
+                //
+                // Locals are stack slots: a pushed value IS the slot (`VarDecl`
+                // leaves its value on the stack). `declare_local` only reserves
+                // the index — it must NOT be followed by StoreLocal, which pops
+                // first and then fails the bounds check on a fresh slot.
+                self.begin_scope();
+                let loop_scope_depth = self.current_fn().scope_depth;
 
-                // 2. Init Index = 0
+                // 1. Compile Iterable (pushed value = .iter_col's slot)
+                self.compile_expression(iterable)?;
+                let col_slot = self.declare_local(".iter_col");
+
+                // 2. Init Index = 0 (pushed value = .iter_idx's slot)
                 self.emit(OpCode::PushInt);
                 self.emit_i64(0);
                 let idx_slot = self.declare_local(".iter_idx");
-                self.emit(OpCode::StoreLocal);
-                let s = idx_slot as u16;
-                self.emit_byte((s & 0xff) as u8);
-                self.emit_byte((s >> 8) as u8);
 
                 // 3. Loop Start
                 let loop_start = self.current_offset();
-                let loop_scope_depth = self.current_fn().scope_depth;
                 self.current_fn_mut().loop_stack.push(LoopContext {
                     break_jumps: Vec::new(),
                     continue_jumps: Vec::new(),
@@ -737,7 +759,10 @@ impl Compiler {
 
                 let exit_jump = self.emit_jump(OpCode::JumpIfFalse);
 
-                // 5. Body Setup: var = col[idx]
+                // 5. Body scope: var = col[idx] (pushed value = var's slot).
+                // Iterates List and Str only: `GetIndex` on a Map requires a Str
+                // key, so `for k ninu some_map` raises TypeError (Int vs Str).
+                // Map iteration is deliberately not half-baked here.
                 self.begin_scope();
 
                 self.emit(OpCode::LoadLocal);
@@ -751,9 +776,7 @@ impl Compiler {
                 self.emit_byte((s2 >> 8) as u8);
 
                 self.emit(OpCode::GetIndex);
-
                 self.declare_local(var);
-                // Value from GetIndex is now the local variable 'var'
 
                 // Compile Body
                 for s in body {
@@ -764,7 +787,8 @@ impl Compiler {
                 // Increment Index Phase (Continue target)
                 let continue_target = self.current_offset();
 
-                // 6. Increment Index
+                // 6. Increment Index (StoreLocal is legal here: .iter_idx
+                //    already occupies its slot — this is a reassignment)
                 self.emit(OpCode::LoadLocal);
                 let s = idx_slot as u16;
                 self.emit_byte((s & 0xff) as u8);
@@ -782,6 +806,9 @@ impl Compiler {
                 self.emit(OpCode::Jump);
                 self.emit_u32(loop_start as u32);
 
+                // 8. Loop end: break jumps and the condition-false exit all land
+                //    on the wrapper's end_scope below, which pops .iter_idx and
+                //    .iter_col. continue jumps to continue_target (increment).
                 let loop_ctx = self.current_fn_mut().loop_stack.pop().unwrap();
                 for jump in loop_ctx.break_jumps {
                     self.patch_jump(jump);
@@ -791,6 +818,7 @@ impl Compiler {
                 }
 
                 self.patch_jump(exit_jump);
+                self.end_scope()?;
             }
 
             Statement::Return { value, .. } => {
@@ -1880,8 +1908,18 @@ impl Compiler {
                     return Ok(());
                 }
 
-                if let Some(slot) = self.resolve_local(name) {
-                    self.emit(OpCode::LoadLocal);
+                if let Some((slot, decl_depth)) = self.current_fn().resolve_local_with_depth(name) {
+                    let can_move = self.moved_spans.contains(&(expr.span.start, expr.span.end))
+                        && self
+                            .current_fn()
+                            .loop_stack
+                            .last()
+                            .is_none_or(|lp| decl_depth > lp.scope_depth);
+                    self.emit(if can_move {
+                        OpCode::MoveLocal
+                    } else {
+                        OpCode::LoadLocal
+                    });
                     let s = slot as u16;
                     self.emit_byte((s & 0xff) as u8);
                     self.emit_byte((s >> 8) as u8);

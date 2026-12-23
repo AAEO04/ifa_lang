@@ -83,33 +83,35 @@ Ok(self.ctx.stack.pop().unwrap_or(IfaValue::null()))</pre></div>
         <code>match opcode { ... }</code></strong> — not a handler chain. Each opcode variant
         is dispatched directly in one level of pattern matching.</p>
 
-        <p><code>tap()</code> (<code>vm_iroke.rs:17</code>) handles fetch + decode:</p>
+        <p><code>tap_at()</code> (<code>vm_iroke.rs</code>) handles fetch, GC check, fuel metering, and decode:</p>
 
         <div class="code-block">
 <pre>#[inline(always)]
-pub fn tap(vm: &mut IfaVM, bytecode: &Bytecode) -> IfaResult&lt;OpCode&gt; {
-    // Fuel check — every 1024 ticks (bitmask: ticks & 1023 == 0)
-    if vm.ticks & 1023 == 0 {
-        if let Some(ref mut remaining) = vm.fuel {
-            if *remaining == 0 {
-                return Err("fuel exhausted");
-            }
-            *remaining = remaining.saturating_sub(1024);
-        }
+pub fn tap_at(vm: &mut IfaVM, bytecode: &Bytecode, ip: &mut usize) -> IfaResult&lt;OpCode&gt; {
+    if vm.ticks > 0 && (vm.ticks & vm.opon_size.gc_mask()) == 0 {
+        ifa_types::gc::collect_cycles();
+    }
+    if let Some(ref mut fuel) = vm.fuel
+        && let Err((budget, spent)) = fuel.consume(1)
+    {
+        return Err(IfaError::FuelExhausted { budget, spent });
     }
     vm.ticks = vm.ticks.wrapping_add(1);
 
     // Bounds check, fetch byte, decode via OpCode::from_u8()
-    let byte = bytecode.code[vm.ctx.ip];
-    vm.ctx.ip += 1;
+    if *ip >= bytecode.code.len() {
+        return Err(IfaError::Runtime("Instruction Pointer Out of Bounds".into()));
+    }
+    let byte = bytecode.code[*ip];
+    *ip += 1;
     OpCode::from_u8(byte).ok_or_else(|| ...)
 }</pre></div>
 
         <p><strong>Key dispatch properties:</strong></p>
         <ul>
-            <li>Fuel decremented in chunks of 1024 — amortized, not per-opcode</li>
+            <li>GC cycle check amortized via <code>opon_size.gc_mask()</code> bitmask; fuel charged per instruction via <code>FuelBudget::consume(1)</code> when enabled</li>
             <li>Bounds-check on instruction fetch (safe for interpreter, would omit in JIT)</li>
-            <li>93 opcode variants defined in <code>ifa-bytecode/src/lib.rs:42</code></li>
+            <li><code>OpCode</code> variants defined in <code>ifa-bytecode/src/lib.rs</code></li>
             <li>Each variant has: mnemonic, operand_bytes, stack_effect (defined inline)</li>
         </ul>
 
@@ -215,13 +217,11 @@ pub fn tap(vm: &mut IfaVM, bytecode: &Bytecode) -> IfaResult&lt;OpCode&gt; {
 
         <h2 class="section-header">9. Fuel &amp; Sandboxing</h2>
 
-        <p><strong>Fuel</strong> (<code>vm.rs:161</code>): <code>fuel: Option&lt;u64&gt;</code>.
-        Checked every 1024 instructions in <code>tap()</code>. Consumed in chunks of 1024.
-        Sandbox mode (<code>vm.rs:370-376</code>) sets <code>fuel = 4096</code> (4 chunks before exhaustion).</p>
+        <p><strong>Fuel</strong> (<code>vm.rs</code>): <code>fuel: Option&lt;FuelBudget&gt;</code>.
+        Charged per instruction in <code>tap_at()</code> via <code>fuel.consume(1)</code> when enabled.
+        Sandbox mode applies stricter stack/frame limits and fuel budgets.</p>
 
-        <p><strong>Capability enforcement</strong>: not per-instruction in the VM. The
-        <code>CapabilitySet</code> from <code>ifa-sandbox</code> is checked at the
-        domain handler level (per-call), not in the opcode dispatch loop.</p>
+        <p><strong>Capability enforcement</strong>: Checked via <code>EFFECT_DISPATCH_TABLE[opcode]</code> in <code>step_with_ip_base()</code> for effectful opcodes and via <code>StdRegistry::require</code> for Odù domain / <code>Coop</code> calls.</p>
 
         <h2 class="section-header">10. Ikin Constant Pool</h2>
 

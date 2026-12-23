@@ -137,8 +137,9 @@ fn test_irete_sha256_known() {
 fn test_irete_sha256_raw() {
     let result = run_and_get(r#"ayanmo h = Irete.sha256("hello");"#, "h").unwrap();
     if let IfaValue::List(bytes) = result {
-        assert_eq!(bytes.len(), 32);
-        assert_eq!(bytes[0], IfaValue::int(44));
+        let b_ref = bytes.borrow();
+        assert_eq!(b_ref.len(), 32);
+        assert_eq!(b_ref[0], IfaValue::int(44));
     } else {
         panic!("Expected List");
     }
@@ -219,7 +220,7 @@ fn test_variable_declaration() {
 fn test_list_creation() {
     let result = run_and_get("ayanmo l = [1, 2, 3];", "l").unwrap();
     if let IfaValue::List(items) = result {
-        assert_eq!(items.len(), 3);
+        assert_eq!(items.borrow().len(), 3);
     } else {
         panic!("Expected List");
     }
@@ -245,4 +246,50 @@ fn test_comparison() {
 fn test_string_concat() {
     let result = run_and_get(r#"ayanmo s = "Hello" + " World";"#, "s").unwrap();
     assert_eq!(result, IfaValue::str("Hello World"));
+}
+
+#[test]
+fn test_list_index_and_method_push_mutate_aliases() {
+    let src = r#"
+        ayanmo xs = [1, 2, 3];
+        ayanmo ys = xs;
+        xs[1] = 20;
+        xs.push(4);
+        ayanmo out = ys[1] + ys[3];
+    "#;
+    assert_eq!(run_and_get(src, "out").unwrap(), IfaValue::Int(24));
+}
+
+#[test]
+fn test_ogunda_push_and_pop_mutate_in_place() {
+    let src = r#"
+        ayanmo xs = [10, 20];
+        Ogunda.push(xs, 30);
+        ayanmo popped = Ogunda.pop(xs);
+        ayanmo len_after = Ogunda.len(xs);
+        ayanmo out = popped + len_after;
+    "#;
+    assert_eq!(run_and_get(src, "out").unwrap(), IfaValue::Int(32));
+}
+
+#[test]
+fn test_ogunda_remove_mutates_map_in_place() {
+    let src = r#"
+        ayanmo m = {"a": 1, "b": 2};
+        ayanmo removed = Ogunda.remove(m, "a");
+        ayanmo remaining = m["a"];
+    "#;
+    assert_eq!(run_and_get(src, "removed").unwrap(), IfaValue::Int(1));
+    assert_eq!(run_and_get(src, "remaining").unwrap(), IfaValue::Null);
+}
+
+#[test]
+fn test_set_field_mutates_aliased_map() {
+    let src = r#"
+        ayanmo a = {"x": 1};
+        ayanmo b = a;
+        a.x = 99;
+        ayanmo out = b.x;
+    "#;
+    assert_eq!(run_and_get(src, "out").unwrap(), IfaValue::Int(99));
 }

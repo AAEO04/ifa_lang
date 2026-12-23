@@ -67,6 +67,10 @@ jobs:
       - name: Run Standard Tests
         run: cargo test --workspace --verbose --target ${{ matrix.target }}
 
+      # 3. Layer 4 Static Feature Manifest & Unemitted-Opcode Gate
+      - name: Run Layer 4 Feature Manifest Gate
+        run: cargo test -p ifa-vm --test feature_manifest --features std --target ${{ matrix.target }}
+
       # 4. Cross-Runtime Test
       - name: Run Cross-Runtime Tests
         run: cargo test -p ifa-embedded --test cross_runtime --target ${{ matrix.target }}

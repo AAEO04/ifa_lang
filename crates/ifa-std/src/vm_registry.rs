@@ -86,6 +86,7 @@ pub struct StdRegistry {
     bridge_fns: std::sync::Arc<
         std::sync::RwLock<std::collections::HashMap<(String, String), BridgeFnEntry>>,
     >,
+    script_args: Option<Vec<String>>,
     esu: Esu,
 }
 
@@ -112,15 +113,15 @@ impl StdRegistry {
         dispatch_owonrin(method, args)
     }
 
-    /// Capability gate for the concurrency domain. Only `sun` (sleep) needs host
-    /// authority; spawning and awaiting are VM-internal.
+    /// Capability gate for the concurrency domain. `sun` (sleep) and `agogo` (interval)
+    /// need host time authority; spawning and awaiting are VM-internal.
     fn dispatch_osa_entry(
         &self,
         method: &str,
         args: Vec<IfaValue>,
         ctx: &mut VmContext,
     ) -> IfaResult<IfaValue> {
-        if matches!(method, "sun" | "sleep") {
+        if matches!(method, "sun" | "sleep" | "agogo" | "interval") {
             self.require(&Ofun::Time, &format!("Osa.{method}"))?;
         }
         dispatch_osa(method, args, ctx)
@@ -223,7 +224,10 @@ impl StdRegistry {
             0x0f => "kaka",
             0x10 => "kaka_ka",
             0x11 => "kaka_ko",
-            0x12 => "ije"
+            0x12 => "ije",
+            0x13 => "egbe",
+            0x14 => "yan",
+            0x15 => "agogo"
         },
         domain 10 ctx => dispatch_ika, {
             0x01 => "ka",
@@ -298,8 +302,14 @@ impl StdRegistry {
             bridge_fns: std::sync::Arc::new(std::sync::RwLock::new(
                 std::collections::HashMap::new(),
             )),
+            script_args: None,
             esu,
         }
+    }
+
+    /// Set the script's user CLI arguments (`Ogbe.args()`), hiding host CLI flags.
+    pub fn set_args(&mut self, args: Vec<String>) {
+        self.script_args = Some(args);
     }
 
     /// Register a host-provided bridge function callable from Ifá via
@@ -387,7 +397,7 @@ impl StdRegistry {
                 IfaError::ArgumentError("Coop.host expects (namespace, fn_name, args)".into())
             })?;
             let fn_args: Vec<IfaValue> = match args.get(2) {
-                Some(IfaValue::List(items)) => items.iter().cloned().collect(),
+                Some(IfaValue::List(items)) => items.borrow().iter().cloned().collect(),
                 None => Vec::new(),
                 Some(other) => vec![other.clone()],
             };
@@ -502,6 +512,7 @@ impl StdRegistry {
                     })?;
                     let arg_vals: Vec<ifa_sandbox::OmniBoxVal> = match args.get(2) {
                         Some(IfaValue::List(items)) => items
+                            .borrow()
                             .iter()
                             .map(|v| match v {
                                 IfaValue::Int(i) => Ok(ifa_sandbox::OmniBoxVal::I64(*i)),
@@ -594,6 +605,7 @@ impl StdRegistry {
                     let input_bytes: Vec<u8> = match args.get(2) {
                         Some(IfaValue::Str(s)) => s.as_bytes().to_vec(),
                         Some(IfaValue::List(items)) => items
+                            .borrow()
                             .iter()
                             .map(|v| match v {
                                 IfaValue::Int(i) if (0..=255).contains(i) => Ok(*i as u8),
@@ -717,6 +729,7 @@ impl OduRegistry for StdRegistry {
             #[cfg(all(feature = "wasm_ffi", not(target_arch = "wasm32")))]
             coop_omnibox: std::sync::Mutex::new(None),
             bridge_fns: self.bridge_fns.clone(),
+            script_args: self.script_args.clone(),
             esu: Esu::new(self.esu.world_state()),
         })
     }
@@ -753,7 +766,7 @@ impl OduRegistry for StdRegistry {
         } else {
             Err(IfaError::PermissionDenied(format!(
                 "no capability granted for effectful domain {domain_id} \
-                 (declare it in ifa.toml [capabilities])"
+                 (grant via --allow-* flags; ifa.toml [capabilities] acts as a ceiling)"
             )))
         }
     }
@@ -834,7 +847,7 @@ impl StdRegistry {
         match method {
             "bere" | "version" => Ok(IfaValue::str(env!("CARGO_PKG_VERSION"))),
             "args" | "àwọn_àríyànjú" | "ariyanji" => {
-                let args_vec = ogbe.awon_ohun();
+                let args_vec = self.script_args.clone().unwrap_or_else(|| ogbe.awon_ohun());
                 Ok(IfaValue::list(
                     args_vec.into_iter().map(IfaValue::str).collect(),
                 ))
@@ -1033,8 +1046,9 @@ impl StdRegistry {
         match arg {
             None | Some(IfaValue::Null) => Ok(Vec::new()),
             Some(IfaValue::List(items)) => {
-                let mut bytes = Vec::with_capacity(items.len());
-                for item in items.iter() {
+                let items_ref = items.borrow();
+                let mut bytes = Vec::with_capacity(items_ref.len());
+                for item in items_ref.iter() {
                     match item {
                         IfaValue::Int(b) if (0..=255).contains(b) => bytes.push(*b as u8),
                         _ => {
@@ -1131,7 +1145,7 @@ impl StdRegistry {
                     let url = args.get(1).map(|v| v.to_string()).unwrap_or_default();
                     let mut headers = Vec::new();
                     if let Some(IfaValue::Map(map)) = args.get(2) {
-                        for (k, v) in map.iter() {
+                        for (k, v) in map.borrow().iter() {
                             headers.push((k.to_string(), v.to_string()));
                         }
                     }
@@ -1161,7 +1175,7 @@ impl StdRegistry {
                     let url = args.get(1).map(|v| v.to_string()).unwrap_or_default();
                     let mut headers = Vec::new();
                     if let Some(IfaValue::Map(map)) = args.get(2) {
-                        for (k, v) in map.iter() {
+                        for (k, v) in map.borrow().iter() {
                             headers.push((k.to_string(), v.to_string()));
                         }
                     }
@@ -1498,6 +1512,7 @@ impl StdRegistry {
             match val {
                 IfaValue::Str(s) => s.as_bytes().to_vec(),
                 IfaValue::List(l) => l
+                    .borrow()
                     .iter()
                     .map(|v| match v {
                         IfaValue::Int(i) => *i as u8,
@@ -1651,6 +1666,10 @@ impl StdRegistry {
                     .irete()
                     .pbkdf2_verify(&password, &salt, iterations, &expected)?;
                 Ok(IfaValue::bool(ok))
+            }
+            "sile" | "free" => {
+                drop(args);
+                Ok(IfaValue::Null)
             }
             _ => Err(IfaError::Custom(format!(
                 "Irete: unknown method '{}'",
@@ -1963,7 +1982,7 @@ fn parse_rounding_mode(s: &str) -> crate::odu::oturupon::RoundingMode {
 
 fn extract_floats(args: &[IfaValue]) -> Vec<f64> {
     if let Some(IfaValue::List(list)) = args.first() {
-        list.iter().map(extract_num).collect()
+        list.borrow().iter().map(extract_num).collect()
     } else {
         args.iter().map(extract_num).collect()
     }
@@ -2070,7 +2089,7 @@ fn dispatch_ika(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                 .ok_or_else(|| IfaError::ArgumentError("join expects (list, separator)".into()))?;
             let sep = args.get(1).map(|v| v.to_string()).unwrap_or_default();
             let parts: Vec<String> = match list_val {
-                IfaValue::List(l) => l.iter().map(|v| v.to_string()).collect(),
+                IfaValue::List(l) => l.borrow().iter().map(|v| v.to_string()).collect(),
                 other => vec![other.to_string()],
             };
             let parts_ref: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
@@ -2413,6 +2432,117 @@ struct OsaMutexResource(std::sync::Mutex<ifa_types::shared::IfaShared>);
 
 struct OsaRwLockResource(std::sync::RwLock<ifa_types::shared::IfaShared>);
 
+#[cfg(not(target_arch = "wasm32"))]
+mod osa_timer {
+    use std::cmp::Ordering;
+    use std::collections::BinaryHeap;
+    use std::sync::{Condvar, Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    struct TimerEntry {
+        deadline: Instant,
+        seq: u64,
+        cell: ifa_types::value_union::NativeFutureCell,
+    }
+
+    impl PartialEq for TimerEntry {
+        fn eq(&self, other: &Self) -> bool {
+            self.deadline == other.deadline && self.seq == other.seq
+        }
+    }
+    impl Eq for TimerEntry {}
+    impl PartialOrd for TimerEntry {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    impl Ord for TimerEntry {
+        fn cmp(&self, other: &Self) -> Ordering {
+            other
+                .deadline
+                .cmp(&self.deadline)
+                .then_with(|| other.seq.cmp(&self.seq))
+        }
+    }
+
+    struct TimerState {
+        heap: BinaryHeap<TimerEntry>,
+        next_seq: u64,
+    }
+
+    static TIMER: OnceLock<(Mutex<TimerState>, Condvar)> = OnceLock::new();
+
+    fn timer_queue() -> &'static (Mutex<TimerState>, Condvar) {
+        TIMER.get_or_init(|| {
+            let pair = (
+                Mutex::new(TimerState {
+                    heap: BinaryHeap::new(),
+                    next_seq: 0,
+                }),
+                Condvar::new(),
+            );
+            let _ = std::thread::Builder::new()
+                .name("ifa-osa-timer".into())
+                .spawn(move || {
+                    let (lock, cvar) = timer_queue();
+                    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    loop {
+                        let now = Instant::now();
+                        let mut fired = false;
+                        while let Some(top) = guard.heap.peek() {
+                            if top.deadline <= now {
+                                let entry = guard.heap.pop().unwrap();
+                                *entry.cell.write().unwrap_or_else(|e| e.into_inner()) =
+                                    ifa_types::value_union::NativeFutureState::Ready(
+                                        bincode::serialize(&ifa_types::IfaValue::null())
+                                            .unwrap_or_default(),
+                                    );
+                                fired = true;
+                            } else {
+                                break;
+                            }
+                        }
+                        if fired {
+                            ifa_types::value_union::notify_native_future();
+                        }
+                        guard = match guard.heap.peek() {
+                            Some(next) => {
+                                let wait_dur =
+                                    next.deadline.saturating_duration_since(Instant::now());
+                                cvar.wait_timeout(guard, wait_dur)
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .0
+                            }
+                            None => cvar.wait(guard).unwrap_or_else(|e| e.into_inner()),
+                        };
+                    }
+                });
+            pair
+        })
+    }
+
+    pub fn schedule(ms: u64, cell: ifa_types::value_union::NativeFutureCell) {
+        if ms == 0 {
+            *cell.write().unwrap_or_else(|e| e.into_inner()) =
+                ifa_types::value_union::NativeFutureState::Ready(
+                    bincode::serialize(&ifa_types::IfaValue::null()).unwrap_or_default(),
+                );
+            ifa_types::value_union::notify_native_future();
+            return;
+        }
+        let (lock, cvar) = timer_queue();
+        let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let seq = guard.next_seq;
+        guard.next_seq = guard.next_seq.wrapping_add(1);
+        guard.heap.push(TimerEntry {
+            deadline: Instant::now() + Duration::from_millis(ms),
+            seq,
+            cell,
+        });
+        cvar.notify_one();
+    }
+}
+
 fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaResult<IfaValue> {
     match method {
         "ise" | "spawn" | "sa" | "bẹrẹ" => {
@@ -2424,7 +2554,7 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                 .get(1)
                 .and_then(|v| {
                     if let IfaValue::List(list) = v {
-                        Some(list.to_vec())
+                        Some(list.borrow().to_vec())
                     } else {
                         None
                     }
@@ -2435,21 +2565,21 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
         "sun" | "sleep" => {
             if let Some(IfaValue::Int(ms)) = args.first() {
                 let ms = (*ms).max(0) as u64;
-                let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
-                    std::sync::RwLock::new(ifa_types::value_union::NativeFutureState::Pending),
-                );
-                let cell_clone = cell.clone();
-                std::thread::Builder::new()
-                    .name("ifa-osa-sleep".into())
-                    .spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_millis(ms));
-                        *cell_clone.write().unwrap_or_else(|e| e.into_inner()) =
-                            ifa_types::value_union::NativeFutureState::Ready(
-                                bincode::serialize(&IfaValue::null()).unwrap_or_default(),
-                            );
-                    })
-                    .map_err(|e| IfaError::Runtime(format!("Osa.sun spawn failed: {e}")))?;
-                Ok(IfaValue::NativeFuture(cell))
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = ms;
+                    return Err(IfaError::Runtime(
+                        "Osa.sun requires host timer support on wasm32".into(),
+                    ));
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let cell: ifa_types::value_union::NativeFutureCell = std::sync::Arc::new(
+                        std::sync::RwLock::new(ifa_types::value_union::NativeFutureState::Pending),
+                    );
+                    osa_timer::schedule(ms, cell.clone());
+                    Ok(IfaValue::NativeFuture(cell))
+                }
             } else {
                 Err(IfaError::ArgumentError(
                     "Osa.sun expects milliseconds".into(),
@@ -2458,8 +2588,9 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
         }
         "gbogbo" | "all" => {
             if let Some(IfaValue::List(list)) = args.first() {
+                let items_snapshot = list.borrow().clone();
                 let mut results = Vec::new();
-                for item in list.iter() {
+                for item in items_snapshot.iter() {
                     match item {
                         IfaValue::Future(_) | IfaValue::NativeFuture(_) => {
                             let result = ctx.await_value(item)?;
@@ -2559,9 +2690,24 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                 .rx
                 .lock()
                 .map_err(|_| IfaError::Runtime("Channel receiver lock poisoned".into()))?;
-            match rx.recv() {
-                Ok(shared) => Ok(shared.thaw()),
-                Err(_) => Ok(IfaValue::Null),
+            loop {
+                match rx.try_recv() {
+                    Ok(shared) => return Ok(shared.thaw()),
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => return Ok(IfaValue::Null),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        if !ctx.poll_one_task()? {
+                            #[cfg(target_arch = "wasm32")]
+                            return Err(IfaError::Yielded);
+                            #[cfg(not(target_arch = "wasm32"))]
+                            {
+                                match rx.recv() {
+                                    Ok(shared) => return Ok(shared.thaw()),
+                                    Err(_) => return Ok(IfaValue::Null),
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         "titipe" | "mutex" => {
@@ -2618,6 +2764,7 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
             let deadline = std::time::Instant::now() + std::time::Duration::from_millis(ms);
             match target {
                 IfaValue::NativeFuture(ref cell) => loop {
+                    let seen_gen = ifa_types::value_union::native_future_generation();
                     let resolved = cell
                         .read()
                         .map_err(|_| IfaError::Runtime("Native future lock poisoned".into()))?
@@ -2626,14 +2773,27 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                         Some(Ok(val)) => return Ok(val),
                         Some(Err(err)) => return Err(IfaError::Runtime(err)),
                         None => {
-                            if std::time::Instant::now() >= deadline {
+                            let now = std::time::Instant::now();
+                            if now >= deadline {
                                 return Ok(IfaValue::Null);
                             }
-                            std::thread::sleep(std::time::Duration::from_millis(1));
+                            if !ctx.poll_one_task()? {
+                                #[cfg(target_arch = "wasm32")]
+                                return Err(IfaError::Yielded);
+                                #[cfg(not(target_arch = "wasm32"))]
+                                {
+                                    let rem = deadline.saturating_duration_since(now);
+                                    ifa_types::value_union::wait_native_future_since(
+                                        seen_gen,
+                                        Some(rem),
+                                    );
+                                }
+                            }
                         }
                     }
                 },
                 IfaValue::Future(ref cell) => loop {
+                    let seen_gen = ifa_types::value_union::native_future_generation();
                     let state = cell
                         .read()
                         .map_err(|_| IfaError::Runtime("Future lock poisoned".into()))?
@@ -2641,11 +2801,18 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                     if let ifa_types::value_union::FutureState::Ready(val) = state {
                         return Ok(val);
                     }
-                    if std::time::Instant::now() >= deadline {
+                    let now = std::time::Instant::now();
+                    if now >= deadline {
                         return Ok(IfaValue::Null);
                     }
                     if !ctx.poll_one_task()? {
-                        std::thread::sleep(std::time::Duration::from_millis(1));
+                        #[cfg(target_arch = "wasm32")]
+                        return Err(IfaError::Yielded);
+                        #[cfg(not(target_arch = "wasm32"))]
+                        {
+                            let rem = deadline.saturating_duration_since(now);
+                            ifa_types::value_union::wait_native_future_since(seen_gen, Some(rem));
+                        }
                     }
                 },
                 other => Ok(other),
@@ -2696,7 +2863,7 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
             *guard = val;
             Ok(IfaValue::null())
         }
-        "ije" | "race" => {
+        "ije" | "race" | "yan" | "select" => {
             let list = match args.first() {
                 Some(IfaValue::List(l)) => l.clone(),
                 _ => {
@@ -2705,12 +2872,14 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                     ));
                 }
             };
-            if list.is_empty() {
+            if list.borrow().is_empty() {
                 return Ok(IfaValue::Null);
             }
             loop {
+                let seen_gen = ifa_types::value_union::native_future_generation();
                 // Deterministic tie-break: check in index order 0..len
-                for (idx, item) in list.iter().enumerate() {
+                let items_snapshot = list.borrow().clone();
+                for (idx, item) in items_snapshot.iter().enumerate() {
                     match item {
                         IfaValue::Future(cell) => {
                             let state = cell
@@ -2751,9 +2920,39 @@ fn dispatch_osa(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                     }
                 }
                 if !ctx.poll_one_task()? {
-                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    #[cfg(target_arch = "wasm32")]
+                    return Err(IfaError::Yielded);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    ifa_types::value_union::wait_native_future_since(seen_gen, None);
                 }
             }
+        }
+        "agogo" | "interval" => {
+            let ms = args
+                .first()
+                .and_then(as_int)
+                .unwrap_or(100)
+                .clamp(1, 60_000) as u64;
+            let count = args.get(1).and_then(as_int).unwrap_or(16).clamp(1, 1024) as usize;
+            let (tx, rx) = std::sync::mpsc::sync_channel::<ifa_types::shared::IfaShared>(count);
+            let tx_bg = tx.clone();
+            std::thread::spawn(move || {
+                for tick in 0..count {
+                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                    if tx_bg
+                        .send(ifa_types::shared::IfaShared::Int(tick as i64))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+            let res = OsaChannelResource {
+                tx: std::sync::Mutex::new(tx),
+                rx: std::sync::Mutex::new(rx),
+            };
+            let token = ctx.resource_registry().register(res);
+            Ok(IfaValue::Resource(std::sync::Arc::new(token)))
         }
         _ => Err(IfaError::Custom(format!(
             "Osa: unknown method '{}'",
@@ -3095,7 +3294,7 @@ impl StdRegistry {
         match method {
             "iwọn" | "iwon" | "len" | "count" | "apapo" => {
                 if let Some(IfaValue::List(list)) = args.first() {
-                    Ok(IfaValue::int(ogunda.iwon(list) as i64))
+                    Ok(IfaValue::int(ogunda.iwon(&list.borrow()) as i64))
                 } else {
                     Ok(IfaValue::int(0))
                 }
@@ -3107,9 +3306,11 @@ impl StdRegistry {
                     ));
                 }
                 let val = args[1].clone();
-                if let IfaValue::List(ref mut list_arc) = args[0] {
-                    let vec = ifa_types::gc::IfaGc::make_mut(list_arc);
-                    ogunda.fi(vec, val);
+                if let IfaValue::List(ref list_gc) = args[0] {
+                    let mut vec = list_gc
+                        .try_borrow_mut()
+                        .map_err(|e| IfaError::Runtime(e.to_string()))?;
+                    ogunda.fi(&mut vec, val);
                     Ok(IfaValue::Null)
                 } else {
                     Err(IfaError::TypeError {
@@ -3119,9 +3320,11 @@ impl StdRegistry {
                 }
             }
             "mu" | "pop" => {
-                if let IfaValue::List(ref mut list_arc) = args[0] {
-                    let vec = ifa_types::gc::IfaGc::make_mut(list_arc);
-                    Ok(ogunda.mu(vec).unwrap_or(IfaValue::Null))
+                if let IfaValue::List(ref list_gc) = args[0] {
+                    let mut vec = list_gc
+                        .try_borrow_mut()
+                        .map_err(|e| IfaError::Runtime(e.to_string()))?;
+                    Ok(ogunda.mu(&mut vec).unwrap_or(IfaValue::Null))
                 } else {
                     Err(IfaError::TypeError {
                         expected: "List".into(),
@@ -3136,8 +3339,8 @@ impl StdRegistry {
                     ));
                 }
                 let closure = args[1].clone();
-                let list = match &args[0] {
-                    IfaValue::List(l) => l.clone(),
+                let list_items = match &args[0] {
+                    IfaValue::List(l) => l.borrow().clone(),
                     other => {
                         return Err(IfaError::TypeError {
                             expected: "List".into(),
@@ -3145,8 +3348,8 @@ impl StdRegistry {
                         });
                     }
                 };
-                let mut results = Vec::with_capacity(list.len());
-                for item in list.iter() {
+                let mut results = Vec::with_capacity(list_items.len());
+                for item in list_items.iter() {
                     let mapped = ctx.call_value(closure.clone(), vec![item.clone()])?;
                     results.push(mapped);
                 }
@@ -3159,8 +3362,8 @@ impl StdRegistry {
                     ));
                 }
                 let closure = args[1].clone();
-                let list = match &args[0] {
-                    IfaValue::List(l) => l.clone(),
+                let list_items = match &args[0] {
+                    IfaValue::List(l) => l.borrow().clone(),
                     other => {
                         return Err(IfaError::TypeError {
                             expected: "List".into(),
@@ -3169,7 +3372,7 @@ impl StdRegistry {
                     }
                 };
                 let mut results = Vec::new();
-                for item in list.iter() {
+                for item in list_items.iter() {
                     let keep = ctx.call_value(closure.clone(), vec![item.clone()])?;
                     if keep.is_truthy() {
                         results.push(item.clone());
@@ -3183,8 +3386,8 @@ impl StdRegistry {
                         "reduce expects (list, closure) or (list, initial, closure)".into(),
                     ));
                 }
-                let list = match &args[0] {
-                    IfaValue::List(l) => l.clone(),
+                let list_items = match &args[0] {
+                    IfaValue::List(l) => l.borrow().clone(),
                     other => {
                         return Err(IfaError::TypeError {
                             expected: "List".into(),
@@ -3195,13 +3398,13 @@ impl StdRegistry {
 
                 if args.len() == 2 {
                     let closure = args[1].clone();
-                    if list.is_empty() {
+                    if list_items.is_empty() {
                         return Err(IfaError::Custom(
                             "Cannot reduce empty list with no initial value".into(),
                         ));
                     }
-                    let mut acc = list[0].clone();
-                    for item in list.iter().skip(1) {
+                    let mut acc = list_items[0].clone();
+                    for item in list_items.iter().skip(1) {
                         acc = ctx.call_value(closure.clone(), vec![acc, item.clone()])?;
                     }
                     Ok(acc)
@@ -3209,7 +3412,7 @@ impl StdRegistry {
                     let initial = args[1].clone();
                     let closure = args[2].clone();
                     let mut acc = initial;
-                    for item in list.iter() {
+                    for item in list_items.iter() {
                         acc = ctx.call_value(closure.clone(), vec![acc, item.clone()])?;
                     }
                     Ok(acc)
@@ -3217,7 +3420,7 @@ impl StdRegistry {
             }
             "ge" | "alloc" => {
                 let list = match args.first() {
-                    Some(IfaValue::List(l)) => l,
+                    Some(IfaValue::List(l)) => l.borrow(),
                     _ => {
                         return Err(IfaError::ArgumentError(
                             "ge (alloc/slice) expects a list".into(),
@@ -3226,7 +3429,7 @@ impl StdRegistry {
                 };
                 let start = args.get(1).and_then(as_int).unwrap_or(0) as usize;
                 let end = args.get(2).and_then(as_int).unwrap_or(list.len() as i64) as usize;
-                let sliced = ogunda.ge(list, start, end)?;
+                let sliced = ogunda.ge(&list, start, end)?;
                 Ok(IfaValue::list(sliced))
             }
             "da" | "create" | "seda" | "new_list" => {
@@ -3242,25 +3445,25 @@ impl StdRegistry {
             }
             "sofo" | "is_empty" => {
                 let list = match args.first() {
-                    Some(IfaValue::List(l)) => l,
+                    Some(IfaValue::List(l)) => l.borrow(),
                     _ => return Ok(IfaValue::bool(true)),
                 };
-                Ok(IfaValue::bool(ogunda.sofo(list)))
+                Ok(IfaValue::bool(ogunda.sofo(&list)))
             }
             "pada" | "reverse" => {
                 let list = match args.first() {
-                    Some(IfaValue::List(l)) => l,
+                    Some(IfaValue::List(l)) => l.borrow(),
                     _ => {
                         return Err(IfaError::ArgumentError(
                             "pada (reverse) expects a list".into(),
                         ));
                     }
                 };
-                Ok(IfaValue::list(ogunda.pada(list)))
+                Ok(IfaValue::list(ogunda.pada(&list)))
             }
             "to" | "sort" => {
                 let list = match args.first() {
-                    Some(IfaValue::List(l)) => l,
+                    Some(IfaValue::List(l)) => l.borrow(),
                     _ => return Err(IfaError::ArgumentError("to (sort) expects a list".into())),
                 };
                 let mut sorted = list.to_vec();
@@ -3269,7 +3472,7 @@ impl StdRegistry {
             }
             "dapo" | "concat" => {
                 let a = match args.first() {
-                    Some(IfaValue::List(l)) => l,
+                    Some(IfaValue::List(l)) => l.borrow(),
                     _ => {
                         return Err(IfaError::ArgumentError(
                             "dapo (concat) expects two lists".into(),
@@ -3277,18 +3480,18 @@ impl StdRegistry {
                     }
                 };
                 let b = match args.get(1) {
-                    Some(IfaValue::List(l)) => l,
+                    Some(IfaValue::List(l)) => l.borrow(),
                     _ => {
                         return Err(IfaError::ArgumentError(
                             "dapo (concat) expects two lists".into(),
                         ));
                     }
                 };
-                Ok(IfaValue::list(ogunda.dapo(a, b)))
+                Ok(IfaValue::list(ogunda.dapo(&a, &b)))
             }
             "wa" | "find" => {
-                let list = match args.first() {
-                    Some(IfaValue::List(l)) => l,
+                let list_items = match args.first() {
+                    Some(IfaValue::List(l)) => l.borrow().clone(),
                     _ => {
                         return Err(IfaError::ArgumentError(
                             "wa (find) expects (list, closure)".into(),
@@ -3301,7 +3504,7 @@ impl StdRegistry {
                         IfaError::ArgumentError("wa (find) expects (list, closure)".into())
                     })?
                     .clone();
-                for item in list.iter() {
+                for item in list_items.iter() {
                     let keep = ctx.call_value(closure.clone(), vec![item.clone()])?;
                     if keep.is_truthy() {
                         return Ok(item.clone());
@@ -3310,8 +3513,8 @@ impl StdRegistry {
                 Ok(IfaValue::Null)
             }
             "eyikeyi" | "any" => {
-                let list = match args.first() {
-                    Some(IfaValue::List(l)) => l,
+                let list_items = match args.first() {
+                    Some(IfaValue::List(l)) => l.borrow().clone(),
                     _ => {
                         return Err(IfaError::ArgumentError(
                             "eyikeyi (any) expects (list, closure)".into(),
@@ -3324,7 +3527,7 @@ impl StdRegistry {
                         IfaError::ArgumentError("eyikeyi (any) expects (list, closure)".into())
                     })?
                     .clone();
-                for item in list.iter() {
+                for item in list_items.iter() {
                     let keep = ctx.call_value(closure.clone(), vec![item.clone()])?;
                     if keep.is_truthy() {
                         return Ok(IfaValue::bool(true));
@@ -3333,8 +3536,8 @@ impl StdRegistry {
                 Ok(IfaValue::bool(false))
             }
             "gbogbo" | "all" => {
-                let list = match args.first() {
-                    Some(IfaValue::List(l)) => l,
+                let list_items = match args.first() {
+                    Some(IfaValue::List(l)) => l.borrow().clone(),
                     _ => {
                         return Err(IfaError::ArgumentError(
                             "gbogbo (all) expects (list, closure)".into(),
@@ -3347,7 +3550,7 @@ impl StdRegistry {
                         IfaError::ArgumentError("gbogbo (all) expects (list, closure)".into())
                     })?
                     .clone();
-                for item in list.iter() {
+                for item in list_items.iter() {
                     let keep = ctx.call_value(closure.clone(), vec![item.clone()])?;
                     if !keep.is_truthy() {
                         return Ok(IfaValue::bool(false));
@@ -3389,7 +3592,7 @@ impl StdRegistry {
             "sise" | "run" => {
                 let cmd = args.first().map(|v| v.to_string()).unwrap_or_default();
                 let cmd_args_strs = if let Some(IfaValue::List(l)) = args.get(1) {
-                    l.iter().map(|v| v.to_string()).collect::<Vec<_>>()
+                    l.borrow().iter().map(|v| v.to_string()).collect::<Vec<_>>()
                 } else {
                     args.iter()
                         .skip(1)
@@ -3416,7 +3619,7 @@ impl StdRegistry {
             "sise_ka" | "run_read" => {
                 let cmd = args.first().map(|v| v.to_string()).unwrap_or_default();
                 let cmd_args_strs = if let Some(IfaValue::List(l)) = args.get(1) {
-                    l.iter().map(|v| v.to_string()).collect::<Vec<_>>()
+                    l.borrow().iter().map(|v| v.to_string()).collect::<Vec<_>>()
                 } else {
                     args.iter()
                         .skip(1)
@@ -3430,7 +3633,7 @@ impl StdRegistry {
             "bere" | "spawn" => {
                 let cmd = args.first().map(|v| v.to_string()).unwrap_or_default();
                 let cmd_args_strs = if let Some(IfaValue::List(l)) = args.get(1) {
-                    l.iter().map(|v| v.to_string()).collect::<Vec<_>>()
+                    l.borrow().iter().map(|v| v.to_string()).collect::<Vec<_>>()
                 } else {
                     args.iter()
                         .skip(1)

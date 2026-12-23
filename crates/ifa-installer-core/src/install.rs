@@ -134,25 +134,29 @@ fn set_executable(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Installs a single downloaded asset into the install directory.
+/// Installs a single downloaded asset into the install directory, returning all installed file paths.
 ///
 /// - Archives (zip/tar.gz) are extracted into `install_dir`.
 /// - Bare binaries (.exe, no extension) are copied into `install_dir/bin/`
 ///   with a clean name (version tag stripped) and made executable.
-fn install_asset(asset_path: &Path, install_dir: &Path) -> Result<(), InstallError> {
+fn install_asset(
+    asset_path: &Path,
+    install_dir: &Path,
+    log: &mut dyn FnMut(&str),
+) -> Result<Vec<PathBuf>, InstallError> {
     let bin_dir = install_dir.join("bin");
     fs::create_dir_all(&bin_dir)?;
 
     if is_archive(asset_path) {
-        crate::extraction::extract(asset_path, install_dir)?;
+        Ok(crate::extraction::extract_tracked(asset_path, install_dir)?)
     } else {
         let bin_name = derive_binary_name(asset_path);
         let dest = bin_dir.join(&bin_name);
         fs::copy(asset_path, &dest)?;
         set_executable(&dest)?;
-        println!("  → Installed binary: {:?}", dest);
+        log(&format!("  → Installed binary: {:?}", dest));
+        Ok(vec![dest])
     }
-    Ok(())
 }
 
 /// Searches the directory adjacent to the installer executable for a local sidecar
@@ -259,34 +263,48 @@ pub fn self_update(install_dir: &Path) -> Result<(), InstallError> {
         ))
     })?;
 
-    let checksums = net.fetch_checksums(&release).ok();
+    let checksums = net.fetch_checksums(&release).map_err(|e| {
+        InstallError::VerificationFailed(format!("Could not fetch SHA256SUMS: {}", e))
+    })?;
+    let expected = checksums.get(&asset.name).ok_or_else(|| {
+        InstallError::VerificationFailed(format!("No SHA256SUMS entry for '{}'", asset.name))
+    })?;
 
     let bin_dir = install_dir.join("bin");
     let bin_name = derive_binary_name(Path::new(&asset.name));
     let final_path = bin_dir.join(&bin_name);
     let temp_path = final_path.with_extension("new");
+    let old_path = final_path.with_extension("old");
+
+    if old_path.exists() {
+        let _ = fs::remove_file(&old_path);
+    }
 
     println!("Downloading {}...", asset.name);
-
-    if let Some(ref cs) = checksums {
-        if let Some(expected) = cs.get(&asset.name) {
-            net.download_and_verify(&asset.browser_download_url, &temp_path, expected)?;
-            println!("✓ Checksum verified");
-        } else {
-            println!(
-                "⚠ No checksum entry for {}, downloading unverified",
-                asset.name
-            );
-            net.download_asset(&asset.browser_download_url, &temp_path)?;
-        }
-    } else {
-        net.download_asset(&asset.browser_download_url, &temp_path)?;
-    }
+    net.download_and_verify(&asset.browser_download_url, &temp_path, expected)?;
+    println!("✓ Checksum verified");
 
     set_executable(&temp_path)?;
 
-    // Atomic replace: rename over the existing binary.
-    fs::rename(&temp_path, &final_path)?;
+    // On Windows, a running .exe cannot be overwritten directly by rename;
+    // move the active binary aside first.
+    #[cfg(windows)]
+    {
+        if final_path.exists() {
+            fs::rename(&final_path, &old_path)?;
+        }
+        if let Err(e) = fs::rename(&temp_path, &final_path) {
+            if old_path.exists() {
+                let _ = fs::rename(&old_path, &final_path);
+            }
+            return Err(e.into());
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        fs::rename(&temp_path, &final_path)?;
+    }
 
     write_version_file(install_dir, &release.tag_name)?;
     println!("✅ Updated to {}", release.tag_name);
@@ -297,8 +315,16 @@ pub fn self_update(install_dir: &Path) -> Result<(), InstallError> {
 // ── Main install entry point ─────────────────────────────────────────────────
 
 pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), InstallError> {
+    install_with_progress(config, components, &mut |msg| println!("{}", msg))
+}
+
+pub fn install_with_progress(
+    config: &InstallConfig,
+    components: &[Component],
+    log: &mut dyn FnMut(&str),
+) -> Result<(), InstallError> {
     // 0. Pre-installation system check
-    println!("Performing system checks...");
+    log("Performing system checks...");
     let sys = check_system_for(&config.install_dir);
 
     if sys.available_disk_gb < MIN_DISK_GB {
@@ -315,18 +341,16 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
         )));
     }
 
-    println!(
+    log(&format!(
         "✓ System OK (Memory: {}GB, Disk: {}GB available on install target)",
         sys.total_memory_gb, sys.available_disk_gb
-    );
+    ));
 
     if !sys.rustc_available {
-        println!();
-        println!("ℹ  Note: `rustc` was not found on PATH.");
-        println!("   The Ifá-Lang runtime and interpreter work without Rust.");
-        println!("   However, `ifa build` (transpiler → native binary) requires Rust.");
-        println!("   Install Rust at https://rustup.rs if you need `ifa build`.");
-        println!();
+        log("ℹ  Note: `rustc` was not found on PATH.");
+        log("   The Ifá-Lang runtime and interpreter work without Rust.");
+        log("   However, `ifa build` (transpiler → native binary) requires Rust.");
+        log("   Install Rust at https://rustup.rs if you need `ifa build`.");
     }
 
     // 1. Create install directory and bin/ subdirectory
@@ -346,19 +370,25 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
         let (release_metadata, checksums) = if config.offline_mode {
             (None, None)
         } else {
-            println!("Fetching release metadata...");
+            log("Fetching release metadata...");
             match net.fetch_latest_release() {
                 Ok(release) => {
-                    println!("  Latest release: {}", release.tag_name);
-                    println!("Fetching checksums for verification...");
+                    log(&format!("  Latest release: {}", release.tag_name));
+                    log("Fetching checksums for verification...");
                     let checksums = match net.fetch_checksums(&release) {
                         Ok(c) => {
-                            println!("✓ Downloaded SHA256SUMS ({} entries)", c.len());
+                            log(&format!("✓ Downloaded SHA256SUMS ({} entries)", c.len()));
                             Some(c)
                         }
                         Err(e) => {
-                            println!("⚠ Could not fetch checksums: {}", e);
-                            println!("  Downloads will not be cryptographically verified.");
+                            if !config.allow_unverified {
+                                return Err(InstallError::VerificationFailed(format!(
+                                    "Could not fetch SHA256SUMS: {}",
+                                    e
+                                )));
+                            }
+                            log(&format!("⚠ Could not fetch checksums: {}", e));
+                            log("  Proceeding unverified (--allow-unverified).");
                             None
                         }
                     };
@@ -366,7 +396,10 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
                     (Some((release, tag)), checksums)
                 }
                 Err(e) => {
-                    println!("Network unavailable: {}. Trying local sidecar only.", e);
+                    log(&format!(
+                        "Network unavailable: {}. Trying local sidecar only.",
+                        e
+                    ));
                     (None, None)
                 }
             }
@@ -380,11 +413,11 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
                 continue;
             }
 
-            println!("Installing {}...", component.name);
+            log(&format!("Installing {}...", component.name));
 
             // Phase 1: local sidecar (next to the installer binary)
             if let Some(local_path) = find_local_asset(exe_dir, &component.name) {
-                println!("  Found local asset: {:?}", local_path);
+                log(&format!("  Found local asset: {:?}", local_path));
 
                 if let Some(ref cs) = checksums {
                     let fname = local_path
@@ -392,13 +425,15 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_default();
                     if let Some(expected_hash) = cs.get(&fname) {
-                        println!("  Verifying local asset integrity...");
+                        log("  Verifying local asset integrity...");
                         NetManager::verify_checksum(&local_path, expected_hash)?;
-                        println!("  ✓ Checksum verified");
+                        log("  ✓ Checksum verified");
                     }
                 }
 
-                install_asset(&local_path, &config.install_dir)?;
+                for installed in install_asset(&local_path, &config.install_dir, log)? {
+                    txn.track(installed);
+                }
                 continue;
             }
 
@@ -409,29 +444,34 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
                     let temp_path = config.install_dir.join(&asset.name);
                     txn.track(temp_path.clone());
 
-                    println!("  Downloading {}...", asset.name);
+                    log(&format!("  Downloading {}...", asset.name));
 
-                    if let Some(ref cs) = checksums {
-                        if let Some(expected_hash) = cs.get(&asset.name) {
-                            println!("  🔐 Verifying against SHA256SUMS...");
-                            net.download_and_verify(
-                                &asset.browser_download_url,
-                                &temp_path,
-                                expected_hash,
-                            )?;
-                            println!("  ✓ Download verified");
-                        } else {
-                            println!(
-                                "  ⚠ No checksum entry for {}, downloading unverified",
-                                asset.name
-                            );
-                            net.download_asset(&asset.browser_download_url, &temp_path)?;
-                        }
-                    } else {
+                    if let Some(expected_hash) =
+                        checksums.as_ref().and_then(|cs| cs.get(&asset.name))
+                    {
+                        log("  🔐 Verifying against SHA256SUMS...");
+                        net.download_and_verify(
+                            &asset.browser_download_url,
+                            &temp_path,
+                            expected_hash,
+                        )?;
+                        log("  ✓ Download verified");
+                    } else if config.allow_unverified {
+                        log(&format!(
+                            "  ⚠ No checksum entry for {}, downloading unverified (--allow-unverified)",
+                            asset.name
+                        ));
                         net.download_asset(&asset.browser_download_url, &temp_path)?;
+                    } else {
+                        return Err(InstallError::VerificationFailed(format!(
+                            "No SHA256SUMS entry for '{}'",
+                            asset.name
+                        )));
                     }
 
-                    install_asset(&temp_path, &config.install_dir)?;
+                    for installed in install_asset(&temp_path, &config.install_dir, log)? {
+                        txn.track(installed);
+                    }
                     let _ = fs::remove_file(&temp_path);
                     txn.untrack(&temp_path);
                 } else {
@@ -444,7 +484,7 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
                     if component.required {
                         return Err(InstallError::RequirementsNotMet(msg));
                     } else {
-                        println!("  ⚠ {}", msg);
+                        log(&format!("  ⚠ {}", msg));
                     }
                 }
             } else {
@@ -455,7 +495,7 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
                 if component.required {
                     return Err(InstallError::RequirementsNotMet(msg));
                 } else {
-                    println!("  ⚠ {}", msg);
+                    log(&format!("  ⚠ {}", msg));
                 }
             }
         }
@@ -471,7 +511,7 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
             {
                 use crate::windows::add_to_path;
                 if let Err(e) = add_to_path(&bin_dir) {
-                    eprintln!("⚠ Could not update PATH: {}", e);
+                    log(&format!("⚠ Could not update PATH: {}", e));
                 }
             }
 
@@ -479,26 +519,26 @@ pub fn install(config: &InstallConfig, components: &[Component]) -> Result<(), I
             {
                 use crate::unix::add_to_path;
                 if let Err(e) = add_to_path(&bin_dir) {
-                    eprintln!("⚠ Could not update PATH: {}", e);
+                    log(&format!("⚠ Could not update PATH: {}", e));
                 }
             }
         }
 
         // Write marker file — checked by uninstall to prevent accidental directory deletion
         if let Err(e) = write_marker_file(&config.install_dir) {
-            eprintln!("⚠ Could not write .ifa-installed marker: {}", e);
+            log(&format!("⚠ Could not write .ifa-installed marker: {}", e));
         }
 
         // Write version file if we know the installed version
         if let Some(tag) = release_tag
             && let Err(e) = write_version_file(&config.install_dir, &tag)
         {
-            eprintln!("⚠ Could not write .ifa-version: {}", e);
+            log(&format!("⚠ Could not write .ifa-version: {}", e));
         }
 
         txn.commit();
-        println!("✅ Installation complete.");
-        println!("   Run 'ifa --version' to verify (you may need to restart your terminal first).");
+        log("✅ Installation complete.");
+        log("   Run 'ifa --version' to verify (you may need to restart your terminal first).");
     })
 }
 

@@ -81,16 +81,22 @@ Irosu.fo("Ritual complete");</code></pre>
             <div class="code-header">
                 <span class="code-title">Ritual with State</span>
             </div>
-            <pre class="code-yoruba"><code>ebo "counter-ritual" {
-    ayanmo count = 0;
-    
-    fun i ninu range(1, 6) {
-        ayanmo count = count + i;
+            <pre class="code-yoruba"><code>ayanmo count = 0;
+ayanmo i = 1;
+
+ebo "counter-ritual" {
+    nigbati i < 6 {
+        count = count + i;
+        i += 1;
     }
     
     Irosu.fo("Total: " + count);  // 15
 }</code></pre>
         </div>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Declare the state <em>outside</em> the
+            <code>ebo</code> block: Babalawo currently rejects variables declared inside an
+            <code>ebo</code> body ("used before declaration"). Verified on 1.3.1 — outer state mutated
+            from inside the block runs clean.</p>
 
         <div class="info-box"
             style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">

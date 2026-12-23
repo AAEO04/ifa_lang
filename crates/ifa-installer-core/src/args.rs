@@ -19,4 +19,8 @@ pub struct InstallerArgs {
     /// Uninstall Ifá-Lang
     #[arg(long)]
     pub uninstall: bool,
+
+    /// Allow installing network assets without SHA256SUMS verification (unsafe)
+    #[arg(long)]
+    pub allow_unverified: bool,
 }

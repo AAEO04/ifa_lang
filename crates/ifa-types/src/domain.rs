@@ -111,7 +111,7 @@ impl OduDomain {
     /// The 16 canonical Odù use IDs 0–15 matching their enum position.
     /// Infrastructure occupies IDs 18–20 and 29.
     /// Reserved domains return `None` — they have no dispatch path.
-    pub fn dispatch_id(&self) -> Option<u8> {
+    pub const fn dispatch_id(&self) -> Option<u8> {
         match self {
             OduDomain::Ogbe => Some(0),
             OduDomain::Oyeku => Some(1),
@@ -218,7 +218,7 @@ impl OduDomain {
     /// Classify a bytecode instruction's side effects.
     /// Returns `Some(domain)` if the instruction is associated with a specific Odù domain's side effects.
     #[inline(always)]
-    pub fn classify_effect(op: ifa_bytecode::OpCode) -> Option<Self> {
+    pub const fn classify_effect(op: ifa_bytecode::OpCode) -> Option<Self> {
         match op {
             ifa_bytecode::OpCode::Print
             | ifa_bytecode::OpCode::PrintRaw
@@ -243,6 +243,23 @@ impl OduDomain {
         }
     }
 }
+
+const fn build_effect_dispatch_table() -> [Option<u8>; 256] {
+    let mut table = [None; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        if let Some(op) = ifa_bytecode::OpCode::from_u8(i as u8)
+            && let Some(dom) = OduDomain::classify_effect(op)
+        {
+            table[i] = dom.dispatch_id();
+        }
+        i += 1;
+    }
+    table
+}
+
+/// Compile-time lookup table mapping raw `OpCode` byte -> `Option<dispatch_id>`.
+pub const EFFECT_DISPATCH_TABLE: [Option<u8>; 256] = build_effect_dispatch_table();
 
 impl std::fmt::Display for OduDomain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

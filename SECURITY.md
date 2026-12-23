@@ -12,12 +12,20 @@ Ifá-Lang's security model targets **governed execution of untrusted or AI-gener
 | Witness receipts | `crates/ifa-vm/src/witness.rs` | Hash-chained `WitnessLog`, Ed25519 signing, `--replay-witness`, `is_secret` redaction |
 | OmniBox Wasm sandbox | `crates/ifa-sandbox/src/omnibox.rs`, `crates/ifa-wasm-guest` | `wasm32` isolation + single `crossroads` host gate + scaled Wasmtime fuel |
 | Governed embeddings | `crates/ifa-sdk`, `crates/ifa-py`, `crates/ifa-wasm` | Host-controlled `CapabilitySet`, `FuelBudget`, `WitnessLog`, and bridge registration |
-| Packed bundles (`IFAPACK\0`) | `crates/ifa-cli/src/main.rs` | Self-executing bundle with policy trailer, `ifa pack --sign`, `ifa pack-verify`, `IFA_PACK_TRUST_KEY` |
+| Packed bundles (`IFAPACK\0`) | `crates/ifa-cli/src/main.rs`, `crates/ifa-runner-core`, `crates/ifa-types/src/pack.rs` | Self-executing bundle with policy trailer, `ifa pack --sign`, `ifa pack-verify`, `IFA_PACK_TRUST_KEY`, slim `ifa-runner-core` stub |
 
 ## 2. Trust Boundaries
 
 1. **Untrusted script → `ifa-parser` / `ifa-babalawo`:** Source text is untrusted. Both `parse` (`MAX_PARSE_DEPTH = 128` in `crates/ifa-parser/src/parser.rs`) and `check_statement`/`check_expression` (`MAX_CHECK_*_DEPTH = 128` in `crates/ifa-babalawo/src/checks/`) enforce recursion caps to fail cleanly instead of overflowing the host thread stack.
 2. **Untrusted bytecode → `IfaVM` / `OmniBox`:** All effectful Odù and `Coop` calls pass through `StdRegistry::require` / `crossroads` against the host-granted `CapabilitySet` (intersected with `[capabilities]` in `ifa.toml` when present).
+
+### `ifa.toml` Capability Semantics by Command
+
+| Command | How `ifa.toml` `[capabilities]` is applied | Rationale |
+|---|---|---|
+| `ifa run`, `ifa runb`, `ifa pack` | **Ceiling:** `CLI --allow-* ∩ ifa.toml` (when `[capabilities]` table is present) | Untrusted/CI execution cannot exceed manifest-declared authority even with broader CLI flags. |
+| `ifa test`, `ifa repl`, `ifa oja run`, `ifa oja test` | **Grant:** `manifest_or_stdio_caps` (`ifa.toml` grants capabilities, else `Stdio` + entry read) | Ergonomic dev-runner behavior for commands without `--allow-*` flags. |
+| `ifa debug` (DAP) | **Base + workspace read:** `declared_capabilities + Stdio + ReadFiles(program_dir)` | Allows debugger launch of local scripts with manifest capabilities. |
 3. **Host ↔ Foreign Bridge (`Coop.host` / `Coop.load`):** Native Rust host callbacks registered via `StdRegistry::register_bridge_fn` require explicit `Ofun::Bridge { language, target }`, charge `FuelBudget`, and redact outputs when `is_secret = true`. `Coop.load` runs Wasm modules inside shared `OmniBox` instances with persistent `Store`/`Instance` state and sub-tick fuel accounting.
 4. **Native AOT (`ifa build`) vs Governed VM (`ifa run` / `ifa runb` / `ifa pack`):** `ifa build` transpiles to Rust and does **not** enforce `FuelBudget`, `WitnessLog`, `TabooMatrix`, or `Coop` (`Coop.*` emits `compile_error!`). Treat `ifa build` as a trusted/dev export path; use the VM or `--sandbox wasm` for untrusted code.
 

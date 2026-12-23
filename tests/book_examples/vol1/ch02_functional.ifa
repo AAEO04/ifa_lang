@@ -1,0 +1,18 @@
+# expect: 2
+# expect: 4
+# expect: 6
+# expect: 8
+# expect: 3
+# expect: 4
+# expect: 10
+# Book: Vol I, Ch 2 — functional: map/filter/reduce with lambda expressions.
+ayanmo nums = [1, 2, 3, 4];
+ayanmo doubled = Ogunda.map(nums, ese(x) { pada x * 2; });
+ayanmo kept = Ogunda.filter(nums, ese(x) { pada x > 2; });
+Irosu.fo(doubled[0]);
+Irosu.fo(doubled[1]);
+Irosu.fo(doubled[2]);
+Irosu.fo(doubled[3]);
+Irosu.fo(kept[0]);
+Irosu.fo(kept[1]);
+Irosu.fo(Ogunda.reduce(nums, 0, ese(acc, x) { pada acc + x; }));

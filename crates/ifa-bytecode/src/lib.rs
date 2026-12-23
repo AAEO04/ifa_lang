@@ -29,7 +29,9 @@ pub use error::{ErrorCode, InvalidOpCode};
 pub mod validator;
 pub use validator::{FnFrameSpan, any_opcode};
 #[cfg(feature = "alloc")]
-pub use validator::{collect_opcodes, validate_bytecode, validate_bytecode_frames};
+pub use validator::{
+    collect_opcodes, disassemble_bytecode, validate_bytecode, validate_bytecode_frames,
+};
 
 /// Target profile determining operand widths and supported instruction set
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]

@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2. Programming Models — The Ifá-Lang Book</title>
+    <meta name="description" content="How Ifá-Lang approaches procedural, functional, protocol-oriented and declarative programming — and which models it deliberately does not have.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .maturity.planned { border-style: dashed; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .toc { list-style: none; padding-left: 0; }
+        .toc li { padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+        .toc .ch { color: var(--text-dim); display: inline-block; min-width: 4.2rem; }
+        .toc a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch02.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>2. Programming Models</h1>
+                <p class="subtitle">What the language supports, how it expresses it, and what it refuses to have</p>
+            </header>
+
+            <div class="banner">
+                <strong>How to read this chapter:</strong> every model below is shown with a running example. Each
+                snippet has a fixture under <code>tests/book_examples/vol1/</code> whose output is verified in CI —
+                if the language changes, the book build fails.
+            </div>
+
+            <h2 class="section-header">2.1 The honest summary</h2>
+            <p>
+                Ifá-Lang is a <strong>multi-paradigm language with an opinion</strong>: it is procedural at its core,
+                protocol-oriented for structure, functional where that helps, and declarative about policy. Two
+                paradigms are deliberately absent or deferred — see <a href="#refused">2.6</a>.
+            </p>
+            <table class="field-table">
+                <tr><th>Model</th><th>Status</th><th>How it is expressed</th><th>Source</th></tr>
+                <tr><td>Procedural</td><td><span class="maturity stable">stable</span></td><td>Statements, variables, <code>while</code>/<code>for</code>, functions</td><td class="source">grammar.pest:76-152</td></tr>
+                <tr><td>Protocol-oriented</td><td><span class="maturity stable">stable</span></td><td>Data as <code>Map</code>, behaviour as <code>ese</code>, structural shape checks</td><td class="source">ROADMAP.md:55-68</td></tr>
+                <tr><td>Functional</td><td><span class="maturity experimental">partial</span></td><td>Lambdas, closures, pipelines, <code>Ogunda.map/filter/reduce</code></td><td class="source">vm_registry.rs:3335-3464</td></tr>
+                <tr><td>Declarative policy</td><td><span class="maturity stable">stable</span></td><td><code>match</code> arms, <code>Ire</code>/<code>Ibi</code> results, capability grants</td><td class="source">grammar.pest:187-198</td></tr>
+                <tr><td>Reactive</td><td><span class="maturity experimental">Rust only</span></td><td><code>idahun</code> signals are a Rust API, not <code>.ifa</code> syntax</td><td class="source">ifa-vm/src/idahun.rs</td></tr>
+                <tr><td>Logic (Dáfá)</td><td><span class="maturity planned">planned</span></td><td>Roadmapped, not implemented</td><td class="source">ROADMAP.md:115-117</td></tr>
+            </table>
+
+            <h2 class="section-header">2.2 Procedural</h2>
+            <p>
+                The default model. Programs are sequences of statements; <code>ayanmo</code> introduces a variable,
+                <code>iranti</code> a constant, <code>nigbati</code> a while loop, <code>fun … ninu</code> a for loop,
+                and <code>ese</code> a function. There is no hidden object to initialise — a function is a function.
+                <span class="source">(crates/ifa-parser/src/grammar.pest:76,106,134,148-152)</span>
+            </p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">procedural.ifa</span></div>
+                <pre><code>ayanmo total = 0;
+ayanmo i = 0;
+nigbati i &lt; 5 {
+    total += i;
+    i += 1;
+}
+Irosu.fo(total);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>10</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch02_procedural.ifa</p>
+
+            <h2 class="section-header">2.3 Functional</h2>
+            <p>
+                Functions are first-class: <code>ese(x) { pada x * 2; }</code> is a lambda expression, and it can be
+                passed to the collection methods on <code>Ogunda</code> — <code>map</code>, <code>filter</code>,
+                <code>reduce</code> (also spelled <code>fold</code>), and <code>sort</code>. Pipelines
+                (<code>|&gt;</code>) chain single-value operations.
+                <span class="source">(grammar.pest:278-279; vm_registry.rs:3335,3358,3383,3464)</span>
+            </p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">functional.ifa</span></div>
+                <pre><code>ayanmo nums = [1, 2, 3, 4];
+ayanmo doubled = Ogunda.map(nums, ese(x) { pada x * 2; });
+ayanmo kept = Ogunda.filter(nums, ese(x) { pada x &gt; 2; });
+Irosu.fo(doubled[0]);
+Irosu.fo(doubled[1]);
+Irosu.fo(doubled[2]);
+Irosu.fo(doubled[3]);
+Irosu.fo(kept[0]);
+Irosu.fo(kept[1]);
+Irosu.fo(Ogunda.reduce(nums, 0, ese(acc, x) { pada acc + x; }));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>2
+4
+6
+8
+3
+4
+10</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch02_functional.ifa</p>
+
+            <p>
+                <strong>Honest limits:</strong> there is no immutable-by-default data, no tail-call guarantee in the
+                specification, and the higher-order methods live on a domain (<code>Ogunda</code>) rather than being
+                operators on every collection type. Treat functional style as a supported tool, not the language's
+                centre of gravity.
+            </p>
+
+            <h2 class="section-header">2.4 Protocol-oriented</h2>
+            <p>
+                There are no classes. A value is a <code>Map</code> literal; behaviour is an <code>ese</code> function
+                that takes a <code>Map</code>; and whether something "is" a shape is decided by <code>ifa-babalawo</code>
+                structural shape-checking at analysis time. Encapsulation, where it exists, is a <code>#opon</code>
+                sandbox boundary — not a private field.
+                <span class="source">(ROADMAP.md:55-68, ratified 2026-04-07)</span>
+            </p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">protocol.ifa</span></div>
+                <pre><code>ese square(n) {
+    pada n * n;
+}
+ese area(m) {
+    pada m["w"] * m["h"];
+}
+ayanmo r = {"w": 6, "h": 7};
+Irosu.fo(square(r["w"]));
+Irosu.fo(area(r));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>36
+42</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch02_protocol.ifa</p>
+
+            <p>
+                This is the model you translate OOP into — see chapter 16 for the full object-to-<code>Map</code>
+                correspondence, and <a href="../../language/iwa.html">Iwa</a> for the typing side.
+            </p>
+
+            <h2 class="section-header">2.5 Declarative policy</h2>
+            <p>
+                Policy — what may happen, and what a result means — is written as rules rather than as control flow.
+                <code>match</code> on an <code>Ire</code>/<code>Ibi</code> result reads as two named outcomes, and the
+                <code>?</code> operator propagates an unfavourable result without an explicit branch. Capability
+                grants are declarative too: the program says nothing about them, the host grant set decides.
+                <span class="source">(grammar.pest:187-198,222; main.rs:41-115)</span>
+            </p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">declarative.ifa</span></div>
+                <pre><code>ese check(flag) {
+    ti (flag) {
+        pada ire(42);
+    } bibẹkọ {
+        pada ibi("unfavourable input");
+    }
+}
+match (check(otito)) {
+    Ire(v) =&gt; {
+        Irosu.fo(v);
+    }
+    Ibi(e) =&gt; {
+        Irosu.fo(e);
+    }
+}
+match (check(iro)) {
+    Ire(v) =&gt; {
+        Irosu.fo(v);
+    }
+    Ibi(e) =&gt; {
+        Irosu.fo(e);
+    }
+}
+gbiyanju {
+    ayanmo bad = check(iro)?;
+    Irosu.fo(bad);
+} gba (_) {
+    Irosu.fo("caught_ibi");
+}</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>42
+unfavourable input
+caught_ibi</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch02_declarative.ifa</p>
+
+            <div class="banner">
+                <strong>Two syntax notes from writing this chapter:</strong><br>
+                1. <code>match</code>'s Yoruba spellings are <code>yàn</code> / <code>yán</code> — the bare ASCII
+                <code>yan</code> is not a keyword (it is the <code>Ogunda.filter</code> alias), so write
+                <code>match</code> in ASCII code.<br>
+                2. <code>gbiyanju … gba (_)</code> accepts any error without an unused-variable warning; naming the
+                binding (<code>gba (err)</code>) triggers a Babalawo <em>defined but never used</em> warning unless you
+                use it.
+                <span class="source">(grammar.pest:361; vm_registry.rs:3358)</span>
+            </div>
+
+            <h2 class="section-header" id="refused">2.6 Models the language does not have</h2>
+            <ul>
+                <li><strong>Inheritance and classes.</strong> Removed by ratification; the compiler hard-errors on
+                    <code>class</code> syntax and the VM rejects stale <code>DefineClass</code> opcodes.
+                    <span class="source">(ROADMAP.md:57,64,68)</span></li>
+                <li><strong>Logic programming (Dáfá).</strong> Roadmapped as state-machine lowering, not built. Use
+                    <code>match</code> and recursion today.
+                    <span class="source">(ROADMAP.md:115-117)</span></li>
+                <li><strong>Reactive syntax in <code>.ifa</code>.</strong> <code>Signal</code>, <code>SubscriptionGuard</code>
+                    and epoch cleanup are Rust APIs in <code>ifa-vm</code>; the <code>ajose</code> keyword is the Coop
+                    FFI bridge, not reactivity. <span class="source">(ifa-vm/src/idahun.rs:30-140)</span></li>
+                <li><strong>Metaprogramming in <code>.ifa</code>.</strong> Macros are Rust proc-macros used to build the
+                    language; there is no user macro system. <span class="source">(crates/ifa-macros)</span></li>
+            </ul>
+
+            <h2 class="section-header">2.7 Where each model lives in this book</h2>
+            <ul class="toc">
+                <li><span class="ch">Ch 12</span> Control flow and pattern matching — the full <code>match</code> reference</li>
+                <li><span class="ch">Ch 13</span> Functions, closures and pipelines</li>
+                <li><span class="ch">Ch 16</span> Protocol-Oriented Design (and Coming from OOP)</li>
+                <li><span class="ch">Ch 17</span> Functional programming in Ifá-Lang</li>
+                <li><span class="ch">Ch 18</span> Error handling: Ire, Ibi and Iwa Pele</li>
+            </ul>
+
+            <div class="chapter-nav">
+                <a href="ch01-introduction.html">← 1. Introduction to Ifá-Lang</a>
+                <a href="../../getting-started/install.html">3. Installing Ifá-Lang →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p><strong>Sources for this chapter:</strong> crates/ifa-parser/src/grammar.pest:76,106,134,148-152,187-198,222,278-279,361 ·
+                    crates/ifa-std/src/vm_registry.rs:3335,3358,3383,3464 · crates/ifa-vm/src/idahun.rs:30-140 ·
+                    crates/ifa-cli/src/main.rs:41-115 · ROADMAP.md:55-68,115-117</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> ·
+                    examples: <code>tests/book_examples/vol1/ch02_*.ifa</code> · updated 2026-12-22</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

@@ -17,12 +17,33 @@ fn parse_expected(content: &str) -> Vec<String> {
         .collect()
 }
 
+fn parse_expected_exit(content: &str) -> Option<i32> {
+    content.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix("# expect-exit:")
+            .and_then(|s| s.trim().parse::<i32>().ok())
+    })
+}
+
+fn parse_expected_err(content: &str) -> Vec<String> {
+    content
+        .lines()
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("# expect-err:")
+                .map(|s| s.trim().to_string())
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct EngineResult {
     engine: String,
     success: bool,
+    exit_code: Option<i32>,
     compile_error: bool,
     program_stdout: String,
+    program_stderr: String,
 }
 
 fn extract_vm_program_stdout(raw_stdout: &str) -> String {
@@ -71,7 +92,9 @@ fn extract_build_program_stdout(raw_stdout: &str) -> String {
 fn run_test_file(path: &Path, engine: &str) -> Option<EngineResult> {
     let content = fs::read_to_string(path).unwrap();
     let expected = parse_expected(&content);
-    if expected.is_empty() {
+    let expected_exit = parse_expected_exit(&content);
+    let expected_err = parse_expected_err(&content);
+    if expected.is_empty() && expected_exit.is_none() && expected_err.is_empty() {
         return None; // Skip helper files without an expect header
     }
 
@@ -125,8 +148,10 @@ fn run_test_file(path: &Path, engine: &str) -> Option<EngineResult> {
                     return Some(EngineResult {
                         engine: engine.to_string(),
                         success: false,
+                        exit_code: compile_output.status.code(),
                         compile_error: true,
                         program_stdout: String::new(),
+                        program_stderr: stderr,
                     }); // Test successfully produced the expected compile-time error
                 }
                 panic!(
@@ -140,11 +165,16 @@ fn run_test_file(path: &Path, engine: &str) -> Option<EngineResult> {
             cmd.arg("runb").arg(&bytecode_path).arg("--force");
         }
         "build" => {
-            // Transpile and build native binary
+            // Transpile and build native binary with a per-fixture name to avoid
+            // colliding in ifa build's shared target cache across parallel tests.
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("test_bin");
             let exe_name = if cfg!(windows) {
-                "test_bin.exe"
+                format!("{stem}_test_bin.exe")
             } else {
-                "test_bin"
+                format!("{stem}_test_bin")
             };
             let exe_path = path.parent().unwrap().join(exe_name);
 
@@ -205,14 +235,49 @@ fn run_test_file(path: &Path, engine: &str) -> Option<EngineResult> {
         );
     }
 
+    for exp_err in &expected_err {
+        let exp_norm = exp_err.replace('\\', "/");
+        assert!(
+            stderr
+                .lines()
+                .any(|l| l.replace('\\', "/").contains(&exp_norm)),
+            "[{engine}] Failed on {}: Expected stderr containing '{exp_err}'.\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}",
+            path.display()
+        );
+    }
+
+    if let Some(want_code) = expected_exit {
+        assert_eq!(
+            output.status.code(),
+            Some(want_code),
+            "[{engine}] Exit code mismatch on {}.\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}",
+            path.display()
+        );
+    } else if expected_err.is_empty()
+        && !expected
+            .iter()
+            .any(|e| e.contains("Error") || e.contains("error") || e.starts_with("[at "))
+    {
+        assert!(
+            output.status.success(),
+            "[{engine}] Unexpected non-zero exit ({:?}) on {}.\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}",
+            output.status.code(),
+            path.display()
+        );
+    }
+
     // Cleanup bytecode and exe
     if engine == "vm" {
         let _ = fs::remove_file(path.with_extension("ifab"));
     } else if engine == "build" {
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("test_bin");
         let exe_name = if cfg!(windows) {
-            "test_bin.exe"
+            format!("{stem}_test_bin.exe")
         } else {
-            "test_bin"
+            format!("{stem}_test_bin")
         };
         let _ = fs::remove_file(path.parent().unwrap().join(exe_name));
     }
@@ -226,9 +291,67 @@ fn run_test_file(path: &Path, engine: &str) -> Option<EngineResult> {
     Some(EngineResult {
         engine: engine.to_string(),
         success: output.status.success(),
+        exit_code: output.status.code(),
         compile_error: false,
         program_stdout,
+        program_stderr: stderr,
     })
+}
+
+fn compare_engine_results(path: &Path, results: &[EngineResult]) {
+    if results.len() < 2 {
+        return;
+    }
+    let baseline = &results[0];
+    for other in &results[1..] {
+        assert_eq!(
+            baseline.success,
+            other.success,
+            "Differential exit status mismatch on {}: {} (success={}) vs {} (success={})",
+            path.display(),
+            baseline.engine,
+            baseline.success,
+            other.engine,
+            other.success
+        );
+        assert_eq!(
+            baseline.exit_code,
+            other.exit_code,
+            "Differential exit code mismatch on {}: {} ({:?}) vs {} ({:?})",
+            path.display(),
+            baseline.engine,
+            baseline.exit_code,
+            other.engine,
+            other.exit_code
+        );
+        assert_eq!(
+            baseline.compile_error,
+            other.compile_error,
+            "Differential compile-error mismatch on {}: {} vs {}",
+            path.display(),
+            baseline.engine,
+            other.engine
+        );
+        if baseline.success && other.success {
+            assert_eq!(
+                baseline.program_stdout,
+                other.program_stdout,
+                "Differential stdout mismatch on {} between {} and {}",
+                path.display(),
+                baseline.engine,
+                other.engine
+            );
+        } else if !baseline.success && !other.success {
+            assert_eq!(
+                baseline.program_stderr.is_empty(),
+                other.program_stderr.is_empty(),
+                "Differential stderr presence mismatch on {} between {} and {}",
+                path.display(),
+                baseline.engine,
+                other.engine
+            );
+        }
+    }
 }
 
 fn discover_and_run(dir: &str, engines: Vec<&str>) {
@@ -259,39 +382,7 @@ fn discover_and_run(dir: &str, engines: Vec<&str>) {
                     results.push(res);
                 }
             }
-            if results.len() >= 2 {
-                let baseline = &results[0];
-                for other in &results[1..] {
-                    assert_eq!(
-                        baseline.success,
-                        other.success,
-                        "Differential exit status mismatch on {}: {} (success={}) vs {} (success={})",
-                        path.display(),
-                        baseline.engine,
-                        baseline.success,
-                        other.engine,
-                        other.success
-                    );
-                    assert_eq!(
-                        baseline.compile_error,
-                        other.compile_error,
-                        "Differential compile-error mismatch on {}: {} vs {}",
-                        path.display(),
-                        baseline.engine,
-                        other.engine
-                    );
-                    if baseline.success && other.success {
-                        assert_eq!(
-                            baseline.program_stdout,
-                            other.program_stdout,
-                            "Differential stdout mismatch on {} between {} and {}",
-                            path.display(),
-                            baseline.engine,
-                            other.engine
-                        );
-                    }
-                }
-            }
+            compare_engine_results(&path, &results);
         }
     }
 }
@@ -308,7 +399,7 @@ fn test_tier1_vm() {
 }
 
 #[test]
-#[ignore = "slow: runs all vm/ conformance fixtures through native rustc AOT build"]
+#[ignore = "slow + requires transpiler Tier-A parity (top-level pada, closures, indexing)"]
 fn test_tier1_vm_differential_build() {
     discover_and_run("vm", vec!["vm", "build"]);
 }

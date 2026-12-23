@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>4. Development Environment — The Ifá-Lang Book</title>
+    <meta name="description" content="The edit–check–test–debug loop in Ifá-Lang: CLI commands, editor setup, LSP, formatter status and known tooling defects.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .maturity.planned { border-style: dashed; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .toc { list-style: none; padding-left: 0; }
+        .toc li { padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+        .toc .ch { color: var(--text-dim); display: inline-block; min-width: 4.2rem; }
+        .toc a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch04.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>4. Development Environment</h1>
+                <p class="subtitle">The edit–check–test–debug loop, and what each tool honestly does today</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> Command flags and
+                line numbers come from <code>crates/ifa-cli/src/main.rs</code>; where a tool has a known defect, the
+                defect is shown — not hidden.
+            </div>
+
+            <h2 class="section-header">4.1 The daily loop</h2>
+            <p>Four commands cover most work:</p>
+            <ol>
+                <li><code>ifa check app.ifa</code> — parse + Babalawo static analysis (fast, no execution)</li>
+                <li><code>ifa test</code> — run fixtures, including <code># expect:</code> output assertions</li>
+                <li><code>ifa run app.ifa</code> — execute for real</li>
+                <li><code>ifa babalawo app.ifa</code> — deeper lint with wisdom text, strict mode and JSON output</li>
+            </ol>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch04_workflow.ifa</span></div>
+                <pre><code>ayanmo total = 0;
+ayanmo i = 0;
+nigbati i &lt; 5 {
+    total += i;
+    i += 1;
+}
+Irosu.fo(total);
+
+ese classify(n) {
+    ti (n &gt; 0) {
+        pada "ok";
+    } bibẹkọ {
+        pada "not ok";
+    }
+}
+Irosu.fo(classify(3));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output (<code>ifa run</code>):</div>
+                <code>10
+ok</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch04_workflow.ifa — also passes <code>ifa check</code> (exit 0)</p>
+
+            <h2 class="section-header">4.2 Command reference</h2>
+            <p>All flags below are defined in <code>crates/ifa-cli/src/main.rs</code> at the cited lines.</p>
+            <table class="field-table">
+                <tr><th>Command</th><th>Flags</th><th>What it does</th><th>Source</th></tr>
+                <tr><td><code>ifa check</code></td><td><code>--target native|embedded</code>, <code>--effects</code></td><td>Parse + static analysis; <code>--effects</code> prints the inferred capability/effect manifest. On <code>embedded</code>, undeclared capabilities are errors (no runtime check on that tier).</td><td class="source">main.rs:334-348</td></tr>
+                <tr><td><code>ifa babalawo</code></td><td><code>--strict</code>, <code>--format minimal|compact|json|verbose</code>, <code>--fast</code>, <code>--taboo</code></td><td>Full linter/type checker; warnings become errors under <code>--strict</code>; <code>--fast</code> skips proverbs.</td><td class="source">main.rs:383-398</td></tr>
+                <tr><td><code>ifa test</code></td><td><code>--verbose</code>, <code>--coverage</code></td><td>Runs <code>*_test.ifa</code> / <code>test_*.ifa</code>; <code>--coverage</code> reports line coverage.</td><td class="source">main.rs:410-419</td></tr>
+                <tr><td><code>ifa fmt</code></td><td><code>--check</code>, <code>--unstable</code></td><td>Formats source; <code>--unstable</code> merely acknowledges the formatter is not release-stable (it runs with or without it). <span class="maturity experimental">experimental</span> — see §4.5.</td><td class="source">main.rs:362-371</td></tr>
+                <tr><td><code>ifa lsp</code></td><td>—</td><td>Language server on stdin/stdout.</td><td class="source">main.rs:374; lsp.rs</td></tr>
+                <tr><td><code>ifa repl</code></td><td>—</td><td>Interactive REPL (same VM as production runs).</td><td class="source">main.rs:377</td></tr>
+                <tr><td><code>ifa debug</code></td><td><code>--file</code></td><td>Debug Adapter Protocol server for editor debugging.</td><td class="source">main.rs:429-433; debug_adapter.rs:1-3</td></tr>
+                <tr><td><code>ifa doc</code></td><td><code>-o &lt;dir&gt;</code></td><td>Generates HTML docs from <code>.ifa</code> sources.</td><td class="source">main.rs:401-407</td></tr>
+                <tr><td><code>ifa disasm</code> / <code>ifa bytecode</code></td><td>—</td><td>Disassemble or compile to <code>.ifab</code>.</td><td class="source">main.rs:130,118</td></tr>
+            </table>
+
+            <h2 class="section-header">4.3 Editors</h2>
+            <p>
+                <strong>Visual Studio Code:</strong> the repository ships an extension in
+                <code>vscode_extension/</code> — language id <code>ifa</code> for <code>.ifa</code> files, commands
+                (<em>Run</em>, <em>Check</em>, <em>Test</em>, <em>Format</em>, <em>Build</em>, <em>REPL</em>,
+                <em>Restart Language Server</em>), and a prebuilt bundle you can install directly:
+            </p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">shell</span></div>
+                <pre><code>code --install-extension vscode_extension/ifa-lang-1.0.0.vsix</code></pre>
+            </div>
+            <p class="source">vscode_extension/package.json:2,51-77,78-117,119-147</p>
+            <p>
+                Its settings are <code>ifa.path</code>, <code>ifa.languageServer.enable</code>,
+                <code>ifa.languageServer.path</code> and <code>ifa.trace.server</code> — nothing else. Any
+                <code>ifa.linter.*</code> or <code>ifa.format.onSave</code> keys you see elsewhere are not read by
+                anything.
+            </p>
+            <p>
+                <strong>Neovim / Emacs / JetBrains:</strong> all work through <code>ifa lsp</code> with a generic LSP
+                client; the exact snippets live in
+                <a href="../../tools/ide-integration.html">IDE Integration</a> (verified against
+                <code>lsp.rs</code>).
+            </p>
+
+            <h2 class="section-header">4.4 What the language server actually supports</h2>
+            <table class="field-table">
+                <tr><th>Feature</th><th>Notes</th><th>Source</th></tr>
+                <tr><td>Completion</td><td>Trigger characters <code>.</code> and <code>:</code></td><td class="source">lsp.rs:27-31,69</td></tr>
+                <tr><td>Hover</td><td><code>textDocument/hover</code></td><td class="source">lsp.rs:34,151</td></tr>
+                <tr><td>Go to definition</td><td><code>textDocument/definition</code></td><td class="source">lsp.rs:36,183</td></tr>
+                <tr><td>Find references</td><td><code>textDocument/references</code></td><td class="source">lsp.rs:37,198</td></tr>
+                <tr><td>Code actions</td><td>Advertised and handled</td><td class="source">lsp.rs:32,92</td></tr>
+                <tr><td>Document symbols</td><td>Advertised and handled</td><td class="source">lsp.rs:35,169</td></tr>
+                <tr><td>Formatting</td><td><code>textDocument/formatting</code> — routes to <code>ifa-fmt</code> (see §4.5)</td><td class="source">lsp.rs:33,138</td></tr>
+                <tr><td>Diagnostics</td><td>Published on open/change (full document sync)</td><td class="source">lsp.rs:22-23,231,249</td></tr>
+                <tr><td>Semantic highlighting</td><td><span class="maturity planned">not implemented</span> — highlighting comes from the extension's grammar</td><td class="source">lsp.rs (0 matches for semantic)</td></tr>
+            </table>
+
+            <h2 class="section-header">4.5 The formatter — honest status</h2>
+            <p>
+                <code>ifa fmt</code> carries an <code>--unstable</code> flag whose only job is to acknowledge
+                the formatter is not yet release-stable — it runs with or without it. While this chapter was
+                being written, though, it had a <strong>code-corrupting defect</strong>: adjacent tokens that
+                were not operators or punctuation were concatenated, turning working loop headers into
+                unparseable code.
+            </p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">defect demo — input</span></div>
+                <pre><code>nigbati i &lt; 5 {
+    i += 1;
+}
+fun item ninu [1, 2] {
+    Irosu.fo(item);
+}</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">After <code>ifa fmt</code> (before the fix):</div>
+                <code>nigbatii &lt; 5 {
+    i += 1;
+}
+fun itemninu[1, 2] {
+    Irosu.fo(item);
+}</code>
+            </div>
+            <p>
+                <strong>Status: fixed.</strong> The printer now separates keywords from adjacent identifiers
+                (crates/ifa-fmt/src/lib.rs:136-168). The input above — plus <code>ti … bibẹkọ</code> and
+                English <code>for … in</code> headers — now formats <em>byte-identically</em> and still parses
+                and runs against Ifá-Lang 1.3.1. The formatter stays
+                <span class="maturity experimental">experimental</span> (still labelled not-release-stable),
+                but it is safe to run on working code as of this writing.
+            </p>
+            <p class="source">
+                Root cause (now fixed): the printer's keyword list was incomplete and its default branch
+                emitted no separator (crates/ifa-fmt/src/lib.rs:136-167 at the time), aggravated by the lexer
+                not knowing the Yoruba loop keywords (<code>nigbati</code>, <code>ninu</code> —
+                crates/ifa-parser/src/lexer.rs:154-159 has only ASCII <code>fun</code>/<code>for</code>/<code>nigba</code>/<code>while</code>).
+                Verified on 2026-12-22: four former defect cases format with zero diffs and run clean.
+            </p>
+
+            <h2 class="section-header">4.6 Static analysis</h2>
+            <p>
+                <code>ifa check</code> is the fast gate; <code>ifa babalawo</code> is the deep one. Diagnostics carry
+                a severity, an Odù classification, a proverb ("Wisdom") and a mitigation, and can be emitted as JSON
+                for CI. Warnings become errors with <code>--strict</code>.
+            </p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">shell</span></div>
+                <pre><code>ifa check app.ifa                 # fast gate, exit 1 on errors
+ifa check app.ifa --effects       # also print the capability/effect manifest
+ifa check app.ifa --target embedded   # undeclared capability = build defect
+ifa babalawo app.ifa --strict --format json   # CI mode</code></pre>
+            </div>
+            <p class="source">main.rs:334-348,383-398</p>
+
+            <h2 class="section-header">4.7 Testing</h2>
+            <p>
+                Tests are ordinary <code>.ifa</code> files named <code>*_test.ifa</code> or <code>test_*.ifa</code>.
+                Expected output is declared inline with <code># expect:</code> lines — the same convention this book's
+                fixtures use. <code>ifa test --coverage</code> adds line coverage.
+            </p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">math_test.ifa</span></div>
+                <pre><code># expect: 4
+ese double(x) {
+    pada x * 2;
+}
+Irosu.fo(double(2));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>4</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch04_math_test.ifa — passes both
+                <code>ifa run</code> and <code>ifa test</code> ("1 tests passed"); discovery rules at
+                main.rs:410-419; harness: crates/ifa-cli/tests/conformance_tier1.rs:9-37</p>
+
+            <h2 class="section-header">4.8 Debugging</h2>
+            <p>
+                <code>ifa debug</code> speaks the Debug Adapter Protocol, so any DAP-capable editor can set
+                breakpoints and step through bytecode on <code>IfaVM</code>. For post-hoc investigation there is the
+                flight recorder in Opon memory and <code>ifa verify</code> for witnessed runs (chapter 23 and
+                Volume III cover both).
+            </p>
+            <p class="source">main.rs:429-433; crates/ifa-cli/src/debug_adapter.rs:1-3</p>
+
+            <h2 class="section-header">4.9 Known tooling defects (summary)</h2>
+            <table class="field-table">
+                <tr><th>Defect</th><th>Status</th><th>Notes</th></tr>
+                <tr><td><code>ifa fmt</code> concatenated adjacent tokens</td><td><strong>fixed</strong> (2026-12-22)</td><td>Former defect cases now format byte-identically and still run (§4.5)</td></tr>
+                <tr><td>Identifiers starting with keyword text failed to parse (<code>otito_ni</code>, <code>ese_x</code>, <code>ni_x</code>)</td><td><strong>fixed</strong> (2026-12-22)</td><td>All five reported names now parse, run and pass <code>ifa check</code>; the keyword rules gained word boundaries (<code>!ident_cont</code>, grammar.pest:330-404)</td></tr>
+                <tr><td>Extension version (<code>1.3.0</code>) lags workspace (<code>1.3.1</code>)</td><td>open</td><td>Cosmetic; none needed</td></tr>
+            </table>
+
+            <div class="chapter-nav">
+                <a href="../../getting-started/install.html">← 3. Installing Ifá-Lang</a>
+                <a href="ch05-hello-world.html">5. Your first program →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p><strong>Sources for this chapter:</strong> crates/ifa-cli/src/main.rs:118,130,334-348,362-377,383-398,401-419,429-433 ·
+                    crates/ifa-cli/src/lsp.rs:22-37,69-249 · crates/ifa-cli/src/debug_adapter.rs:1-3 ·
+                    crates/ifa-fmt/src/lib.rs:22,136-168 · crates/ifa-parser/src/lexer.rs:154-159 ·
+                    vscode_extension/package.json:2,5,51-77,78-117,119-147</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> ·
+                    examples: <code>tests/book_examples/vol1/ch04_workflow.ifa</code> · updated 2026-12-22</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

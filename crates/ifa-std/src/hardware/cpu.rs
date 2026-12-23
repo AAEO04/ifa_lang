@@ -149,14 +149,15 @@ fn handle_write_buffer(
         .buffer
         .write()
         .map_err(|_| IfaError::Runtime("CpuOponView write lock poisoned".into()))?;
-    if list_val.len() != buffer.len() {
+    let list_borrow = list_val.borrow();
+    if list_borrow.len() != buffer.len() {
         return Err(IfaError::Runtime(format!(
             "List size {} does not match CpuOponView size {}",
-            list_val.len(),
+            list_borrow.len(),
             buffer.len()
         )));
     }
-    for (i, item) in list_val.iter().enumerate() {
+    for (i, item) in list_borrow.iter().enumerate() {
         match item {
             IfaValue::Float(f) => buffer[i] = *f as f32,
             IfaValue::Int(n) => buffer[i] = *n as f32,
@@ -300,7 +301,7 @@ fn handle_iterator_method(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaVal
     let mut is_float = false;
 
     if let IfaValue::List(list) = list_val {
-        for v in list.iter() {
+        for v in list.borrow().iter() {
             match v {
                 IfaValue::Float(f) => {
                     is_float = true;

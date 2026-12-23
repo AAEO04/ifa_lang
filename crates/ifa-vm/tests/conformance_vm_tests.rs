@@ -32,21 +32,24 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn parse_expectation(source: &str) -> Option<String> {
+fn parse_expectations(source: &str) -> Vec<String> {
+    let mut out = Vec::new();
     for line in source.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
         if let Some(rest) = trimmed.strip_prefix("# expect:") {
-            return Some(rest.trim().to_string());
-        }
-        // Stop after initial comment block
-        if !trimmed.starts_with('#') {
+            out.push(rest.trim().to_string());
+        } else if !trimmed.starts_with('#') {
             break;
         }
     }
-    None
+    out
+}
+
+fn parse_expectation(source: &str) -> Option<String> {
+    parse_expectations(source).into_iter().next()
 }
 
 fn parse_expected_value(raw: &str) -> IfaValue {
@@ -100,13 +103,20 @@ fn conformance_vm_defined_programs() {
     );
 
     for path in files {
+        let fname = path.file_name().and_then(|n| n.to_str());
+        if fname == Some("import_helper.ifa") {
+            continue;
+        }
         let source = fs::read_to_string(&path).expect("failed to read .ifa");
-        let expect = match parse_expectation(&source) {
+        let expectations = parse_expectations(&source);
+        if expectations.len() > 1 {
+            // Multi-line `# expect:` fixtures assert on stdout via `ifa test` / `conformance_tier1`,
+            // rather than a single VM return value.
+            continue;
+        }
+        let expect = match expectations.into_iter().next() {
             Some(e) => e,
             None => {
-                if path.file_name().and_then(|n| n.to_str()) == Some("import_helper.ifa") {
-                    continue;
-                }
                 panic!(
                     "conformance fixture {} is missing `# expect:` header",
                     path.display()
@@ -1626,4 +1636,51 @@ fn conformance_vm_alloc_opcode_in_ailewu_ebo_end_to_end() {
     assert_eq!(res, IfaValue::int(42));
     assert!(vm.ctx.epoch_stack.is_empty());
     assert_eq!(vm.opon.memory_used(), 0);
+}
+
+#[test]
+fn conformance_vm_closure_odu_calls_pada_direct_and_chained_indexing() {
+    // Regression tests for:
+    // - #6: `pada Ogunda.yan(list, ese(x){...})` passing validate_bytecode_frames
+    // - #7: Odu calls inside closures retaining registry access (no CallOduFast: no registry attached)
+    // - #15: `ayanmo` local declarations inside closures
+    // - #16: chained indexing `items[0]["quantity"]`
+    let src = r#"
+    ese filter_positive(xs) {
+        pada Ogunda.yan(xs, ese(x) {
+            ayanmo thresh = 0;
+            pada x > thresh;
+        });
+    }
+
+    ayanmo filtered = filter_positive([-2, 3, -1, 4, 5]);
+    ayanmo sum = Ogunda.reduce(filtered, 0, ese(acc, x) {
+        ayanmo next = Obara.fikun(acc, x);
+        pada next;
+    });
+
+    ayanmo items = [{ "name": "rice", "quantity": 7 }];
+    ayanmo qty = items[0]["quantity"];
+    pada sum + qty;
+    "#;
+
+    let ast = parse(src).expect("parse failed");
+    let baba = ifa_babalawo::check_program(&ast, "closure_odu_chained.ifa");
+    assert!(
+        !baba.has_errors(),
+        "babalawo should accept local ayanmo in closures: {}",
+        baba.format()
+    );
+    let bytecode = Compiler::new("closure_odu_chained")
+        .compile(&ast)
+        .expect("compile failed");
+
+    let mut registry = ifa_std::vm_registry::StdRegistry::new();
+    registry.set_capabilities(ifa_types::capability::CapabilitySet::new());
+    let mut vm = IfaVM::new().with_registry(Box::new(registry));
+    let res = vm
+        .execute_to_completion(&bytecode)
+        .expect("execution failed");
+    // Obara.fikun returns Float: 3.0 + 4.0 + 5.0 + 7 = 19.0
+    assert_eq!(res, IfaValue::float(19.0));
 }

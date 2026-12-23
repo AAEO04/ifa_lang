@@ -1,0 +1,45 @@
+# expect: 1
+# expect: 3
+# expect: 4
+# expect: 5
+# expect: 13
+# expect: 4
+# expect: after_break
+# expect: 8
+# For-in break (da) + continue (tesiwaju), asserted via sums so a
+# no-op break/continue fails the fixture:
+#   continue must skip i=2  -> 13 (15 if tesiwaju fell through)
+#   break must stop at j=4  -> 4  (15 if da fell through)
+#   while-loop break+continue shares emit_loop_exit_cleanup -> 8
+#   (10 if tesiwaju fell through, 13 if da fell through)
+ayanmo s = 0;
+fun i ninu [1, 2, 3, 4, 5] {
+    ti (i == 2) {
+        tesiwaju;
+    }
+    Irosu.fo(i);
+    s += i;
+}
+Irosu.fo(s);
+
+ayanmo acc = 0;
+fun j ninu [4, 5, 6] {
+    acc += j;
+    da;
+}
+Irosu.fo(acc);
+Irosu.fo("after_break");
+
+ayanmo w = 0;
+ayanmo n = 0;
+nigbati n < 5 {
+    n += 1;
+    ti (n == 2) {
+        tesiwaju;
+    }
+    w += n;
+    ti (n == 4) {
+        da;
+    }
+}
+Irosu.fo(w);

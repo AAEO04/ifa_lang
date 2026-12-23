@@ -48,11 +48,15 @@ cargo build -p ifa-cli --release</code></pre>
 
         <h2>Project Structure</h2>
         <pre><code>crates/
-+-- ifa-core/          # Core runtime (VM, parser, interpreter)
-+-- ifa-std/           # Standard library (16 domains + stacks + infra)
++-- ifa-vm/            # Bytecode VM (Iroke)
++-- ifa-parser/        # Lexer (logos) + PEG parser (pest)
++-- ifa-compiler/      # AST to bytecode compiler
++-- ifa-transpiler/    # AST to Rust AOT transpiler
++-- ifa-std/           # Standard library (16 Odù domains + hardware)
 +-- ifa-cli/           # Command-line interface
-+-- ifa-babalawo/      # Linter and LSP
-+-- ifa-sandbox/       # WASM sandbox
++-- ifa-runner-core/   # Slim IFAPACK runtime stub
++-- ifa-babalawo/      # Linter and static analysis
++-- ifa-sandbox/       # Wasmtime OmniBox sandbox
 +-- ifa-wasm/          # Browser bindings
 +-- ifa-embedded/      # no_std runtime
 +-- ifa-macros/        # Procedural macros
@@ -66,7 +70,7 @@ cargo build -p ifa-cli --release</code></pre>
 
         <h3>2. Make Changes</h3>
         <pre><code># Run tests frequently
-cargo test -p ifa-core
+cargo test -p ifa-vm
 
 # Check formatting
 cargo fmt --check

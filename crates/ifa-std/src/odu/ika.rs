@@ -47,15 +47,17 @@ impl Ika {
                 .ok_or_else(|| IfaError::Custom("JSON error: non-finite float".into())),
             IfaValue::Str(s) => Ok(serde_json::Value::String(s.to_string())),
             IfaValue::List(items) => {
-                let mut out = Vec::with_capacity(items.len());
-                for item in items.iter() {
+                let items_ref = items.borrow();
+                let mut out = Vec::with_capacity(items_ref.len());
+                for item in items_ref.iter() {
                     out.push(Self::ifa_to_json_value_depth(item, depth + 1)?);
                 }
                 Ok(serde_json::Value::Array(out))
             }
             IfaValue::Map(map) => {
-                let mut out = serde_json::Map::with_capacity(map.len());
-                for (key, value) in map.iter() {
+                let map_ref = map.borrow();
+                let mut out = serde_json::Map::with_capacity(map_ref.len());
+                for (key, value) in map_ref.iter() {
                     out.insert(
                         key.to_string(),
                         Self::ifa_to_json_value_depth(value, depth + 1)?,
@@ -275,9 +277,10 @@ impl Ika {
         let mut wtr = csv::Writer::from_writer(vec![]);
 
         if let IfaValue::List(list) = rows {
-            for row in list.iter() {
+            for row in list.borrow().iter() {
                 if let IfaValue::List(cells) = row {
-                    let record: Vec<String> = cells.iter().map(|c| c.to_string()).collect();
+                    let record: Vec<String> =
+                        cells.borrow().iter().map(|c| c.to_string()).collect();
                     wtr.write_record(&record)
                         .map_err(|e| IfaError::Custom(format!("CSV error: {}", e)))?;
                 }
@@ -563,8 +566,9 @@ mod tests {
 
         let deserialized = ika.yi_pada_json(&json).unwrap();
         if let IfaValue::Map(m) = deserialized {
-            assert_eq!(m.get("key"), Some(&IfaValue::str("value")));
-            assert_eq!(m.get("number"), Some(&IfaValue::Int(42)));
+            let m_ref = m.borrow();
+            assert_eq!(m_ref.get("key"), Some(&IfaValue::str("value")));
+            assert_eq!(m_ref.get("number"), Some(&IfaValue::Int(42)));
         } else {
             panic!("Expected Map");
         }
@@ -590,9 +594,10 @@ mod tests {
         // Test round trip
         let parsed = ika.yi_pada_csv(&csv, false).unwrap(); // false = treat headers as data
         if let IfaValue::List(l) = parsed {
-            assert_eq!(l.len(), 3);
-            if let IfaValue::List(r0) = &l[0] {
-                assert_eq!(r0[0], IfaValue::str("Name"));
+            let l_ref = l.borrow();
+            assert_eq!(l_ref.len(), 3);
+            if let IfaValue::List(r0) = &l_ref[0] {
+                assert_eq!(r0.borrow()[0], IfaValue::str("Name"));
             }
         }
     }

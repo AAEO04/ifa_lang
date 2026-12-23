@@ -1,0 +1,6 @@
+# expect: 4
+# Book: Vol I, Ch 4 — a test file as `ifa test` discovers it (`*_test.ifa`) with `# expect:` output.
+ese double(x) {
+    pada x * 2;
+}
+Irosu.fo(double(2));

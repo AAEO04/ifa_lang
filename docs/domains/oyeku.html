@@ -42,23 +42,28 @@ Oyeku.exit(1);   // Error</code></pre>
 
         <div class="method">
             <h3>sun / sleep</h3>
-            <div class="sig">Oyeku.sun(ms: Int)</div>
-            <p>Sleep for the given number of milliseconds (requires <code>Time</code> capability).</p>
-            <pre class="code-yoruba"><code>Oyeku.sun(1000);  // Wait 1 second</code></pre>
-            <pre class="code-english" style="display:none"><code>Oyeku.sleep(1000);  // Wait 1 second</code></pre>
+            <div class="sig">Oyeku.sun(seconds: Int)</div>
+            <p>Sleep for the given number of <strong>seconds</strong> (verified: <code>sun(2)</code>
+                blocks ~2.1s — not milliseconds). Requires the <code>time</code> capability
+                (<code>time = true</code> in <code>ifa.toml</code> when a manifest exists;
+                granted by default otherwise). Inside an <code>ese</code>, the call also requires
+                <code>-&gt; effects(Impure)</code> or Babalawo rejects the function.</p>
+            <pre class="code-yoruba"><code>Oyeku.sun(1);  // Wait 1 second</code></pre>
+            <pre class="code-english" style="display:none"><code>Oyeku.sleep(1);  // Wait 1 second</code></pre>
         </div>
 
         <div class="method">
             <h3>duro / stop</h3>
             <div class="sig">Oyeku.duro()</div>
-            <p>Stop/pause execution.</p>
+            <p>Returns immediately in 1.3.1 — it does <strong>not</strong> pause or stop execution
+                (verified: code after it still runs).</p>
             <pre class="code-yoruba"><code>Oyeku.duro();</code></pre>
             <pre class="code-english" style="display:none"><code>Oyeku.stop();</code></pre>
         </div>
 
         <div class="method">
             <h3>gbale / gc</h3>
-            <div class="sig">Oyeku.gbale()</div>
+            <div class="sig">Oyeku.gbale() → Oyeku.gc()</div>
             <p>Run garbage collection.</p>
         </div>
 

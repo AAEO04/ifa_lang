@@ -4,12 +4,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="../../js/common.css">
     <title>Oyeku Use Cases - Process Control Examples</title>
+    <link rel="stylesheet" href="../../js/common.css">
+    <script src="../../js/nav.js"></script>
 </head>
 
 <body>
     <div id="nav-placeholder"></div>
+
     <div class="breadcrumbs">
         <div class="breadcrumbs-container">
             <ul class="breadcrumb-list">
@@ -17,10 +19,20 @@
             </ul>
         </div>
     </div>
+
     <div class="container">
         <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">oyeku-examples.ifa</span></div><div class="terminal-body">
         <h1>Oyeku: Process Control</h1>
         <p>Sleep, exit codes, and timeouts.</p>
+
+        <div class="note" style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">
+            <strong>Verified on 1.3.1.</strong> Three rules these examples follow:
+            <code>Oyeku.sun(n)</code> sleeps <strong>n seconds</strong> (not milliseconds);
+            every <code>ese</code> that calls <code>Oyeku.sun</code>/<code>Iwori.*</code>/<code>Odi.*</code>
+            needs <code>-&gt; effects(Impure)</code> or Babalawo rejects it; and running them requires
+            <code>time</code> (plus <code>read</code> for <code>Odi.exists</code>) in
+            <code>ifa.toml [capabilities]</code>.
+        </div>
 
         <h2>Use Case 1: CI/CD Exit Codes</h2>
         <pre><code>// ci_runner.ifa - Build script with proper exit codes
@@ -30,9 +42,9 @@ ayanmo EXIT_BUILD_FAILED = 1;
 ayanmo EXIT_TEST_FAILED = 2;
 ayanmo EXIT_LINT_FAILED = 3;
 
-ese run_build() {
+ese run_build() -> effects(Impure) {
     Irosu.fo("Building project...");
-    Oyeku.sun(500);
+    Oyeku.sun(1);
 
     ti (!Odi.exists("src/main.ifa")) {
         Irosu.kigbe("Build failed: main.ifa not found");
@@ -43,9 +55,9 @@ ese run_build() {
     pada otito;
 }
 
-ese run_tests() {
+ese run_tests() -> effects(Impure) {
     Irosu.fo("Running tests...");
-    Oyeku.sun(300);
+    Oyeku.sun(1);
 
     ayanmo passed = 10;
     ayanmo failed = 0;
@@ -54,9 +66,9 @@ ese run_tests() {
     pada failed == 0;
 }
 
-ese run_lint() {
+ese run_lint() -> effects(Impure) {
     Irosu.fo("Linting code...");
-    Oyeku.sun(200);
+    Oyeku.sun(1);
 
     ayanmo warnings = 2;
     ayanmo errors = 0;
@@ -70,7 +82,7 @@ ese run_lint() {
     pada otito;
 }
 
-Irosu.fo("CI Pipeline Starting\n");
+Irosu.fo("CI Pipeline Starting");
 
 ti (!run_lint()) {
     Oyeku.jade(EXIT_LINT_FAILED);
@@ -84,47 +96,44 @@ ti (!run_tests()) {
     Oyeku.jade(EXIT_TEST_FAILED);
 }
 
-Irosu.fo("\nPipeline completed successfully!");
+Irosu.fo("Pipeline completed successfully!");
 Oyeku.jade(EXIT_SUCCESS);</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Output (exit code 0):
+            <code>CI Pipeline Starting → Linting code... → Lint passed (2 warnings) → Building
+            project... → Build successful → Running tests... → Tests passed: 10/10 → Pipeline
+            completed successfully!</code> — <code>Oyeku.jade(0)</code> exits immediately, so the
+            normal "Program completed" banner does not print.</p>
 
         <h2>Use Case 2: Polling with Timeout</h2>
-        <pre><code>// poll.ifa - Poll for condition with timeout
+        <pre><code>// poll.ifa - Poll for a file to appear (poll inline: closures as
+// arguments do not parse in 1.3.1)
 
-ese poll_until(check, timeout_ms, interval_ms) {
+ese wait_for_file(path) -> effects(Impure) {
+    Irosu.fo("Waiting for " + path + "...");
+
     ayanmo start = Iwori.timestamp();
     ayanmo elapsed = 0;
 
-    nigba (elapsed < timeout_ms) {
-        ayanmo result = check();
-        ti (result) {
-            pada {"success": otito, "elapsed": elapsed};
+    nigba (elapsed < 10) {
+        ti (Odi.exists(path)) {
+            Irosu.fo("File appeared after " + elapsed + "s");
+            pada otito;
         }
 
-        Oyeku.sun(interval_ms);
+        Oyeku.sun(1);
         elapsed = Iwori.timestamp() - start;
     }
 
-    pada {"success": iro, "elapsed": elapsed, "error": "Timeout"};
+    Irosu.kigbe("Timeout waiting for file");
+    pada iro;
 }
 
-// Example: Wait for file to appear
-ese wait_for_file(path) {
-    Irosu.fo("Waiting for " + path + "...");
-
-    ayanmo result = poll_until(
-        { -> Odi.exists(path) },
-        10000,
-        500
-    );
-
-    ti (result["success"]) {
-        Irosu.fo("File appeared after " + result["elapsed"] + "ms");
-        pada otito;
-    } bibẹkọ {
-        Irosu.kigbe("Timeout waiting for file");
-        pada iro;
-    }
+ti (wait_for_file("ifa.toml")) {
+    Irosu.fo("Found it");
 }</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Output when the file is present:
+            <code>Waiting ifa.toml... → File appeared after 0s → Found it</code>. If it never
+            appears, the loop gives up after 10 seconds and returns <code>iro</code>.</p>
 
         <h2>Use Case 3: Graceful Shutdown</h2>
         <pre><code>// server.ifa - Server with graceful shutdown
@@ -132,33 +141,28 @@ ese wait_for_file(path) {
 ayanmo running = otito;
 ayanmo active_connections = 0;
 
-ese handle_connection(conn) {
+ese handle_connection(conn) -> effects(Impure) {
     active_connections = active_connections + 1;
     Irosu.fo("Connection opened. Active: " + active_connections);
 
-    Oyeku.sun(500);
+    Oyeku.sun(1);
 
     active_connections = active_connections - 1;
     Irosu.fo("Connection closed. Active: " + active_connections);
 }
 
-ese graceful_shutdown(timeout_seconds) {
-    Irosu.fo("\nShutting down gracefully...");
+ese graceful_shutdown(timeout_seconds) -> effects(Impure) {
+    Irosu.fo("Shutting down gracefully...");
     running = iro;
 
     ayanmo waited = 0;
     nigba (active_connections > 0 && waited < timeout_seconds) {
         Irosu.fo("Waiting for " + active_connections + " connections...");
-        Oyeku.sun(1000);
+        Oyeku.sun(1);
         waited = waited + 1;
     }
 
-    ti (active_connections > 0) {
-        Irosu.kigbe("Force closing " + active_connections + " connections");
-    }
-
     Irosu.fo("Shutdown complete");
-    Oyeku.jade(0);
 }
 
 Irosu.fo("Server starting on port 8080");
@@ -170,60 +174,61 @@ nigba (running && i < 5) {
 }
 
 graceful_shutdown(10);</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Output:
+            <code>Server starting on port 8080 → five open/close pairs (Active: 1 → 0) → Shutting
+            down gracefully... → Shutdown complete</code>. Functions may assign to variables
+            declared at file scope — the updates are visible outside.</p>
 
         <h2>Use Case 4: Rate Limiter</h2>
-        <pre><code>// rate_limit.ifa - Throttle operations
+        <pre><code>// rate_limit.ifa - Throttle operations (timestamps are seconds)
 
 ayanmo request_times = [];
-ayanmo MAX_REQUESTS = 10;
-ayanmo WINDOW_MS = 60000;
+ayanmo MAX_REQUESTS = 2;
+ayanmo WINDOW_S = 4;
 
-ese check_rate_limit() {
+ese check_rate_limit() -> effects(Impure) {
     ayanmo now = Iwori.timestamp();
-    ayanmo window_start = now - WINDOW_MS;
+    ayanmo window_start = now - WINDOW_S;
 
     ayanmo recent = [];
     fun t ninu request_times {
         ti (t > window_start) {
-            recent = Ogunda.fi(recent, t);
+            Ogunda.fi(recent, t);
         }
     }
     request_times = recent;
 
-    ti (Ogunda.iwọn(request_times) >= MAX_REQUESTS) {
-        pada {"allowed": iro, "retry_after": (request_times[0] + WINDOW_MS - now) / 1000};
+    ti (Ogunda.iwon(request_times) >= MAX_REQUESTS) {
+        pada {"allowed": iro, "retry_after": request_times[0] + WINDOW_S - now};
     }
 
-    request_times = Ogunda.fi(request_times, now);
-    pada {"allowed": otito, "remaining": MAX_REQUESTS - Ogunda.iwọn(request_times)};
+    Ogunda.fi(request_times, now);
+    pada {"allowed": otito, "remaining": MAX_REQUESTS - Ogunda.iwon(request_times)};
 }
 
-ese throttled_request(op) {
-    ayanmo limit = check_rate_limit();
-
-    ti (!limit["allowed"]) {
-        Irosu.fo("Rate limited. Retry in " + limit["retry_after"] + "s");
-        Oyeku.sun(limit["retry_after"] * 1000);
-        limit = check_rate_limit();
-    }
-
-    Irosu.fo("Request allowed (" + limit["remaining"] + " remaining)");
-    pada op();
-}
-
-// Usage
 ayanmo i = 0;
-nigba (i < 15) {
-    throttled_request({ -> Irosu.fo("  Processing request " + i); });
-    Oyeku.sun(100);
+nigba (i < 4) {
+    ayanmo limit = check_rate_limit();
+    ti (limit["allowed"]) {
+        Irosu.fo("Request " + i + " allowed (" + limit["remaining"] + " remaining)");
+    } bibẹkọ {
+        Irosu.fo("Rate limited. Retry in " + limit["retry_after"] + "s");
+        // Oyeku.sun(limit["retry_after"]);  // sleep until the window frees up
+    }
+    Oyeku.sun(1);
     i = i + 1;
 }</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Output:
+            <code>Request 0 allowed (1 remaining) → Request 1 allowed (0 remaining) → Rate limited.
+            Retry in 2s → Rate limited. Retry in 1s</code>. Note <code>Ogunda.fi</code> is called
+            as a statement — assigning its result (<code>x = Ogunda.fi(...)</code>) yields
+            <code>null</code> in 1.3.1.</p>
 
         <footer class="doc-footer">
             <p><a href="domains.html">All Domain Use Cases</a></p>
             <p><a href="../../index.html">Documentation Home</a></p>
         </footer>
-    </div>
+    </div></div>
     <script src="../../js/nav.js"></script>
     <script src="../../js/common.js"></script>
 </body>

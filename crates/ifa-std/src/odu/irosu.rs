@@ -174,7 +174,7 @@ impl Irosu {
         obj.insert("msg".into(), serde_json::Value::from(msg));
         if let Some(IfaValue::Map(map)) = fields {
             let mut extra = serde_json::Map::new();
-            for (k, v) in map.iter() {
+            for (k, v) in map.borrow().iter() {
                 extra.insert(k.to_string(), serde_json::Value::from(v.to_string()));
             }
             obj.insert("fields".into(), serde_json::Value::Object(extra));

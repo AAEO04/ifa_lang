@@ -1,0 +1,9 @@
+# expect: 10
+# Book: Vol I, Ch 2 — procedural: imperative statements, variables and a while loop.
+ayanmo total = 0;
+ayanmo i = 0;
+nigbati i < 5 {
+    total += i;
+    i += 1;
+}
+Irosu.fo(total);

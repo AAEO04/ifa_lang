@@ -52,6 +52,7 @@ pub use ifa_parser::parse;
 pub use ifa_transpiler::{
     ProjectConfig, RustTranspiler, generate_project, generate_project_with_types, transpile_to_rust,
 };
+pub use ifa_types;
 pub use ifa_types::IfaValue;
 pub use iwa_pele::{IwaPele, IwaPeleError, IwaPeleErrorKind};
 pub use module_resolver::{ImportGuard, ModuleResolver};

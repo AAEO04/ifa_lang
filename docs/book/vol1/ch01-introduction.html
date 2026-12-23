@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1. Introduction to Ifá-Lang — The Ifá-Lang Book</title>
+    <meta name="description" content="What Ifá-Lang is, why it exists, its design principles, what works today and what does not.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .maturity.planned { border-style: dashed; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .toc { list-style: none; padding-left: 0; }
+        .toc li { padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+        .toc .ch { color: var(--text-dim); display: inline-block; min-width: 4.2rem; }
+        .toc a { color: var(--green); text-decoration: none; }
+        .volume-card { border: 1px solid var(--border); padding: 1rem 1.2rem; margin: 1rem 0; }
+        .volume-card h3 { margin: 0 0 0.3rem 0; }
+        .volume-card p { margin: 0.3rem 0; color: var(--text-dim); font-size: 0.9rem; }
+        .volume-card a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch01.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>1. Introduction to Ifá-Lang</h1>
+                <p class="subtitle">What the language is, why it exists, and what it deliberately does not do</p>
+            </header>
+
+            <h2 class="section-header">1.1 What is Ifá-Lang?</h2>
+            <p>
+                Ifá-Lang is a systems programming language that compiles to bytecode for a stack-based virtual
+                machine. Source goes through a parser, a compiler and a bytecode validator, then executes on
+                <code>IfaVM</code>. There is a single execution path: the REPL and production programs run on the
+                same VM — the old tree-walking interpreter is archived and is not part of the language.
+                <span class="source">(ROADMAP.md; archive/ifa-interpreter)</span>
+            </p>
+            <p>Four properties define the language:</p>
+            <ul>
+                <li><strong>Odù domains.</strong> The standard library is organised into sixteen principal domains —
+                    <code>Irosu</code> (console), <code>Odi</code> (file I/O), <code>Otura</code> (networking),
+                    <code>Ogunda</code> (arrays and process), and the rest — plus hardware domains
+                    (CPU, GPU, Storage, Sys). A call looks like <code>Irosu.fo("…")</code>.</li>
+                <li><strong>Bilingual keywords.</strong> Every keyword has a Yoruba and an English spelling
+                    (<code>ayanmo</code> / <code>let</code>, <code>ese</code> / <code>fn</code>,
+                    <code>pada</code> / <code>return</code>). The lexer folds diacritics, so toned, untoned and
+                    plain-ASCII spellings all lex.
+                    <span class="source">(crates/ifa-parser/src/grammar.pest:346-369; lexer.rs:10-23)</span></li>
+                <li><strong>Deny-by-default capabilities.</strong> A program gets no file, network, environment or
+                    bridge access unless the host grants it with an <code>--allow-*</code> flag or a manifest.
+                    <span class="source">(crates/ifa-cli/src/main.rs:41-115; witness flags at 96-114)</span></li>
+                <li><strong>Witnessed execution.</strong> Crossings into the host can be recorded as an append-only
+                    SHA-256 hash chain and replayed deterministically with host I/O disabled.
+                    <span class="source">(crates/ifa-vm/src/witness.rs:1-7)</span></li>
+            </ul>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">hello.ifa</span></div>
+                <pre><code>Irosu.fo("Hello, Odu!");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>Hello, Odu!</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch01_hello.ifa</p>
+
+            <p>Variables are declared with <code>ayanmo</code> (or <code>let</code>). Values keep their type at
+                runtime; there is no implicit string/number coercion in <code>+</code> beyond what the VM defines:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">values.ifa</span></div>
+                <pre><code>ayanmo iye = 42;
+ayanmo owo = 3.14;
+ayanmo otito_ni = otito;
+ayanmo oruko = "Ifa";
+Irosu.fo(iye);
+Irosu.fo(owo);
+Irosu.fo(otito_ni);
+Irosu.fo("Kaabo, " + oruko + "!");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>42
+3.14
+true
+Kaabo, Ifa!</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch01_values.ifa</p>
+
+            <h2 class="section-header">1.2 Why it exists</h2>
+            <p>The design targets four problems, each with a concrete mechanism rather than a promise:</p>
+            <ul>
+                <li><strong>Running untrusted code safely.</strong> Capability grants, the <code>Êṣù</code>
+                    crossroads enforcement layer, and the <code>Igbale</code> OS sandbox replace "trust the
+                    process".</li>
+                <li><strong>Auditing what a program did.</strong> Witness logs record host crossings in a hash chain;
+                    <code>ifa verify</code> checks a witness against its source and replays it.</li>
+                <li><strong>One execution model.</strong> The REPL, tests, and shipped programs all execute bytecode
+                    on the same VM, so behaviour cannot diverge between "development" and "production" modes.</li>
+                <li><strong>Lowering the language barrier.</strong> Yoruba-first keywords with English aliases let
+                    speakers of either language read the same program.</li>
+            </ul>
+
+            <h2 class="section-header">1.3 Design principles</h2>
+            <table class="field-table">
+                <tr><th>Principle</th><th>What it means in practice</th><th>Source</th></tr>
+                <tr><td>Single execution path</td><td>Parser → compiler → bytecode → VM. No tree-walking interpreter.</td><td class="source">ROADMAP.md; archive/</td></tr>
+                <tr><td>Deny by default</td><td>No capability unless granted; grants are explicit and scoped.</td><td class="source">main.rs:41-115</td></tr>
+                <tr><td>Bounded memory</td><td><code>#opon</code> picks a heap profile; <code>#ori</code> sets an execution time budget.</td><td class="source">grammar.pest:56-68; vm.rs:232-234</td></tr>
+                <tr><td>Behaviour over lineage</td><td>No classes or inheritance. Data is <code>Map</code>, behaviour is <code>ese</code>, conformance is structural.</td><td class="source">ROADMAP.md:57-61</td></tr>
+                <tr><td>Evidence over promises</td><td>Witness chains, pack signatures, and Babalawo diagnostics instead of documentation claims.</td><td class="source">witness.rs; SECURITY.md</td></tr>
+            </table>
+
+            <h2 class="section-header">1.4 Who this book is for</h2>
+            <ul>
+                <li><strong>Newcomers</strong> who want to write and run programs — start here, then Volume I chapters 2–12.</li>
+                <li><strong>Developers coming from OOP languages</strong> — chapter 16 maps objects, encapsulation,
+                    polymorphism and inheritance onto <code>Map</code> + <code>ese</code> + structural checks, without
+                    reintroducing classes.</li>
+                <li><strong>Systems and embedded engineers</strong> — chapters 19–21 and Volume IV cover memory,
+                    <code>ailewu</code> regions and the embedded profile.</li>
+                <li><strong>Auditors and platform teams</strong> — Volume III (witness/replay, containment) and
+                    Volume V (what is guaranteed) are written for you.</li>
+            </ul>
+
+            <h2 class="section-header">1.5 What works today</h2>
+            <p>Everything in this list is exercised by the test suite or the conformance gate:</p>
+            <ul>
+                <li>Variables, constants, <code>if</code>/<code>else</code>, <code>while</code>, <code>for … in</code>,
+                    <code>match</code> with <code>Ire</code>/<code>Ibi</code> patterns, <code>try</code>/<code>catch</code>/<code>finally</code>.</li>
+                <li>Functions, lambdas, closures, pipelines (<code>|&gt;</code>), modules and imports.</li>
+                <li>Lists, maps, sets; string interpolation with <code>$"…{expr}…"</code>.</li>
+                <li>The sixteen Odù domains and hardware domains.</li>
+                <li>Tooling: <code>ifa fmt</code>, <code>ifa check</code>, <code>ifa babalawo</code>,
+                    <code>ifa test</code> (with <code>--coverage</code>), <code>ifa lsp</code>, <code>ifa debug</code>,
+                    <code>ifa doc</code>, <code>ifa disasm</code>.</li>
+                <li>Governance: capability flags, <code>ifa verify</code> (witness, <code>main.rs:351</code>),
+                    <code>ifa pack</code> / <code>ifa pack-verify</code> (<code>main.rs:241,301</code>),
+                    <code>ifa build</code> (native AOT, <code>main.rs:221</code>).</li>
+                <li>Embedded targets: <code>esp32</code>, <code>stm32</code>, <code>rp2040</code>.</li>
+            </ul>
+
+            <h2 class="section-header">1.6 What does not exist (yet)</h2>
+            <p>
+                A language book is only useful if it says what is missing. These are deliberate removals or
+                roadmap items — not documentation gaps:
+            </p>
+            <table class="field-table">
+                <tr><th>Feature</th><th>Status</th><th>Source</th></tr>
+                <tr><td>Classes, inheritance, abstract classes</td><td>Removed. The compiler hard-errors on <code>class</code>; the VM rejects stale <code>DefineClass</code> opcodes.</td><td class="source">ROADMAP.md:57-68</td></tr>
+                <tr><td>Generics with monomorphization</td><td>Type annotations such as <code>List&lt;Int&gt;</code> parse; compile-time monomorphization is Phase 5 work.</td><td class="source">ROADMAP.md:103-105</td></tr>
+                <tr><td>Bitwise operators, ternary <code>?:</code>, <code>do…while</code>, loop labels, named or variadic arguments</td><td>Not in the grammar.</td><td class="source">grammar.pest</td></tr>
+                <tr><td>User-facing <code>.ifa</code> macros</td><td>Macros are Rust proc-macros for implementing the language. No user macro system exists.</td><td class="source">crates/ifa-macros</td></tr>
+                <tr><td>Web frameworks, GUI toolkits, mobile SDKs, ML stacks</td><td>External packages. <code>ifa-std</code> ships TUI (Ose), HTTP/sockets (Otura), SQLite (Odi) and GPU compute, not application frameworks.</td><td class="source">crates/ifa-types/src/domain.rs:14-15</td></tr>
+                <tr><td>Reactive syntax in <code>.ifa</code></td><td>The reactive engine (<code>idahun</code>) is a Rust API. The <code>ajose</code> keyword is the Coop FFI bridge, not reactivity.</td><td class="source">crates/ifa-vm/src/idahun.rs; lexer.rs:266-269</td></tr>
+                <tr><td>Logic programming (Dáfá)</td><td>Roadmapped, not implemented. Use <code>match</code> and recursion today.</td><td class="source">ROADMAP.md:115</td></tr>
+            </table>
+
+            <h2 class="section-header">1.7 Versions and compatibility</h2>
+            <p>
+                The workspace version is <strong>1.3.1</strong> and the bytecode format is <strong>v4</strong>.
+                Format versions are explicit in the file header, so mismatched <code>.ifab</code> files fail loudly
+                rather than misbehaving. The removal of class syntax was a breaking change with a documented
+                migration path; no class syntax remains in the conformance suite.
+                <span class="source">(crates/ifa-bytecode/src/format.rs:7; ROADMAP.md:64-68)</span>
+            </p>
+
+            <h2 class="section-header">1.8 The ecosystem</h2>
+            <ul>
+                <li><strong>Packages:</strong> <code>oja</code> with <code>ifa.toml</code> manifests and <code>oja.lock</code> lockfiles.</li>
+                <li><strong>Embedding:</strong> <code>ifa-sdk</code> (Rust), <code>ifa-py</code> (Python), and
+                    <code>ifa-wasm</code> for the browser.</li>
+                <li><strong>Interop:</strong> the <code>Coop</code> bridge for JS, Python and WASM hosts — a
+                    super-capability that must be granted explicitly.</li>
+                <li><strong>Distribution:</strong> <code>ifa pack</code> bundles bytecode plus a baked capability
+                    policy into a self-contained executable; <code>ifa pack-verify</code> checks its signature.</li>
+            </ul>
+
+            <h2 class="section-header">1.9 Where to go next</h2>
+            <p>
+                If you want to install and run something immediately, go to the installation chapter. If you want the
+                design story behind the language, continue with <a href="ch02-programming-models.html">chapter 2 on
+                programming models</a>.
+            </p>
+
+            <div class="chapter-nav">
+                <a href="index.html">← Volume I contents</a>
+                <a href="../../getting-started/install.html">Installing Ifá-Lang →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p><strong>Sources for this chapter:</strong> README.md · ROADMAP.md:57-68,103-115 ·
+                    crates/ifa-parser/src/grammar.pest:56-68,346-369 · crates/ifa-parser/src/lexer.rs:10-23,266-269 ·
+                    crates/ifa-cli/src/main.rs:41-115,221,241,301,351 · crates/ifa-bytecode/src/format.rs:7 ·
+                    crates/ifa-vm/src/witness.rs:1-7 · crates/ifa-types/src/domain.rs:14-15</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> ·
+                    examples: <code>tests/book_examples/vol1/ch01_*.ifa</code> · updated 2026-12-21</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

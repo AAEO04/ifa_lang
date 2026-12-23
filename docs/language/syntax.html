@@ -187,27 +187,41 @@ tesiwaju;        // Yoruba: continue
 break;
 continue;</code></pre>
             </div>
-            <p><strong>Note:</strong> The <code>for</code> loop iterates over list values only. There is no range (<code>0..10</code>) syntax for for-loop expressions; use while for counter-based iteration.</p>
+            <p><strong>Note:</strong> The <code>for</code> loop iterates over lists and strings; maps are
+                <em>not</em> iterable — <code>fun k ninu some_map</code> raises
+                <code>Type mismatch: expected Str, got Int</code> (walk keys with
+                <code>Ogunda.awon_kokoro(m)</code> instead). There is no range (<code>0..10</code>)
+                expression — <code>..</code> exists only inside <code>match</code> patterns — so use
+                <code>while</code>/<code>nigbati</code> for counter-based iteration.</p>
 
             <h3>Match Statement</h3>
-            <p><strong>Status:</strong> The grammar includes a <code>match_stmt</code> rule with literal, range, and wildcard patterns. Implementation in the VM is partial; basic literal matching is functional.</p>
+            <p><strong>Status:</strong> The grammar's <code>match_stmt</code> supports literal, range and
+                wildcard patterns (<code>grammar.pest:187-205</code>). Brace-less arm statements need a
+                trailing <code>;</code>, arms are newline-separated (no commas), and there is no
+                <code>1, 2</code> alternation — one pattern per arm. Known wart: Babalawo's exhaustiveness
+                check only understands <code>Ire</code>/<code>Ibi</code> result patterns, so a literal match
+                that <em>does</em> have a <code>_</code> arm still warns "may not be exhaustive".</p>
             <div class="code-example">
                 <div class="code-header">
                     <span class="code-title">Pattern Matching</span>
                 </div>
-                <pre><code>// Yoruba: yàn
-yan (x) {
-    0 => Irosu.fo("Zero"),
-    1, 2 => Irosu.fo("Small"),
-    _ => Irosu.fo("Other")
+                <pre><code>// Yoruba: yàn (ASCII "yan" is not a keyword)
+ayanmo x = 1;
+yàn (x) {
+    0 => Irosu.fo("Zero");
+    1 => Irosu.fo("Small");
+    _ => Irosu.fo("Other");
 }
+// Output: Small
 
 // English: match
+let x = 404;
 match (x) {
-    200 => Irosu.fo("OK"),
-    404 => Irosu.fo("Not Found"),
-    _ => Irosu.fo("Unknown")
-}</code></pre>
+    200 => Irosu.fo("OK");
+    404 => Irosu.fo("Not Found");
+    _ => Irosu.fo("Unknown");
+}
+// Output: Not Found</code></pre>
             </div>
         </div>
 
@@ -365,15 +379,15 @@ Odi.wa("file.txt");                 // exists
 
 // Exit (Oyeku)
 Oyeku.jade(0);                      // exit code 0
-Oyeku.sun(1000);                    // sleep ms
+Oyeku.sun(1);                       // sleep 1 second (seconds, not ms)
 
 // List ops (Ogunda)
 Ogunda.iwon(list);                  // len
-Ogunda.fi(list, 42);                // push
-Ogunda.mu(list);                    // pop
-Ogunda.yi_pada(list, fn);           // map
-Ogunda.yan(list, fn);               // filter
-Ogunda.seku(list, fn, 0);           // reduce
+Ogunda.fi(list, 42);                // push (statement: x = Ogunda.fi(...) yields null)
+Ogunda.mu(list);                    // pop (last element)
+Ogunda.yi_pada(list, ese(x) { ... });   // map
+Ogunda.yan(list, ese(x) { ... });       // filter
+Ogunda.reduce(list, 0, ese(a, x) { ... });  // reduce (list, initial, closure)
 
 // String ops (Ika)
 Ika.gigun("hello");                 // len

@@ -40,6 +40,9 @@ pub mod ast;
 #[cfg(feature = "vm")]
 pub mod bytecode;
 
+#[cfg(all(feature = "std", feature = "serde"))]
+pub mod pack;
+
 // Re-exports for convenience
 pub use compact_str::CompactString;
 pub use domain::OduDomain;

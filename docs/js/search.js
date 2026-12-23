@@ -4,6 +4,18 @@
  */
 (function () {
     const searchIndex = [
+        // The Book
+        { title: "The Ifá-Lang Book", href: "book/index.html", content: "book volumes reading path five volumes table of contents" },
+        { title: "Book Vol I — The Language", href: "book/vol1/index.html", content: "book volume 1 language practical guide chapters tutorial learning path" },
+        { title: "Book Ch 1 — Introduction to Ifá-Lang", href: "book/vol1/ch01-introduction.html", content: "introduction what is ifa-lang design principles odu domains bilingual keywords deny by default witness" },
+        { title: "Book Ch 2 — Programming Models", href: "book/vol1/ch02-programming-models.html", content: "programming models paradigms procedural functional protocol declarative reactive logic inheritance match ire ibi" },
+        { title: "Book Ch 4 — Development Environment", href: "book/vol1/ch04-development-environment.html", content: "development environment editor lsp vscode neovim emacs formatter fmt check babalawo test coverage debugging dap workflow" },
+        { title: "Book Ch 5 — Your First Program", href: "book/vol1/ch05-hello-world.html", content: "hello world first program run check stdout stderr println print error kigbe comments output irosu exit code" },
+        { title: "Book Vol II — Language Reference", href: "book/vol2/index.html", content: "book volume 2 reference keywords operators methods opcodes diagnostics generated" },
+        { title: "Book Vol III — Runtime Architecture", href: "book/vol3/index.html", content: "book volume 3 runtime compiler vm opon memory actor esu witness igbale execution tiers" },
+        { title: "Book Vol IV — Building Software", href: "book/vol4/index.html", content: "book volume 4 building software testing debugging performance security packaging deployment" },
+        { title: "Book Vol V — Philosophy and Formal Spec", href: "book/vol5/index.html", content: "book volume 5 philosophy computational model formal specification guarantees determinism cost model" },
+
         // Getting Started
         { title: "Quick Start Guide", href: "getting-started/quickstart.html", content: "installation guide quick start hello world first program" },
         { title: "Installation", href: "getting-started/install.html", content: "install setup requirements dependencies" },

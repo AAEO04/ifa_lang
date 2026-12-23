@@ -197,10 +197,12 @@ pub struct IfaVM {
     frame_limit: Option<usize>,
     /// Active memory directive
     pub opon_size: crate::bytecode::OponSize,
+    /// Whether periodic cycle collection and suspect buffering are enabled.
+    pub gc_enabled: bool,
 
     /// Function Registry (Standard Library)
     #[serde(skip)]
-    pub registry: Option<Box<dyn OduRegistry>>,
+    pub registry: Option<RegistryArc<dyn OduRegistry>>,
     /// Per-VM resource handle store (replaces global REGISTRY).
     /// Arc-wrapped so background dispatch threads (storage, GPU init) can
     /// clone the pointer and register handles without borrowing the VM.
@@ -455,6 +457,7 @@ impl IfaVM {
             stack_limit: Some(4096),
             frame_limit: Some(512),
             opon_size: crate::bytecode::OponSize::Ailopin,
+            gc_enabled: true,
             registry: None,
             resource_registry: RegistryArc::new(ResourceRegistry::new()),
             ticks: 0,
@@ -499,7 +502,7 @@ impl IfaVM {
 
     /// Attach a function registry (Standard Library)
     pub fn with_registry(mut self, registry: Box<dyn OduRegistry>) -> Self {
-        self.registry = Some(registry);
+        self.registry = Some(RegistryArc::from(registry));
         self
     }
 
@@ -541,6 +544,7 @@ impl IfaVM {
             stack_limit: Some(4096),
             frame_limit: Some(512),
             opon_size: crate::bytecode::OponSize::Ailopin,
+            gc_enabled: true,
             registry: None,
             resource_registry: RegistryArc::new(ResourceRegistry::new()),
             ticks: 0,
@@ -1318,6 +1322,35 @@ impl IfaVM {
         result
     }
 
+    /// Push a resolved host value onto the operand stack before calling [`Self::resume_execution`].
+    pub fn push_resume_value(&mut self, value: IfaValue) -> IfaResult<()> {
+        self.push(value)
+    }
+
+    /// Record a completed async/yielded crossroads call in `WitnessLog` before resuming.
+    pub fn record_yielded_witness(
+        &mut self,
+        domain_id: u8,
+        method_name: &str,
+        args: &[IfaValue],
+        result: &IfaValue,
+        redact: bool,
+    ) -> IfaResult<()> {
+        let ticks = self.ticks;
+        if let Some(ref mut witness) = self.witness {
+            let redacted = Self::redact_witness_args(domain_id, method_name, args.to_vec());
+            witness.record_event_with_redaction(
+                ticks,
+                domain_id,
+                method_name,
+                &redacted,
+                result,
+                redact,
+            )?;
+        }
+        Ok(())
+    }
+
     /// Resume bytecode execution from current instruction pointer
     pub fn resume_execution(&mut self, bytecode: &Bytecode) -> IfaResult<IfaValue> {
         self.ctx.halted = false;
@@ -1466,14 +1499,17 @@ impl IfaVM {
                 data.is_async,
                 false,
             ),
-            IfaValue::Closure(closure) => (
-                Some(closure.fn_data.clone()),
-                closure.fn_data.start_ip,
-                closure.fn_data.arity as usize,
-                Some(closure.env.clone()),
-                closure.fn_data.is_async,
-                false,
-            ),
+            IfaValue::Closure(closure) => {
+                let c = closure.borrow();
+                (
+                    Some(c.fn_data.clone()),
+                    c.fn_data.start_ip,
+                    c.fn_data.arity as usize,
+                    Some(c.env.clone()),
+                    c.fn_data.is_async,
+                    false,
+                )
+            }
             IfaValue::Str(_) => (None, 0, 0, None, false, true),
             _ => {
                 return Err(IfaError::TypeError {
@@ -1628,12 +1664,15 @@ impl IfaVM {
                 IfaValue::Fn(data) => {
                     Ok((Some(data.clone()), data.start_ip, data.arity as usize, None))
                 }
-                IfaValue::Closure(closure) => Ok((
-                    Some(closure.fn_data.clone()),
-                    closure.fn_data.start_ip,
-                    closure.fn_data.arity as usize,
-                    Some(closure.env.clone()),
-                )),
+                IfaValue::Closure(closure) => {
+                    let c = closure.borrow();
+                    Ok((
+                        Some(c.fn_data.clone()),
+                        c.fn_data.start_ip,
+                        c.fn_data.arity as usize,
+                        Some(c.env.clone()),
+                    ))
+                }
                 other => Err(other.type_name().to_string()),
             };
             let (fn_data, start_ip, arity, env) = match task_func_data {
@@ -1747,6 +1786,7 @@ impl IfaVM {
                 }
             },
             IfaValue::NativeFuture(cell) => loop {
+                let seen_gen = ifa_types::value_union::native_future_generation();
                 let resolved = {
                     let state = cell
                         .read()
@@ -1757,9 +1797,10 @@ impl IfaVM {
                     return result.map_err(IfaError::Runtime);
                 }
                 if !self.poll_one_task(bytecode)? {
-                    // A NativeFuture is resolved by an external thread/runtime;
-                    // yield briefly rather than failing when no VM tasks are queued.
-                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    #[cfg(target_arch = "wasm32")]
+                    return Err(IfaError::Yielded);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    ifa_types::value_union::wait_native_future_since(seen_gen, None);
                 }
             },
             other => Err(IfaError::TypeError {
@@ -1775,8 +1816,8 @@ impl IfaVM {
             for arg in args {
                 work = work.saturating_add(match arg {
                     IfaValue::Str(s) => s.len() as u64,
-                    IfaValue::List(l) => l.len() as u64,
-                    IfaValue::Map(m) => m.len() as u64,
+                    IfaValue::List(l) => l.borrow().len() as u64,
+                    IfaValue::Map(m) => m.borrow().len() as u64,
                     _ => 0,
                 });
             }
@@ -1831,7 +1872,7 @@ impl IfaVM {
             return Ok(replayed);
         }
 
-        let Some(registry) = self.registry.take() else {
+        let Some(registry) = self.registry.clone() else {
             return Err(IfaError::RegistryNotAttached(method_name.to_string()));
         };
         let args_for_witness = if matches!(
@@ -1852,7 +1893,6 @@ impl IfaVM {
         let result = Self::profile_with_ori(method_name, ori_limit, || {
             registry.call(domain_id, method_name, args, &mut ctx)
         });
-        self.registry = Some(registry);
         let redact = std::mem::take(&mut self.witness_redact_next);
         if let (Some(recorded_args), Some(witness)) = (args_for_witness, self.witness.as_mut()) {
             match &result {
@@ -1866,6 +1906,7 @@ impl IfaVM {
                         redact,
                     )?;
                 }
+                Err(ifa_types::IfaError::Yielded) => {}
                 Err(err) => {
                     let err_val = IfaValue::ibi(IfaValue::str(format!("__ERR__:{err}")));
                     witness.record_event_with_redaction(
@@ -1915,7 +1956,7 @@ impl IfaVM {
             return Ok(replayed);
         }
 
-        let Some(registry) = self.registry.take() else {
+        let Some(registry) = self.registry.clone() else {
             return Err(IfaError::Custom(format!(
                 "CallOduFast: no registry attached for domain_id={} method_id={:#06x}",
                 domain_id, method_id
@@ -1939,7 +1980,6 @@ impl IfaVM {
         let result = Self::profile_with_ori("fast_dispatch", ori_limit, || {
             registry.call_fast(domain_id, method_id, args, &mut ctx)
         });
-        self.registry = Some(registry);
         let redact = std::mem::take(&mut self.witness_redact_next);
         if let (Some(recorded_args), Some(label), Some(witness)) = (
             args_for_witness,
@@ -1957,6 +1997,7 @@ impl IfaVM {
                         redact,
                     )?;
                 }
+                Err(ifa_types::IfaError::Yielded) => {}
                 Err(err) => {
                     let err_val = IfaValue::ibi(IfaValue::str(format!("__ERR__:{err}")));
                     witness.record_event_with_redaction(
@@ -2086,6 +2127,12 @@ impl IfaVM {
     pub fn with_fuel(mut self, amount: u64) -> Self {
         self.fuel = Some(crate::ebo::FuelBudget::new(amount));
         self
+    }
+
+    /// Enable or disable periodic cycle collection for this VM and thread.
+    pub fn set_gc_enabled(&mut self, enabled: bool) {
+        self.gc_enabled = enabled;
+        ifa_types::gc::set_gc_enabled(enabled);
     }
 
     /// Set or replace the Ẹbọ fuel budget on this VM.
@@ -2315,6 +2362,7 @@ impl IfaVM {
                     .ok_or_else(|| IfaError::UndefinedVariable(format!("<upvalue:{}>", slot)))?;
 
                 let value = cell
+                    .borrow()
                     .try_lock()
                     .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?
                     .clone();
@@ -2338,6 +2386,7 @@ impl IfaVM {
                     .ok_or_else(|| IfaError::UndefinedVariable(format!("<upvalue:{}>", slot)))?;
 
                 *cell
+                    .borrow()
                     .try_lock()
                     .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))? = value;
             }
@@ -2358,7 +2407,8 @@ impl IfaVM {
                     .ok_or_else(|| IfaError::UndefinedVariable(format!("<upvalue:{}>", slot)))?;
 
                 let value = {
-                    let mut lock = cell
+                    let cell_ref = cell.borrow();
+                    let mut lock = cell_ref
                         .try_lock()
                         .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?;
                     std::mem::replace(&mut *lock, IfaValue::Moved)
@@ -2389,6 +2439,7 @@ impl IfaVM {
                         }
                         IfaValue::Upvalue(cell) => {
                             let value = cell
+                                .borrow()
                                 .try_lock()
                                 .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?
                                 .clone();
@@ -2412,6 +2463,7 @@ impl IfaVM {
                 }
                 if let IfaValue::Upvalue(cell) = &self.ctx.stack[base + idx] {
                     *cell
+                        .borrow()
                         .try_lock()
                         .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))? = value;
                 } else {
@@ -2433,7 +2485,8 @@ impl IfaVM {
                     }
                     IfaValue::Upvalue(cell) => {
                         let value = {
-                            let mut lock = cell
+                            let cell_ref = cell.borrow();
+                            let mut lock = cell_ref
                                 .try_lock()
                                 .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?;
                             std::mem::replace(&mut *lock, IfaValue::Moved)
@@ -2728,8 +2781,9 @@ impl IfaVM {
                                 });
                             }
                         };
-                        match m.get(&key) {
-                            Some(v) => self.push(v.clone())?,
+                        let val_opt = m.borrow().get(&key).cloned();
+                        match val_opt {
+                            Some(v) => self.push(v)?,
                             None => self.push(IfaValue::null())?,
                         }
                     }
@@ -2743,14 +2797,20 @@ impl IfaVM {
                                 });
                             }
                         };
-                        let len = l.len() as i64;
-                        // Negative index: -1 = last, -2 = second-to-last, etc.
-                        let idx = if raw < 0 { len + raw } else { raw };
-                        if idx < 0 || idx >= len {
-                            // OOB → null (consistent with Map miss)
-                            self.push(IfaValue::null())?;
-                        } else {
-                            self.push(l[idx as usize].clone())?;
+                        let elem = {
+                            let l_ref = l.borrow();
+                            let len = l_ref.len() as i64;
+                            // Negative index: -1 = last, -2 = second-to-last, etc.
+                            let idx = if raw < 0 { len + raw } else { raw };
+                            if idx < 0 || idx >= len {
+                                None
+                            } else {
+                                Some(l_ref[idx as usize].clone())
+                            }
+                        };
+                        match elem {
+                            Some(v) => self.push(v)?,
+                            None => self.push(IfaValue::null())?,
                         }
                     }
                     IfaValue::Str(s) => {
@@ -2786,12 +2846,15 @@ impl IfaVM {
             OpCode::SetIndex => {
                 let val = self.pop()?;
                 let index = self.pop()?;
-                let mut collection = self.pop()?;
+                let collection = self.pop()?;
 
                 match collection {
-                    IfaValue::List(ref mut vec_arc) => {
+                    IfaValue::List(ref vec_gc) => {
                         let i = match index {
-                            IfaValue::Int(n) => n as usize,
+                            IfaValue::Int(n) if n >= 0 => n as usize,
+                            IfaValue::Int(_) => {
+                                return Err(IfaError::Runtime("Index out of bounds".into()));
+                            }
                             _ => {
                                 return Err(IfaError::TypeError {
                                     expected: "Int".into(),
@@ -2799,13 +2862,15 @@ impl IfaVM {
                                 });
                             }
                         };
-                        let vec = ifa_types::gc::IfaGc::make_mut(vec_arc);
+                        let mut vec = vec_gc
+                            .try_borrow_mut()
+                            .map_err(|e| IfaError::Runtime(e.to_string()))?;
                         if i >= vec.len() {
                             return Err(IfaError::Runtime("Index out of bounds".into()));
                         }
                         vec[i] = val;
                     }
-                    IfaValue::Map(ref mut map_arc) => {
+                    IfaValue::Map(ref map_gc) => {
                         let k = match index {
                             IfaValue::Str(s) => ifa_types::CompactString::new(&s),
                             _ => {
@@ -2815,8 +2880,10 @@ impl IfaVM {
                                 });
                             }
                         };
-                        let map = ifa_types::gc::IfaGc::make_mut(map_arc);
-                        map.insert(k, val);
+                        map_gc
+                            .try_borrow_mut()
+                            .map_err(|e| IfaError::Runtime(e.to_string()))?
+                            .insert(k, val);
                     }
                     _ => {
                         return Err(IfaError::TypeError {
@@ -3152,8 +3219,14 @@ impl IfaVM {
                         let len = self.ikin.string_len(&s) as i64;
                         self.push(IfaValue::int(len))?
                     }
-                    IfaValue::List(l) => self.push(IfaValue::int(l.len() as i64))?,
-                    IfaValue::Map(m) => self.push(IfaValue::int(m.len() as i64))?,
+                    IfaValue::List(l) => {
+                        let len = l.borrow().len() as i64;
+                        self.push(IfaValue::int(len))?
+                    }
+                    IfaValue::Map(m) => {
+                        let len = m.borrow().len() as i64;
+                        self.push(IfaValue::int(len))?
+                    }
                     _ => {
                         return Err(IfaError::TypeError {
                             expected: "Collection".into(),
@@ -3219,14 +3292,16 @@ impl IfaVM {
                     });
                 }
             }
-            // Append: in-place CoW push onto a List.
-            // Stack: [list, val] -> [list]  (same list reference, mutated via CoW)
+            // Append: in-place push onto a List.
+            // Stack: [list, val] -> [list]
             OpCode::Append => {
                 let val = self.pop()?;
-                let mut list = self.pop()?;
+                let list = self.pop()?;
                 match list {
-                    IfaValue::List(ref mut arc) => {
-                        ifa_types::gc::IfaGc::make_mut(arc).push(val);
+                    IfaValue::List(ref gc) => {
+                        gc.try_borrow_mut()
+                            .map_err(|e| IfaError::Runtime(e.to_string()))?
+                            .push(val);
                         self.push(list)?;
                     }
                     _ => {
@@ -3249,7 +3324,7 @@ impl IfaVM {
                 match obj {
                     IfaValue::Map(ref m) => {
                         let key = ifa_types::CompactString::new(&field_name);
-                        let v = m.get(&key).cloned().unwrap_or(IfaValue::null());
+                        let v = m.borrow().get(&key).cloned().unwrap_or(IfaValue::null());
                         self.push(v)?;
                     }
                     _ => {
@@ -3269,11 +3344,13 @@ impl IfaVM {
                     IfaError::Custom(format!("SetField: invalid string pool index {}", name_idx))
                 })?;
                 let val = self.pop()?;
-                let mut obj = self.pop()?;
+                let obj = self.pop()?;
                 match obj {
-                    IfaValue::Map(ref mut arc) => {
+                    IfaValue::Map(ref gc) => {
                         let key = ifa_types::CompactString::new(&field_name);
-                        ifa_types::gc::IfaGc::make_mut(arc).insert(key, val);
+                        gc.try_borrow_mut()
+                            .map_err(|e| IfaError::Runtime(e.to_string()))?
+                            .insert(key, val);
                         self.push(obj)?;
                     }
                     _ => {
@@ -3841,7 +3918,8 @@ impl IfaVM {
                         IfaValue::Float(f) => IfaValue::float(f + imm as f64),
                         IfaValue::Str(s) => IfaValue::str(format!("{}{}", s, imm)),
                         IfaValue::Upvalue(cell) => {
-                            let mut guard = cell
+                            let cell_ref = cell.borrow();
+                            let mut guard = cell_ref
                                 .try_lock()
                                 .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?;
                             let updated_up = match &*guard {
@@ -3869,6 +3947,7 @@ impl IfaVM {
                             };
                             *guard = updated_up;
                             drop(guard);
+                            drop(cell_ref);
                             IfaValue::Upvalue(cell)
                         }
                         other => {
@@ -3909,7 +3988,8 @@ impl IfaVM {
                         }
                         IfaValue::Float(f) => IfaValue::float(f - imm as f64),
                         IfaValue::Upvalue(cell) => {
-                            let guard = cell
+                            let cell_ref = cell.borrow();
+                            let guard = cell_ref
                                 .try_lock()
                                 .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?;
                             match &*guard {
@@ -3965,7 +4045,8 @@ impl IfaVM {
                         }
                         IfaValue::Float(f) => f < (imm as f64),
                         IfaValue::Upvalue(cell) => {
-                            let guard = cell
+                            let cell_ref = cell.borrow();
+                            let guard = cell_ref
                                 .try_lock()
                                 .map_err(|_| IfaError::Runtime("Upvalue lock failed".into()))?;
                             match &*guard {
@@ -4169,8 +4250,9 @@ impl IfaVM {
         {
             let mut worker_vm = IfaVM::new();
             worker_vm.globals = self.globals.clone();
-            let mut results_vec = Vec::with_capacity(items_vec.len());
-            for item in items_vec.iter() {
+            let items_snapshot = items_vec.borrow().clone();
+            let mut results_vec = Vec::with_capacity(items_snapshot.len());
+            for item in items_snapshot.iter() {
                 let val = worker_vm.spawn_task(closure_val.clone(), vec![item.clone()])?;
                 let final_val = if matches!(val, IfaValue::Future(_) | IfaValue::NativeFuture(_)) {
                     worker_vm.await_future(&val, bytecode)?
@@ -4184,8 +4266,9 @@ impl IfaVM {
 
         #[cfg(not(feature = "parallel"))]
         {
-            let mut results = Vec::with_capacity(items_vec.len());
-            for item in items_vec.as_ref().iter() {
+            let items_snapshot = items_vec.borrow().clone();
+            let mut results = Vec::with_capacity(items_snapshot.len());
+            for item in items_snapshot.iter() {
                 let val = self.spawn_task(closure_val.clone(), vec![item.clone()])?;
                 let res = if matches!(val, IfaValue::Future(_) | IfaValue::NativeFuture(_)) {
                     self.await_future(&val, bytecode)?
@@ -4231,13 +4314,14 @@ impl IfaVM {
         match object {
             IfaValue::Map(map) => {
                 let key = ifa_types::CompactString::new(method_name.as_str());
-                if let Some(func) = map.get(&key) {
+                let func_opt = map.borrow().get(&key).cloned();
+                if let Some(func) = func_opt {
                     let arg_count = args.len();
                     for arg in args {
                         self.push(arg)?;
                     }
                     let return_sp = self.ctx.stack.len() - arg_count;
-                    self.call_value(func.clone(), arg_count, return_sp, false, Some(bytecode))?;
+                    self.call_value(func, arg_count, return_sp, false, Some(bytecode))?;
                 } else {
                     return Err(IfaError::Custom(format!(
                         "Map has no method '{}'",
@@ -4245,14 +4329,15 @@ impl IfaVM {
                     )));
                 }
             }
-            IfaValue::List(mut l) => {
+            IfaValue::List(l) => {
                 if method_name == "fikun" || method_name == "append" || method_name == "push" {
                     let val = args.first().ok_or_else(|| IfaError::ArityMismatch {
                         expected: 1,
                         got: args.len(),
                     })?;
-                    let vec = ifa_types::gc::IfaGc::make_mut(&mut l);
-                    vec.push(val.clone());
+                    l.try_borrow_mut()
+                        .map_err(|e| IfaError::Runtime(e.to_string()))?
+                        .push(val.clone());
                     self.push(IfaValue::null())?;
                     return Ok(());
                 } else if method_name == "yi_pada"
@@ -4264,8 +4349,9 @@ impl IfaVM {
                         expected: 1,
                         got: args.len(),
                     })?;
-                    let mut results = Vec::with_capacity(l.len());
-                    for item in l.iter() {
+                    let items_snapshot = l.borrow().clone();
+                    let mut results = Vec::with_capacity(items_snapshot.len());
+                    for item in items_snapshot.iter() {
                         let task_val = self.spawn_task(closure.clone(), vec![item.clone()])?;
                         let mapped = if let IfaValue::Future(_cell) = &task_val {
                             self.await_future(&task_val, bytecode)?
@@ -4277,7 +4363,7 @@ impl IfaVM {
                     self.push(IfaValue::List(ifa_types::gc::IfaGc::new(results)))?;
                     return Ok(());
                 } else if method_name == "to" || method_name == "sort" {
-                    let mut sorted = l.to_vec();
+                    let mut sorted = l.borrow().to_vec();
                     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
                     self.push(IfaValue::List(ifa_types::gc::IfaGc::new(sorted)))?;
                     return Ok(());
@@ -4286,7 +4372,8 @@ impl IfaVM {
                         expected: 1,
                         got: args.len(),
                     })?;
-                    for item in l.iter() {
+                    let items_snapshot = l.borrow().clone();
+                    for item in items_snapshot.iter() {
                         let task_val = self.spawn_task(closure.clone(), vec![item.clone()])?;
                         let keep = if let IfaValue::Future(_cell) = &task_val {
                             self.await_future(&task_val, bytecode)?
@@ -4308,10 +4395,9 @@ impl IfaVM {
                 }
             }
             obj => {
-                if let Some(registry) = self.registry.take() {
+                if let Some(registry) = self.registry.clone() {
                     let result = registry.call_method(&obj, method_idx, args)?;
                     self.push(result)?;
-                    self.registry = Some(registry);
                 } else {
                     return Err(IfaError::Custom(format!(
                         "Cannot call method '{}' on {}",

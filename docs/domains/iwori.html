@@ -30,30 +30,48 @@
 
         <div class="method">
             <h3>bayi / now / current</h3>
-            <div class="sig">Iwori.bayi() → DateTime</div>
-            <p>Get current local time.</p>
+            <div class="sig">Iwori.bayi() → Str (ISO-8601)</div>
+            <p>Get current local time as an ISO-8601 string, e.g.
+                <code>2026-12-22T21:17:27.661840200+01:00</code>. Slice it with
+                <code>Ika.ge()</code> to get year/month/day.</p>
+            <pre class="code-yoruba"><code>ayanmo now = Iwori.bayi();</code></pre>
+            <pre class="code-english" style="display:none"><code>let now = Iwori.now();</code></pre>
         </div>
 
         <div class="method">
             <h3>akoko / timestamp</h3>
             <div class="sig">Iwori.akoko() → Int</div>
             <p>Unix timestamp in seconds.</p>
-            <pre class="code-yoruba"><code>ayanmo now = Iwori.akoko();  // 1748044800</code></pre>
-            <pre class="code-english" style="display:none"><code>let now = Iwori.timestamp();  // 1748044800</code></pre>
-        </div>
-
-        <h2>Iteration</h2>
-
-        <div class="method">
-            <h3>yipo / iterate</h3>
-            <div class="sig">Iwori.yipo(iter: Iterator) → Any?</div>
-            <p>Iterate over values, returning the last value or null.</p>
+            <pre class="code-yoruba"><code>ayanmo now = Iwori.akoko();  // 1797970498</code></pre>
+            <pre class="code-english" style="display:none"><code>let now = Iwori.timestamp();  // 1797970498</code></pre>
         </div>
 
         <div class="method">
-            <h3>pada / return</h3>
-            <div class="sig">Iwori.pada(value: Any)</div>
-            <p>Return a value from the current function.</p>
+            <h3>akoko_ms</h3>
+            <div class="sig">Iwori.akoko_ms() → Int</div>
+            <p>Unix timestamp in milliseconds — use it to measure elapsed time.</p>
+            <pre class="code-yoruba"><code>ayanmo start = Iwori.akoko_ms();
+// ... work ...
+ayanmo elapsed = Iwori.akoko_ms() - start;</code></pre>
+        </div>
+
+        <h2>Iteration (not this domain)</h2>
+
+        <div class="method">
+            <h3>yipo</h3>
+            <div class="sig">Iwori.yipo() → List (one element)</div>
+            <p>Takes no arguments and returns a one-element list — it is <em>not</em> an iterator
+                constructor. Iterate with <code>fun i ninu list</code> / <code>nigbati</code>
+                instead (see the tour, lesson 4).</p>
+        </div>
+
+        <div class="method">
+            <h3>pada</h3>
+            <div class="sig">pada (keyword) · Iwori.pada() → null</div>
+            <p><code>pada</code> is the language's <em>return</em> keyword
+                (<code>pada value;</code> inside an <code>ese</code>). Calling
+                <code>Iwori.pada()</code> explicitly returns <code>null</code> and does
+                <strong>not</strong> break a loop — use <code>da</code> to exit a loop early.</p>
         </div>
 
         <footer>

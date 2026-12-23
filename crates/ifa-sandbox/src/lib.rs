@@ -21,6 +21,9 @@ pub mod omnibox;
 
 pub use capability::{CapabilitySet, Ofun};
 pub use config::{SandboxConfig, SecurityProfile};
+pub use ifa_types::pack::{
+    AseCert, ase_cert_signing_payload, verify_ase_chain, verify_manifest_against_leaf_cert,
+};
 pub use igbale::{Igbale, SandboxResult, demo as igbale_demo};
 pub use omnibox::{CrossroadsHandler, OmniBox, OmniBoxInstance, OmniBoxVal};
 pub use wasmtime::Module as CompiledModule;

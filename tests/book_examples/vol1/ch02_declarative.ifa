@@ -1,0 +1,34 @@
+# expect: 42
+# expect: unfavourable input
+# expect: caught_ibi
+# Book: Vol I, Ch 2 — declarative policy: match arms read as rules, not branches on state.
+# Ire/Ibi results are the canonical exhaustive match (Ire = favourable, Ibi = unfavourable).
+ese check(flag) {
+    ti (flag) {
+        pada ire(42);
+    } bibẹkọ {
+        pada ibi("unfavourable input");
+    }
+}
+match (check(otito)) {
+    Ire(v) => {
+        Irosu.fo(v);
+    }
+    Ibi(e) => {
+        Irosu.fo(e);
+    }
+}
+match (check(iro)) {
+    Ire(v) => {
+        Irosu.fo(v);
+    }
+    Ibi(e) => {
+        Irosu.fo(e);
+    }
+}
+gbiyanju {
+    ayanmo bad = check(iro)?;
+    Irosu.fo(bad);
+} gba (_) {
+    Irosu.fo("caught_ibi");
+}

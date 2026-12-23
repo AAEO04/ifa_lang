@@ -1,0 +1,13 @@
+# expect: 36
+# expect: 42
+# Book: Vol I, Ch 2 — protocol-oriented: data is a Map, behaviour is an ese function.
+# Conformance is structural: no class, no inheritance, no method dispatch on the receiver.
+ese square(n) {
+    pada n * n;
+}
+ese area(m) {
+    pada m["w"] * m["h"];
+}
+ayanmo r = {"w": 6, "h": 7};
+Irosu.fo(square(r["w"]));
+Irosu.fo(area(r));

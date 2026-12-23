@@ -104,7 +104,7 @@ impl Engine {
     /// Execute precompiled [`Bytecode`] under this engine's policy and bridge registry.
     pub fn run_bytecode(&self, bytecode: &Bytecode) -> Result<RunOutput, SdkError> {
         let mut vm = self.build_vm(bytecode, None);
-        vm.registry = Some(self.registry.clone_registry());
+        vm.registry = Some(std::sync::Arc::from(self.registry.clone_registry()));
         let value = vm.execute_to_completion(bytecode)?;
         Ok(Self::collect_output(vm, value))
     }
@@ -123,7 +123,7 @@ impl Engine {
         log: WitnessLog,
     ) -> Result<RunOutput, SdkError> {
         let mut vm = self.build_vm(bytecode, Some(log));
-        vm.registry = Some(self.registry.clone_registry());
+        vm.registry = Some(std::sync::Arc::from(self.registry.clone_registry()));
         let value = vm.execute_to_completion(bytecode)?;
         Ok(Self::collect_output(vm, value))
     }

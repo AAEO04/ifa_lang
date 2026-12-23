@@ -37,6 +37,7 @@ fn check_statement_inner(stmt: &Statement, ctx: &mut LintContext, baba: &mut Bab
             value,
             span,
             type_hint,
+            visibility,
             ..
         } => {
             check_expression(value, ctx, baba, file, span);
@@ -50,6 +51,12 @@ fn check_statement_inner(stmt: &Statement, ctx: &mut LintContext, baba: &mut Bab
                     span.line,
                     span.column,
                 );
+            }
+
+            if let Some(th) = type_hint {
+                ctx.define_var_typed(name, th.clone(), span.clone(), *visibility);
+            } else {
+                ctx.define_var(name, span.clone(), *visibility);
             }
 
             // H4: Track parallel locals

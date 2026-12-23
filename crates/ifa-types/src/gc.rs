@@ -1,10 +1,9 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
-use std::ops::Deref;
+use std::ops::{Deref, DerefMut};
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 /// Bacon-Rajan Cycle Collection Colors
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,10 +41,11 @@ pub trait Trace {
 /// The header attached to every cycle-collected allocation
 #[repr(C)]
 pub struct CycleHeader {
-    pub strong: AtomicUsize,
-    pub tracing_rc: AtomicUsize,
-    pub color: AtomicU8,
-    pub buffered: AtomicBool,
+    pub strong: Cell<usize>,
+    pub tracing_rc: Cell<usize>,
+    pub borrow_state: Cell<isize>,
+    pub color: Cell<u8>,
+    pub buffered: Cell<bool>,
 
     // Virtual method table replacements (Type Erasure)
     pub trace_fn: fn(NonNull<CycleHeader>, TraceCallback),
@@ -62,9 +62,23 @@ pub struct CycleNode<T> {
 
 thread_local! {
     static SUSPECT_BUFFER: RefCell<Vec<NonNull<CycleHeader>>> = RefCell::new(Vec::with_capacity(256));
+    static GC_ENABLED: Cell<bool> = const { Cell::new(true) };
+}
+
+/// Enable or disable periodic Bacon-Rajan cycle collection and suspect buffering on this thread.
+pub fn set_gc_enabled(enabled: bool) {
+    GC_ENABLED.with(|f| f.set(enabled));
+}
+
+/// Returns whether cycle collection is enabled on this thread.
+pub fn is_gc_enabled() -> bool {
+    GC_ENABLED.with(|f| f.get())
 }
 
 pub fn add_to_suspect_buffer(ptr: NonNull<CycleHeader>) {
+    if !is_gc_enabled() {
+        return;
+    }
     SUSPECT_BUFFER.with(|buf| {
         buf.borrow_mut().push(ptr);
     });
@@ -96,10 +110,11 @@ impl<T: Trace> IfaGc<T> {
     /// Allocate a new object on the cycle-collected heap
     pub fn new(data: T) -> Self {
         let header = CycleHeader {
-            strong: AtomicUsize::new(1),
-            tracing_rc: AtomicUsize::new(0),
-            color: AtomicU8::new(Color::Black as u8),
-            buffered: AtomicBool::new(false),
+            strong: Cell::new(1),
+            tracing_rc: Cell::new(0),
+            borrow_state: Cell::new(0),
+            color: Cell::new(Color::Black as u8),
+            buffered: Cell::new(false),
             trace_fn: |ptr, cb| unsafe {
                 let node = ptr.cast::<CycleNode<T>>().as_ref();
                 node.data.trace(cb);
@@ -142,18 +157,121 @@ impl<T: Trace> IfaGc<T> {
     where
         T: Clone,
     {
-        if this.header().strong.load(Ordering::Relaxed) != 1 {
-            *this = IfaGc::new((**this).clone());
+        if this.header().strong.get() != 1 {
+            let cloned = (*this.borrow()).clone();
+            *this = IfaGc::new(cloned);
         }
+        assert_eq!(
+            this.header().borrow_state.get(),
+            0,
+            "IfaGc::make_mut called while allocation is borrowed"
+        );
         unsafe { &mut (*this.ptr.as_ptr()).data }
+    }
+
+    /// Try to borrow the inner value immutably without panicking on conflict.
+    pub fn try_borrow(&self) -> Result<GcRef<'_, T>, GcBorrowError> {
+        let state = &self.header().borrow_state;
+        let cur = state.get();
+        if cur < 0 {
+            return Err(GcBorrowError::AlreadyMutablyBorrowed);
+        }
+        state.set(cur + 1);
+        Ok(GcRef { gc: self })
+    }
+
+    /// Borrow the inner value immutably with runtime `RefCell`-style borrow tracking.
+    pub fn borrow(&self) -> GcRef<'_, T> {
+        self.try_borrow().expect("IfaGc already mutably borrowed")
+    }
+
+    /// Try to borrow the inner value mutably without panicking on conflict.
+    pub fn try_borrow_mut(&self) -> Result<GcRefMut<'_, T>, GcBorrowError> {
+        let state = &self.header().borrow_state;
+        let cur = state.get();
+        if cur != 0 {
+            return Err(GcBorrowError::AlreadyBorrowed);
+        }
+        state.set(-1);
+        Ok(GcRefMut { gc: self })
+    }
+
+    /// Borrow the inner value mutably with runtime `RefCell`-style borrow tracking.
+    pub fn borrow_mut(&self) -> GcRefMut<'_, T> {
+        self.try_borrow_mut().expect("IfaGc already borrowed")
+    }
+}
+
+/// Error returned by [`IfaGc::try_borrow`] and [`IfaGc::try_borrow_mut`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GcBorrowError {
+    AlreadyBorrowed,
+    AlreadyMutablyBorrowed,
+}
+
+impl fmt::Display for GcBorrowError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GcBorrowError::AlreadyBorrowed => write!(f, "IfaGc already borrowed"),
+            GcBorrowError::AlreadyMutablyBorrowed => write!(f, "IfaGc already mutably borrowed"),
+        }
+    }
+}
+
+impl std::error::Error for GcBorrowError {}
+
+/// Shared borrow guard for [`IfaGc<T>`].
+pub struct GcRef<'a, T: Trace> {
+    gc: &'a IfaGc<T>,
+}
+
+impl<T: Trace> Deref for GcRef<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &Self::Target {
+        unsafe { &self.gc.ptr.as_ref().data }
+    }
+}
+
+impl<T: Trace> Drop for GcRef<'_, T> {
+    fn drop(&mut self) {
+        let state = &self.gc.header().borrow_state;
+        let cur = state.get();
+        debug_assert!(cur > 0);
+        state.set(cur - 1);
+    }
+}
+
+/// Exclusive mutable borrow guard for [`IfaGc<T>`].
+pub struct GcRefMut<'a, T: Trace> {
+    gc: &'a IfaGc<T>,
+}
+
+impl<T: Trace> Deref for GcRefMut<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &Self::Target {
+        unsafe { &self.gc.ptr.as_ref().data }
+    }
+}
+
+impl<T: Trace> DerefMut for GcRefMut<'_, T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        unsafe { &mut (*self.gc.ptr.as_ptr()).data }
+    }
+}
+
+impl<T: Trace> Drop for GcRefMut<'_, T> {
+    fn drop(&mut self) {
+        let state = &self.gc.header().borrow_state;
+        debug_assert_eq!(state.get(), -1);
+        state.set(0);
     }
 }
 
 impl<T: Trace> Clone for IfaGc<T> {
     fn clone(&self) -> Self {
         let header = self.header();
-        header.strong.fetch_add(1, Ordering::Relaxed);
-        header.color.store(Color::Black as u8, Ordering::Relaxed); // BACON RAJAN CLONE RULE
+        header.strong.set(header.strong.get() + 1);
+        header.color.set(Color::Black as u8); // BACON RAJAN CLONE RULE
         Self {
             ptr: self.ptr,
             _marker: PhantomData,
@@ -166,12 +284,12 @@ impl<T: Trace> Drop for IfaGc<T> {
         let h = self.header();
 
         // If dismantling, do nothing to break the cycle recursively
-        if Color::try_from(h.color.load(Ordering::Relaxed)).unwrap_or(Color::Black) == Color::Red {
+        if Color::try_from(h.color.get()).unwrap_or(Color::Black) == Color::Red {
             return;
         }
 
-        let rc = h.strong.load(Ordering::Relaxed) - 1;
-        h.strong.store(rc, Ordering::Relaxed);
+        let rc = h.strong.get() - 1;
+        h.strong.set(rc);
 
         if rc == 0 {
             // FIX: When strong hits 0, the node is unreachable regardless of
@@ -179,39 +297,25 @@ impl<T: Trace> Drop for IfaGc<T> {
             // and the collector would also skip it (strong==0 → not marked gray,
             // removed from roots, never collected). That was a memory leak on
             // every cloned IfaGc where both refs drop.
-            h.color.store(Color::Black as u8, Ordering::Relaxed);
-            h.buffered.store(false, Ordering::Relaxed);
+            h.color.set(Color::Black as u8);
+            h.buffered.set(false);
             (h.drop_data_fn)(self.ptr.cast());
             (h.dealloc_fn)(self.ptr.cast());
-        } else if Color::try_from(h.color.load(Ordering::Relaxed)).unwrap_or(Color::Black)
-            == Color::Black
+        } else if is_gc_enabled()
+            && Color::try_from(h.color.get()).unwrap_or(Color::Black) == Color::Black
         {
-            h.color.store(Color::Purple as u8, Ordering::Relaxed);
-            if !h.buffered.load(Ordering::Relaxed) {
-                h.buffered.store(true, Ordering::Relaxed);
+            h.color.set(Color::Purple as u8);
+            if !h.buffered.get() {
+                h.buffered.set(true);
                 add_to_suspect_buffer(self.ptr.cast());
             }
         }
     }
 }
 
-impl<T: Trace> Deref for IfaGc<T> {
-    type Target = T;
-
-    fn deref(&self) -> &Self::Target {
-        unsafe { &self.ptr.as_ref().data }
-    }
-}
-
-impl<T: Trace> AsRef<T> for IfaGc<T> {
-    fn as_ref(&self) -> &T {
-        unsafe { &self.ptr.as_ref().data }
-    }
-}
-
 impl<T: fmt::Debug + Trace> fmt::Debug for IfaGc<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&**self, f)
+        fmt::Debug::fmt(&*self.borrow(), f)
     }
 }
 
@@ -222,7 +326,7 @@ impl<T: PartialEq + Trace> PartialEq for IfaGc<T> {
             return true;
         }
         // Fallback: value equality
-        **self == **other
+        *self.borrow() == *other.borrow()
     }
 }
 
@@ -247,6 +351,9 @@ unsafe fn free_red_node(s: NonNull<CycleHeader>) {
 }
 
 pub fn collect_cycles() -> usize {
+    if !is_gc_enabled() {
+        return 0;
+    }
     // FIX: Collect the list of reds first, then release the RefMut before
     // calling drop_data_fn. Previously, the RefMut was held across phases 4-5,
     // so any IfaGc::drop triggered by drop_data_fn would call
@@ -261,16 +368,15 @@ pub fn collect_cycles() -> usize {
         for i in 0..roots.len() {
             let s = roots[i];
             let h = unsafe { s.as_ref() };
-            if Color::try_from(h.color.load(Ordering::Relaxed)).unwrap_or(Color::Black)
-                == Color::Purple
-                && h.strong.load(Ordering::Relaxed) > 0
+            if Color::try_from(h.color.get()).unwrap_or(Color::Black) == Color::Purple
+                && h.strong.get() > 0
             {
                 mark_gray(s);
             } else {
-                h.buffered.store(false, Ordering::Relaxed);
+                h.buffered.set(false);
             }
         }
-        roots.retain(|s| unsafe { s.as_ref() }.buffered.load(Ordering::Relaxed));
+        roots.retain(|s| unsafe { s.as_ref() }.buffered.get());
 
         // 2. Scan Roots
         for &s in roots.iter() {
@@ -281,7 +387,7 @@ pub fn collect_cycles() -> usize {
         let mut reds = Vec::new();
         for &s in roots.iter() {
             let h = unsafe { s.as_ref() };
-            h.buffered.store(false, Ordering::Relaxed);
+            h.buffered.set(false);
             collect_white(s, &mut reds);
         }
 
@@ -311,12 +417,11 @@ fn mark_gray(root: NonNull<CycleHeader>) {
 
     while let Some(s) = stack.pop() {
         let h = unsafe { s.as_ref() };
-        if Color::try_from(h.color.load(Ordering::Relaxed)).unwrap_or(Color::Black) == Color::Gray {
+        if Color::try_from(h.color.get()).unwrap_or(Color::Black) == Color::Gray {
             continue;
         }
-        h.color.store(Color::Gray as u8, Ordering::Relaxed);
-        h.tracing_rc
-            .store(h.strong.load(Ordering::Relaxed), Ordering::Relaxed);
+        h.color.set(Color::Gray as u8);
+        h.tracing_rc.set(h.strong.get());
 
         // Collect children, decrement their tracing_rc, push onto stack
         let mut children = Vec::new();
@@ -325,14 +430,9 @@ fn mark_gray(root: NonNull<CycleHeader>) {
         });
         for child in children {
             let ch = unsafe { child.as_ref() };
-            ch.tracing_rc.store(
-                ch.tracing_rc.load(Ordering::Relaxed).saturating_sub(1),
-                Ordering::Relaxed,
-            );
+            ch.tracing_rc.set(ch.tracing_rc.get().saturating_sub(1));
             // Only push if not already gray (avoid redundant work)
-            if Color::try_from(ch.color.load(Ordering::Relaxed)).unwrap_or(Color::Black)
-                != Color::Gray
-            {
+            if Color::try_from(ch.color.get()).unwrap_or(Color::Black) != Color::Gray {
                 stack.push(child);
             }
         }
@@ -344,13 +444,13 @@ fn scan(root: NonNull<CycleHeader>) {
 
     while let Some(s) = stack.pop() {
         let h = unsafe { s.as_ref() };
-        if Color::try_from(h.color.load(Ordering::Relaxed)).unwrap_or(Color::Black) != Color::Gray {
+        if Color::try_from(h.color.get()).unwrap_or(Color::Black) != Color::Gray {
             continue;
         }
-        if h.tracing_rc.load(Ordering::Relaxed) > 0 {
+        if h.tracing_rc.get() > 0 {
             scan_black(s);
         } else {
-            h.color.store(Color::White as u8, Ordering::Relaxed);
+            h.color.set(Color::White as u8);
             let mut children = Vec::new();
             (h.trace_fn)(s, &mut |child| {
                 children.push(child);
@@ -367,16 +467,14 @@ fn scan_black(s: NonNull<CycleHeader>) {
 
     while let Some(s) = stack.pop() {
         let h = unsafe { s.as_ref() };
-        h.color.store(Color::Black as u8, Ordering::Relaxed);
+        h.color.set(Color::Black as u8);
         let mut children = Vec::new();
         (h.trace_fn)(s, &mut |child| {
             children.push(child);
         });
         for child in children {
             let ch = unsafe { child.as_ref() };
-            if Color::try_from(ch.color.load(Ordering::Relaxed)).unwrap_or(Color::Black)
-                != Color::Black
-            {
+            if Color::try_from(ch.color.get()).unwrap_or(Color::Black) != Color::Black {
                 stack.push(child);
             }
         }
@@ -388,10 +486,10 @@ fn collect_white(s: NonNull<CycleHeader>, reds: &mut Vec<NonNull<CycleHeader>>) 
 
     while let Some(s) = stack.pop() {
         let h = unsafe { s.as_ref() };
-        if Color::try_from(h.color.load(Ordering::Relaxed)).unwrap_or(Color::Black) == Color::White
-            && !h.buffered.load(Ordering::Relaxed)
+        if Color::try_from(h.color.get()).unwrap_or(Color::Black) == Color::White
+            && !h.buffered.get()
         {
-            h.color.store(Color::Red as u8, Ordering::Relaxed);
+            h.color.set(Color::Red as u8);
             reds.push(s);
             let mut children = Vec::new();
             (h.trace_fn)(s, &mut |child| {

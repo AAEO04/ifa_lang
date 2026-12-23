@@ -29,35 +29,26 @@ Before the VM touches the actual hardware via `ifa-infra`, Babalawo simulates th
 The Ìwà engine tracks "Resource Debt". If a resource is acquired (e.g., opening a file in the `Òdí` domain), it must be released. The Babalawo raises an error if a program terminates with outstanding debt.
 
 ### 4. Èèwọ̀ (Architectural Taboos)
-Define forbidden call paths to maintain clean architecture.
+Define forbidden domain/module call sequences enforced statically by Babalawo and at runtime via `TabooMatrix`:
 ```ifa
-èèwọ̀ "frontend" -> "database"; # Frontend cannot call database directly
+#taboo Odi -> Otura
 ```
 
 ### 5. Proverb-Based Diagnostics
 Diagnostics are categorized by the 16 Odù. If a loop is malformed, the Babalawo might invoke **Ìwòrì** (The Mirror):
 > *"The river does not flow backwards. Check your loop conditions."*
 
-## Performance Architecture
-To ensure that "Deep Analysis" does not slow down development, Babalawo utilizes:
-*   **Demand-Driven Analysis**: Powered by a query-based system (Salsa-style), analyzing only what is currently being edited.
-*   **Gas Limits**: Constant evaluation is strictly capped to prevent the compiler from hanging on infinite loops.
-*   **Incremental Caching**: Results of partial evaluations are cached to ensure sub-millisecond response times in the LSP.
-
 ## Usage
 
 ### In Rust
 ```rust
-use ifa_babalawo::{check_program, BabalawoConfig};
+use ifa_babalawo::{analyze_program, BabalawoConfig};
 
-let config = BabalawoConfig { 
-    include_wisdom: true,
-    evaluation_gas: 1000 
-};
-let results = check_program(&ast, "my_script.ifa");
+let config = BabalawoConfig::default();
+let (baba, _ctx) = analyze_program(&ast, "my_script.ifa", config);
 
-if results.has_errors() {
-    println!("{}", results.format());
+if baba.error_count() > 0 {
+    println!("{}", baba.format());
 }
 ```
 

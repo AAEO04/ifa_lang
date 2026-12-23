@@ -49,32 +49,34 @@
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>// Run with: ifa run app.ifa -- arg1 arg2 arg3
+            <pre class="code-yoruba"><code>// Run with: ifa run app.ifa hello world arg3
 
-// Get all arguments
-ayanmo args = Ogbe.awon_ohun();
-Irosu.fo(args);  // ["arg1", "arg2", "arg3"]
+// Get all arguments (the script name is not included)
+ayanmo args = Ogbe.args();
+Irosu.fo(args);  // ["hello", "world", "arg3"]
 
 // Get argument count
-ayanmo count = Ogbe.iye_ohun(args);
+ayanmo count = Ogunda.iwon(args);
 Irosu.fo("Count: " + count);  // 3
 
-// Get specific argument
-ayanmo first = Ogbe.ohun(args, 0);
-Irosu.fo(first);  // "arg1"</code></pre>
-            <pre class="code-english"><code>// Run with: ifa run app.ifa -- arg1 arg2 arg3
+// Get specific argument (guard it: indexing an empty list is a runtime error)
+ti (Ogunda.iwon(args) > 0) {
+    Irosu.fo(args[0]);  // "hello"
+}</code></pre>
+            <pre class="code-english"><code>// Run with: ifa run app.ifa hello world arg3
 
-// Get all arguments
+// Get all arguments (the script name is not included)
 let args = Ogbe.args();
-Irosu.println(args);  // ["arg1", "arg2", "arg3"]
+Irosu.println(args);  // ["hello", "world", "arg3"]
 
 // Get argument count
-let count = Ogbe.iye_ohun(args);
+let count = Ogunda.len(args);
 Irosu.println("Count: " + count);  // 3
 
-// Get specific argument
-let first = Ogbe.ohun(args, 0);
-Irosu.println(first);  // "arg1"</code></pre>
+// Get specific argument (guard it: indexing an empty list is a runtime error)
+if Ogunda.len(args) > 0 {
+    Irosu.println(args[0]);  // "hello"
+}</code></pre>
         </div>
 
         <h2>Environment Variables</h2>
@@ -86,20 +88,24 @@ Irosu.println(first);  // "arg1"</code></pre>
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>// Get environment variable
+            <pre class="code-yoruba"><code>// Get environment variable (Yoruba alias of Ogbe.env)
+// Requires: ifa run --allow-env PATH app.ifa, plus env = ["PATH"]
+// in ifa.toml [capabilities] when a manifest exists (it is a ceiling)
 ayanmo path = Ogbe.ayika("PATH");
 Irosu.fo("PATH: " + path);
 
-// Get with default fallback
-ayanmo home = Ogbe.ayika_tabi("HOME", "/default");
-Irosu.fo("HOME: " + home);</code></pre>
+// Unset variable returns null. Ogbe.env takes ONE argument in 1.3.1 —
+// a second "default" argument is ignored, and asking for a variable
+// outside your grant is a runtime PermissionDenied.</code></pre>
             <pre class="code-english"><code>// Get environment variable
+// Requires: ifa run --allow-env PATH app.ifa, plus env = ["PATH"]
+// in ifa.toml [capabilities] when a manifest exists (it is a ceiling)
 let path = Ogbe.env("PATH");
 Irosu.println("PATH: " + path);
 
-// Get with default fallback
-let home = Ogbe.env("HOME", "/default");
-Irosu.println("HOME: " + home);</code></pre>
+// Unset variable returns null. Ogbe.env takes ONE argument in 1.3.1 —
+// a second "default" argument is ignored, and asking for a variable
+// outside your grant is a runtime PermissionDenied.</code></pre>
         </div>
 
         <h2>System Information</h2>
@@ -107,21 +113,15 @@ Irosu.println("HOME: " + home);</code></pre>
             <div class="code-header">
                 <span class="code-title">System Info</span>
             </div>
-            <pre class="code-yoruba"><code>// OS name
-ayanmo os = Ogbe.eto();
-Irosu.fo("OS: " + os);  // "linux", "windows", "macos"
-
-// Home directory
-ayanmo home = Ogbe.ile();
-Irosu.fo("Home: " + home);
-
-// Current working directory
-ayanmo cwd = Ogbe.oju_ona();
+            <pre class="code-yoruba"><code>// Current working directory (aliases: ibi_isisiyi, ibiyi)
+ayanmo cwd = Ogbe.cwd();
 Irosu.fo("CWD: " + cwd);
 
-// Or use English alias
-ayanmo cwd2 = Ogbe.cwd();
-Irosu.fo("CWD: " + cwd2);</code></pre>
+// Language version
+Irosu.fo(Ogbe.bere());  // "1.3.1"</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">1.3.1 has no OS-name or
+            home-directory methods — <code>Ogbe.eto()</code>, <code>Ogbe.ile()</code> and
+            <code>Ogbe.oju_ona()</code> are rejected by Babalawo.</p>
         </div>
 
         <h2>Process Exit (Oyeku)</h2>
@@ -137,28 +137,17 @@ Irosu.fo("CWD: " + cwd2);</code></pre>
 Oyeku.jade(0);       // success
 Oyeku.jade(1);       // error
 
-// Shortcuts
-Oyeku.jade(0);   // exit(0) - exit well
+// English alias (exits immediately — the normal completion banner does not print)
+Oyeku.exit(0);
 
-Oyeku.jade(1);   // exit(1) - exit badly
-// Garbage collect / cleanup resources
-Oyeku.gbale();
-
-// Abort immediately (no cleanup)
-Oyeku.da_duro();     // abort</code></pre>
+// Garbage collect / cleanup resources (alias: Oyeku.gc())
+Oyeku.gbale();</code></pre>
             <pre class="code-english"><code>// Exit with specific code
 Oyeku.exit(0);        // success
 Oyeku.exit(1);        // error
 
-// Shortcuts
-Oyeku.exit_ok();      // exit(0) - exit well
-Oyeku.exit_err();     // exit(1) - exit badly
-
 // Garbage collect / cleanup resources
-Oyeku.gc();
-
-// Abort immediately (no cleanup)
-Oyeku.abort();        // abort</code></pre>
+Oyeku.gc();</code></pre>
         </div>
 
         <h2>Sleep</h2>
@@ -166,16 +155,17 @@ Oyeku.abort();        // abort</code></pre>
             <div class="code-header">
                 <span class="code-title">Sleep</span>
             </div>
-            <pre class="code-yoruba"><code>// Sleep for seconds
+            <pre class="code-yoruba"><code>// Sleep for seconds — Oyeku.sun takes SECONDS, not milliseconds
 Irosu.fo("Waiting...");
 Oyeku.sun(2);                // 2 seconds
 Irosu.fo("Done waiting");
 
-// Sleep for milliseconds
-Oyeku.sun_ms(500);           // 500 milliseconds
-
-// Wait/pause
-Oyeku.duro();                // indefinite pause</code></pre>
+// Oyeku.duro() returns immediately in 1.3.1 — it does not pause execution
+Oyeku.duro();</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">There is no millisecond sleep:
+            <code>Oyeku.sun_ms()</code> and <code>Oyeku.abort()</code> are rejected by Babalawo.
+            Sleeping requires the <code>Time</code> capability (<code>time = true</code> in
+            <code>ifa.toml</code> when a manifest exists).</p>
         </div>
 
         <h2>Practical: CLI Tool Pattern</h2>
@@ -187,12 +177,15 @@ Oyeku.duro();                // indefinite pause</code></pre>
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>isodale main() {
-    ayanmo args = Ogbe.awon_ohun();
-    ayanmo cmd = Ogbe.ohun(args, 0);
-    
-    yan (cmd) {
-        "hello" => Irosu.fo("Hello, " + Ogbe.ayika_tabi("USER", "World"));
+            <pre class="code-yoruba"><code>ese main() -> effects(Impure) {
+    ayanmo args = Ogbe.args();
+    ayanmo cmd = "none";
+    ti (Ogunda.iwon(args) > 0) {
+        cmd = args[0];
+    }
+
+    match (cmd) {
+        "hello" => Irosu.fo("Hello!");
         "time"  => Irosu.fo(Iwori.bayi());
         "fail"  => Oyeku.jade(1);
         _       => Irosu.fo("Usage: app [hello|time|fail]");
@@ -200,12 +193,15 @@ Oyeku.duro();                // indefinite pause</code></pre>
 }
 
 main();</code></pre>
-            <pre class="code-english"><code>fn main() {
+            <pre class="code-english"><code>ese main() -> effects(Impure) {
     let args = Ogbe.args();
-    let cmd = Ogbe.ohun(args, 0);
-    
+    let cmd = "none";
+    if Ogunda.len(args) > 0 {
+        cmd = args[0];
+    }
+
     match (cmd) {
-        "hello" => Irosu.println("Hello, " + Ogbe.env("USER", "World"));
+        "hello" => Irosu.println("Hello!");
         "time"  => Irosu.println(Iwori.now());
         "fail"  => Oyeku.exit(1);
         _       => Irosu.println("Usage: app [hello|time|fail]");
@@ -213,18 +209,23 @@ main();</code></pre>
 }
 
 main();</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Verified on 1.3.1:
+            <code>ifa run app.ifa hello</code> prints <code>Hello!</code>; running with no
+            arguments prints the usage line via the <code>_</code> wildcard arm. The
+            <code>effects(Impure)</code> declaration is required because the body calls
+            <code>Iwori</code>/<code>Oyeku</code>.</p>
         </div>
 
         <h2>What You Learned</h2>
         <ul style="margin-left: 2rem; color: var(--text-dim);">
             <li>Initialization: <code>Ogbe.bi()</code></li>
-            <li>Reading CLI arguments with <code>Ogbe.awon_ohun()</code></li>
-            <li>Environment variable access with <code>Ogbe.ayika()</code></li>
-            <li>System information (OS, home, CWD)</li>
-            <li>Process exit codes with <code>Oyeku.jade()</code></li>
-            <li>Garbage collection with <code>Oyeku.gbale()</code></li>
-            <li>Sleep and pause with <code>Oyeku.sun()</code></li>
-            <li>Building a CLI tool with argument parsing</li>
+            <li>Reading CLI arguments with <code>Ogbe.args()</code> + <code>Ogunda.iwon()</code></li>
+            <li>Environment variable access with <code>Ogbe.ayika()</code> (needs the <code>env</code> capability)</li>
+            <li>Working directory and version with <code>Ogbe.cwd()</code> / <code>Ogbe.bere()</code></li>
+            <li>Process exit codes with <code>Oyeku.jade()</code> / <code>Oyeku.exit()</code></li>
+            <li>Garbage collection with <code>Oyeku.gbale()</code> / <code>Oyeku.gc()</code></li>
+            <li>Sleeping with <code>Oyeku.sun()</code> (takes seconds)</li>
+            <li>Building a CLI tool with <code>match</code> and the <code>_</code> wildcard arm</li>
         </ul>
 
         <div class="nav-buttons">

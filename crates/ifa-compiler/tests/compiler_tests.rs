@@ -120,3 +120,14 @@ fn test_compile_ayanfe_const_decl() {
     assert!(!bc.code.is_empty());
     assert_eq!(bc.code.last().copied(), Some(OpCode::Halt as u8));
 }
+
+#[test]
+fn test_disassemble_compiled_program() {
+    let bc = compile_ok("ayanmo x = 1 + 2;\nIrosu.fo(x);\n");
+    let listing = ifa_bytecode::disassemble_bytecode(&bc.code).expect("disassemble");
+    assert!(listing.contains("Halt"), "expected Halt in:\n{listing}");
+    assert!(
+        listing.contains("CallOdu") || listing.contains("CallDomain"),
+        "expected Odu call opcode in:\n{listing}"
+    );
+}

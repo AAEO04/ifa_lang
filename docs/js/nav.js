@@ -53,6 +53,21 @@
     // Navigation structure
     const navItems = [
         {
+            label: '📚 The Book',
+            items: [
+                { href: 'book/index.html', label: '📖 Book Home' },
+                { href: 'book/vol1/index.html', label: '📘 Vol I — The Language' },
+                { href: 'book/vol1/ch01-introduction.html', label: '1. Introduction' },
+                { href: 'book/vol1/ch02-programming-models.html', label: '2. Programming Models' },
+                { href: 'book/vol1/ch04-development-environment.html', label: '4. Development Environment' },
+                { href: 'book/vol1/ch05-hello-world.html', label: '5. Your First Program' },
+                { href: 'book/vol2/index.html', label: '📗 Vol II — Reference' },
+                { href: 'book/vol3/index.html', label: '📙 Vol III — Runtime' },
+                { href: 'book/vol4/index.html', label: '📕 Vol IV — Building Software' },
+                { href: 'book/vol5/index.html', label: '📓 Vol V — Philosophy & Spec' }
+            ]
+        },
+        {
             label: '🚀 Getting Started',
             items: [
                 { href: 'getting-started/quickstart.html', label: ' Quick Start' },

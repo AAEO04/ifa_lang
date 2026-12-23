@@ -52,14 +52,14 @@
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>// Random integer between 1 and 100 (inclusive)
+            <pre class="code-yoruba"><code>// Random integer between 1 and 6 (inclusive)
 ayanmo dice = Owonrin.pese(1, 6);
 Irosu.fo("Dice roll: " + dice);
 
 // Random integer in a range
 ayanmo random_age = Owonrin.pese(18, 65);
 Irosu.fo("Random age: " + random_age);</code></pre>
-            <pre class="code-english"><code>// Random integer between 1 and 100 (inclusive)
+            <pre class="code-english"><code>// Random integer between 1 and 6 (inclusive)
 let dice = Owonrin.random(1, 6);
 Irosu.println("Dice roll: " + dice);
 
@@ -74,11 +74,11 @@ Irosu.println("Random age: " + random_age);</code></pre>
                 <span class="code-title">Random Float</span>
             </div>
             <pre class="code-yoruba"><code>// Random float between 0.0 and 1.0
-ayanmo pct = Owonrin.pese_odidi();
+ayanmo pct = Owonrin.pese();
 Irosu.fo("Percentage: " + pct);
 
 // Random float in a range
-ayanmo value = Owonrin.pese_larin(5.0, 10.0);
+ayanmo value = Owonrin.range(5.0, 10.0);
 Irosu.fo("Value: " + value);</code></pre>
         </div>
 
@@ -88,11 +88,11 @@ Irosu.fo("Value: " + value);</code></pre>
                 <span class="code-title">Random Bool</span>
             </div>
             <pre class="code-yoruba"><code>// Random boolean (50/50)
-ayanmo flip = Owonrin.boya();
+ayanmo flip = Owonrin.yan_bool();
 Irosu.fo("Coin flip: " + flip);  // otito or iro
 
 // Weighted boolean (70% chance of true)
-ayanmo weighted = Owonrin.boya(0.7);</code></pre>
+ayanmo weighted = Owonrin.yan_bool(0.7);</code></pre>
         </div>
 
         <h2>Random Choice from a List</h2>
@@ -102,13 +102,16 @@ ayanmo weighted = Owonrin.boya(0.7);</code></pre>
             </div>
             <pre class="code-yoruba"><code>ayanmo fruits = ["apple", "banana", "cherry", "date", "elderberry"];
 
-// Pick a random element
-ayanmo pick = Owonrin.yan(fruits);
-Irosu.fo("Random fruit: " + pick);
+// Pick a random element (index into the list)
+ayanmo idx = Owonrin.pese(0, Ogunda.iwon(fruits) - 1);
+Irosu.fo("Random fruit: " + fruits[idx]);
 
 // Pick multiple (simulate by calling repeatedly)
-fun i ninu range(0, 3) {
-    Irosu.fo(Owonrin.yan(fruits));
+ayanmo n = 0;
+nigbati n < 3 {
+    ayanmo j = Owonrin.pese(0, Ogunda.iwon(fruits) - 1);
+    Irosu.fo(fruits[j]);
+    n += 1;
 }</code></pre>
         </div>
 
@@ -121,11 +124,11 @@ fun i ninu range(0, 3) {
 
 // Shuffle in place
 Owonrin.paaro(deck);
-Irosu.fo(deck);  // [7, 3, 9, 1, 5, ...]
+Irosu.fo(Ogunda.iwon(deck));  // 10 — order changed, length did not
 
 // Shuffle again
 Owonrin.paaro(deck);
-Irosu.fo(deck);  // [2, 8, 4, ...]</code></pre>
+Irosu.fo(deck[0]);            // first card of the new order</code></pre>
         </div>
 
         <h2>UUID Generation</h2>
@@ -144,29 +147,35 @@ Irosu.fo("UUID: " + id);
             <div class="code-header">
                 <span class="code-title">Random Bytes</span>
             </div>
-            <pre class="code-yoruba"><code>// Generate 16 random bytes
-ayanmo bytes = Owonrin.awon_bytes(16);
-Irosu.fo(bytes);  // e.g., [23, 184, 55, ...]</code></pre>
+            <pre class="code-yoruba"><code>// Build 16 random bytes (no awon_bytes in 1.3.1 — push in a loop)
+ayanmo bytes = [];
+ayanmo i = 0;
+nigbati i < 16 {
+    Ogunda.fi(bytes, Owonrin.pese(0, 255));
+    i += 1;
+}
+Irosu.fo(Ogunda.iwon(bytes));  // 16</code></pre>
         </div>
 
         <div class="info-box"
             style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">
             <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">CSPRNG</div>
             <p style="margin: 0;">
-                Owonrin uses ChaCha20-based cryptographically secure pseudorandom number generation.
-                It is suitable for simulation, games, and non-security randomization.
-                For security-critical randomness, combine with Irete (crypto) domain operations.
+                Owonrin uses ChaCha20-based cryptographically secure pseudorandom number generation
+                (<code>ChaCha20Rng::from_entropy()</code>, <code>crates/ifa-std/src/odu/owonrin.rs</code>).
+                It is suitable for simulation, games, and security-sensitive randomness alike.
+                Pair with the Irete (crypto) domain for hashing and signing.
             </p>
         </div>
 
         <h2>What You Learned</h2>
         <ul style="margin-left: 2rem; color: var(--text-dim);">
             <li>Random integers with <code>Owonrin.pese()</code></li>
-            <li>Random floats and booleans</li>
-            <li>Random choice from lists</li>
-            <li>Shuffling lists in place</li>
+            <li>Random floats with <code>Owonrin.pese()</code>/<code>Owonrin.range()</code> and booleans with <code>Owonrin.yan_bool()</code></li>
+            <li>Random choice from lists via a random index</li>
+            <li>Shuffling lists in place with <code>Owonrin.paaro()</code></li>
             <li>UUID v4 generation</li>
-            <li>Cryptographically secure random bytes</li>
+            <li>Building random byte lists with <code>Ogunda.fi()</code></li>
         </ul>
 
         <div class="nav-buttons">

@@ -120,12 +120,12 @@ impl DebugServer {
 
     fn register_compound(&mut self, val: &IfaValue) -> u64 {
         match val {
-            IfaValue::List(items) if !items.is_empty() => {
+            IfaValue::List(items) if !items.borrow().is_empty() => {
                 let idx = self.compound_vars.len() as u64;
                 self.compound_vars.push(val.clone());
                 COMPOUND_REF_BASE + idx
             }
-            IfaValue::Map(entries) if !entries.is_empty() => {
+            IfaValue::Map(entries) if !entries.borrow().is_empty() => {
                 let idx = self.compound_vars.len() as u64;
                 self.compound_vars.push(val.clone());
                 COMPOUND_REF_BASE + idx
@@ -139,10 +139,10 @@ impl DebugServer {
         let child_ref = self.register_compound(val);
         let text = match val {
             IfaValue::Str(s) => format!("{:?}", s.as_str()),
-            IfaValue::List(items) => format!("List({})", items.len()),
-            IfaValue::Map(entries) => format!("Map({})", entries.len()),
+            IfaValue::List(items) => format!("List({})", items.borrow().len()),
+            IfaValue::Map(entries) => format!("Map({})", entries.borrow().len()),
             IfaValue::Fn(f) => format!("<ese {}>", f.name),
-            IfaValue::Closure(c) => format!("<closure {}>", c.fn_data.name),
+            IfaValue::Closure(c) => format!("<closure {}>", c.borrow().fn_data.name),
             other => format!("{}", other),
         };
         (text, ty, child_ref)
@@ -188,7 +188,8 @@ fn unwrap_slot_value(val: &IfaValue) -> Option<IfaValue> {
     match val {
         IfaValue::Moved => None,
         IfaValue::Upvalue(cell) => {
-            let inner = cell.try_lock().ok()?.clone();
+            let cell_ref = cell.borrow();
+            let inner = cell_ref.try_lock().ok()?.clone();
             if matches!(inner, IfaValue::Moved) {
                 None
             } else {
@@ -658,7 +659,7 @@ fn collect_variables(server: &mut DebugServer, ref_id: u64) -> Vec<Value> {
         };
         return match compound {
             IfaValue::List(items) => {
-                let cloned: Vec<IfaValue> = items.iter().cloned().collect();
+                let cloned: Vec<IfaValue> = items.borrow().iter().cloned().collect();
                 let mut out = Vec::with_capacity(cloned.len());
                 for (i, item) in cloned.into_iter().enumerate() {
                     let (text, ty, child_ref) = server.format_debug_value(&item);
@@ -673,6 +674,7 @@ fn collect_variables(server: &mut DebugServer, ref_id: u64) -> Vec<Value> {
             }
             IfaValue::Map(entries) => {
                 let mut pairs: Vec<(String, IfaValue)> = entries
+                    .borrow()
                     .iter()
                     .map(|(k, v)| (k.to_string(), v.clone()))
                     .collect();
@@ -726,7 +728,8 @@ fn collect_variables(server: &mut DebugServer, ref_id: u64) -> Vec<Value> {
                             continue;
                         }
                         if let Some(cell) = env.get(up_idx as usize)
-                            && let Ok(guard) = cell.try_lock()
+                            && let cell_ref = cell.borrow()
+                            && let Ok(guard) = cell_ref.try_lock()
                             && !matches!(&*guard, IfaValue::Moved)
                         {
                             collected.push((up_name.to_string(), guard.clone()));
@@ -778,7 +781,8 @@ fn lookup_variable_by_name(server: &DebugServer, frame_id: usize, name: &str) ->
             for (up_idx, up_name) in bytecode.upvalues_for(frame.fn_start_ip) {
                 if up_name == name
                     && let Some(cell) = env.get(up_idx as usize)
-                    && let Ok(guard) = cell.try_lock()
+                    && let cell_ref = cell.borrow()
+                    && let Ok(guard) = cell_ref.try_lock()
                     && !matches!(&*guard, IfaValue::Moved)
                 {
                     return Some(guard.clone());

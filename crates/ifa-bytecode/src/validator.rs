@@ -1,6 +1,10 @@
 use crate::{ErrorCode, OpCode};
 
 #[cfg(feature = "alloc")]
+use alloc::format;
+#[cfg(feature = "alloc")]
+use alloc::string::String;
+#[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
 /// Maximum allowed bytecode length (16 MiB) to bound validation memory/time.
@@ -39,18 +43,19 @@ pub fn validate_bytecode_frames(bytecode: &[u8], frames: &[FnFrameSpan]) -> Resu
     while ip < len {
         let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
         match opcode {
-            OpCode::LoadLocal | OpCode::StoreLocal => {
+            OpCode::LoadLocal | OpCode::StoreLocal | OpCode::MoveLocal => {
                 if ip + 2 >= len {
                     return Err(ErrorCode::InvalidBytecode);
                 }
                 let slot = u16::from_le_bytes([bytecode[ip + 1], bytecode[ip + 2]]);
-                for frame in frames {
-                    if ip >= frame.start_ip as usize
-                        && ip < frame.end_ip as usize
-                        && slot >= frame.frame_size
-                    {
-                        return Err(ErrorCode::InvalidBytecode);
-                    }
+                let enclosing = frames
+                    .iter()
+                    .filter(|f| ip >= f.start_ip as usize && ip < f.end_ip as usize)
+                    .min_by_key(|f| f.end_ip - f.start_ip);
+                if let Some(frame) = enclosing
+                    && slot >= frame.frame_size
+                {
+                    return Err(ErrorCode::InvalidBytecode);
                 }
             }
             OpCode::MakeClosure => {
@@ -194,6 +199,66 @@ pub fn collect_opcodes(bytecode: &[u8]) -> Result<Vec<OpCode>, ErrorCode> {
         return Err(ErrorCode::InvalidBytecode);
     }
     Ok(out)
+}
+
+/// Disassemble validated bytecode into a human-readable instruction listing.
+#[cfg(feature = "alloc")]
+pub fn disassemble_bytecode(bytecode: &[u8]) -> Result<String, ErrorCode> {
+    use core::fmt::Write;
+    let mut ip = 0;
+    let len = bytecode.len();
+    let mut out = String::new();
+
+    while ip < len {
+        let start_ip = ip;
+        let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+        if opcode == OpCode::MakeClosure {
+            ip += 1;
+            if ip >= len {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            let upvalues = bytecode[ip] as usize;
+            let end_ip = ip + 1 + upvalues * 3;
+            if end_ip > len {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            let _ = writeln!(out, "{start_ip:04x}: {opcode:?} (upvalues={upvalues})");
+            ip = end_ip;
+            continue;
+        }
+        let operand_len = opcode.operand_bytes().ok_or(ErrorCode::InvalidOpCode)?;
+        let end_ip = ip + 1 + operand_len;
+        if end_ip > len {
+            return Err(ErrorCode::InvalidBytecode);
+        }
+        let operands = &bytecode[ip + 1..end_ip];
+        if operands.is_empty() {
+            let _ = writeln!(out, "{start_ip:04x}: {opcode:?}");
+        } else {
+            let hex: Vec<String> = operands.iter().map(|b| format!("{b:02x}")).collect();
+            let _ = writeln!(out, "{start_ip:04x}: {opcode:?} [{}]", hex.join(" "));
+        }
+        ip = end_ip;
+    }
+
+    Ok(out)
+}
+
+#[cfg(all(test, feature = "alloc"))]
+mod disassemble_tests {
+    use super::*;
+
+    #[test]
+    fn disassemble_formats_offsets_and_operands() {
+        let mut code = Vec::new();
+        code.push(OpCode::PushInt.to_u8());
+        code.extend_from_slice(&42i64.to_le_bytes());
+        code.push(OpCode::Halt.to_u8());
+
+        let listing = disassemble_bytecode(&code).expect("disassemble valid bytecode");
+        assert!(listing.contains("0000: PushInt [2a 00 00 00 00 00 00 00]"));
+        assert!(listing.contains("0009: Halt"));
+    }
 }
 
 /// Walk instruction boundaries and report whether any opcode satisfies `predicate`.

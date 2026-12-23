@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CHAPTER TITLE — The Ifá-Lang Book</title>
+    <meta name="description" content="CHAPTER DESCRIPTION">
+    <link rel="stylesheet" href="RELATIVE/js/common.css">
+    <style>
+        /* Book chapter styles — keep in sync with the other book pages */
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .maturity.planned { border-style: dashed; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .toc { list-style: none; padding-left: 0; }
+        .toc li { padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+        .toc .ch { color: var(--text-dim); display: inline-block; min-width: 4.2rem; }
+        .toc a { color: var(--green); text-decoration: none; }
+        .volume-card { border: 1px solid var(--border); padding: 1rem 1.2rem; margin: 1rem 0; }
+        .volume-card h3 { margin: 0 0 0.3rem 0; }
+        .volume-card p { margin: 0.3rem 0; color: var(--text-dim); font-size: 0.9rem; }
+        .volume-card a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">chapter.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>CHAPTER TITLE</h1>
+                <p class="subtitle">CHAPTER SUBTITLE — one line, no hype</p>
+            </header>
+
+            <!--
+              CHAPTER CONTRACT
+              - Every code block has a matching fixture under tests/book_examples/ and shows its output.
+              - Every factual claim carries a `crates/...:line` source note (use <span class="source">).
+              - Features get a maturity chip: stable | experimental | planned.
+              - Philosophy/Ifá-role interpretation requires practitioner review before publishing.
+            -->
+
+            <h2 class="section-header">1. Section</h2>
+            <p>Body.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">example.ifa</span></div>
+                <pre><code>Irosu.fo("Hello, Odu!");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>Hello, Odu!</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch01_hello.ifa</p>
+
+            <div class="chapter-nav">
+                <a href="PREV.html">← PREV TITLE</a>
+                <a href="NEXT.html">NEXT TITLE →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="RELATIVE/book/index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="RELATIVE/js/nav.js"></script>
+    <script src="RELATIVE/js/common.js"></script>
+    <script type="module" src="RELATIVE/js/runner.js"></script>
+</body>
+
+</html>

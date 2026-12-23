@@ -4,8 +4,8 @@
 
 use super::constants::matches_method;
 use super::constants::{
-    ika, irete, irosu, iwori, obara, odi, ofun, ogbe, ogunda, okanran, osa, ose, otura, oturupon,
-    owonrin, oyeku,
+    ika, irosu, iwori, obara, odi, ofun, ogbe, ogunda, okanran, osa, ose, otura, oturupon, owonrin,
+    oyeku,
 };
 use super::core::RustTranspiler;
 use ifa_types::ast::OduCall;
@@ -118,6 +118,9 @@ impl RustTranspiler {
             // ═══════════════════════════════════════════════════════════════════
             "irosu" if matches_method(&method, irosu::PRINT) || matches_method(&method, irosu::PRINTLN) => {
                 format!("println!(\"{{}}\", {})", args.join(", "))
+            }
+            "irosu" if matches!(method.as_str(), "fo_asise" | "stderr" | "eprintln") => {
+                format!("eprintln!(\"{{}}\", {})", args.join(", "))
             }
             "irosu" if matches_method(&method, irosu::READ) => {
                 "{ let mut s = String::new(); std::io::stdin().read_line(&mut s).ok(); IfaValue::Str(s.trim().to_string()) }".to_string()
@@ -275,15 +278,8 @@ impl RustTranspiler {
             }
 
             // ═══════════════════════════════════════════════════════════════════
-            // ÌRẸTẸ̀ - Crypto
+            // ÌRẸTẸ̀ - Crypto (routed through StdRegistry fallback bridge for real ring/SHA-256/PBKDF2 parity)
             // ═══════════════════════════════════════════════════════════════════
-            "irete" if matches_method(&method, irete::HASH) => {
-                if let Some(arg) = args.first() {
-                    format!("IfaValue::Str({{ use std::collections::hash_map::DefaultHasher; use std::hash::{{Hash, Hasher}}; let mut h = DefaultHasher::new(); if let IfaValue::Str(s) = {} {{ s.hash(&mut h); }} format!(\"{{:x}}\", h.finish()) }})", arg)
-                } else {
-                    "IfaValue::Str(String::new())".to_string()
-                }
-            }
 
             // ═══════════════════════════════════════════════════════════════════
             // ỌṢẸ́ - Debug
@@ -304,7 +300,7 @@ impl RustTranspiler {
             }
             "ofun" if matches_method(&method, ofun::TYPE_OF) => {
                 if let Some(arg) = args.first() {
-                    format!("IfaValue::Str(match {} {{ IfaValue::Int(_) => \"Int\", IfaValue::Float(_) => \"Float\", IfaValue::Str(_) => \"Str\", IfaValue::Bool(_) => \"Bool\", IfaValue::List(_) => \"List\", IfaValue::Map(_) => \"Map\", IfaValue::Nil => \"Nil\", }}.to_string())", arg)
+                    format!("IfaValue::Str(match {} {{ IfaValue::Int(_) => \"Int\", IfaValue::Float(_) => \"Float\", IfaValue::Str(_) => \"Str\", IfaValue::Bool(_) => \"Bool\", IfaValue::List(_) => \"List\", IfaValue::Map(_) => \"Map\", IfaValue::Ptr {{ .. }} => \"Ptr\", IfaValue::Resource(_) => \"Resource\", IfaValue::Ire(_) | IfaValue::Ibi(_) => \"Result\", IfaValue::Nil => \"Nil\", }}.to_string())", arg)
                 } else {
                     "IfaValue::Str(\"Nil\".to_string())".to_string()
                 }
@@ -442,17 +438,71 @@ impl RustTranspiler {
             }
 
             // ═══════════════════════════════════════════════════════════════════
-            // Unknown domain/method — hard failure in generated code.
-            // If you see this panic at runtime, add a transpilation arm above.
+            // Registered Odù / hardware method fallback → shared ifa-std StdRegistry bridge.
+            // Unregistered / VM-coroutine-only methods emit compile_error!.
             // ═══════════════════════════════════════════════════════════════════
             _ => {
-                format!(
-                    "compile_error!(\"ifa-transpiler: {}.{}({}) has no Rust mapping\")",
-                    domain_str,
-                    method,
-                    args.join(", ")
-                )
+                if let Some(domain_id) = call.domain.dispatch_id()
+                    && is_bridged_odu_method(call.domain, &method)
+                {
+                    self.needs_std_bridge = true;
+                    let arg_clones: Vec<String> =
+                        args.iter().map(|a| format!("({}).clone()", a)).collect();
+                    format!(
+                        "crate::__ifa_call_odu({}, {:?}, &[{}])",
+                        domain_id,
+                        method,
+                        arg_clones.join(", ")
+                    )
+                } else {
+                    format!(
+                        "compile_error!(\"ifa-transpiler: {}.{}({}) has no Rust mapping\")",
+                        domain_str,
+                        method,
+                        args.join(", ")
+                    )
+                }
             }
         }
     }
+}
+
+fn is_bridged_odu_method(domain: ifa_types::domain::OduDomain, method: &str) -> bool {
+    use ifa_types::domain::OduDomain;
+    // Hardware domains (Cpu, Gpu, Storage, Sys) dispatch directly via StdRegistry.
+    if matches!(
+        domain,
+        OduDomain::Cpu | OduDomain::Gpu | OduDomain::Storage | OduDomain::Sys
+    ) {
+        return true;
+    }
+    // Osa coroutine/future-combinator methods rely on VM bytecode closures/futures.
+    if domain == OduDomain::Osa
+        && matches!(
+            method,
+            "ise"
+                | "gbogbo"
+                | "all"
+                | "egbe"
+                | "duro"
+                | "jeki"
+                | "ije"
+                | "race"
+                | "pelu_akoko"
+                | "pẹlu_akoko"
+                | "timeout"
+        )
+    {
+        return false;
+    }
+    ifa_types::odu_metadata::ODU_METHODS
+        .iter()
+        .find(|(d, _)| *d == domain)
+        .is_some_and(|(_, methods)| {
+            methods.iter().any(|m| {
+                m.yoruba.eq_ignore_ascii_case(method)
+                    || m.english.eq_ignore_ascii_case(method)
+                    || m.aliases.iter().any(|a| a.eq_ignore_ascii_case(method))
+            })
+        })
 }

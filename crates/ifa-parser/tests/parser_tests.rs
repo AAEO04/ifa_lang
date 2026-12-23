@@ -26,3 +26,10 @@ fn test_parse_error() {
     let result = parse(source);
     assert!(result.is_err(), "Expected parse error for invalid syntax");
 }
+
+#[test]
+fn test_parse_unary_not_and_identifier_boundary() {
+    let prog = parse("ayanmo not_found = !iro;\nayanmo k = kii otito;\nayanmo n = not iro;\n")
+        .expect("unary not and identifier starting with 'not_' should parse");
+    assert_eq!(prog.statements.len(), 3);
+}

@@ -46,17 +46,19 @@ impl ModuleResolver {
         Self { search_paths }
     }
 
-    /// Create a resolver that only searches the directory containing
-    /// the given entry-point file (i.e. the "project root").
+    /// Create a resolver that searches the directory containing
+    /// the given entry-point file plus any ancestor `.oja/lib` or `packages` dirs.
     pub fn from_entry_file(entry: &Path) -> Self {
         let base = entry
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
-        Self {
-            search_paths: vec![base],
-        }
+        let mut resolver = Self {
+            search_paths: vec![base.clone()],
+        };
+        resolver.discover_oja_search_paths(&base);
+        resolver
     }
 
     /// Normalise an import path into a canonical dot-separated key.
@@ -130,6 +132,51 @@ impl ModuleResolver {
             self.search_paths.push(path);
         }
     }
+
+    /// Walk up from `start_dir` to find the nearest project root (`ifa.toml`,
+    /// `Iwe.toml`, `.oja/lib`, or `packages`) and register its Oja package dirs.
+    pub fn discover_oja_search_paths(&mut self, start_dir: &Path) {
+        let start = start_dir
+            .canonicalize()
+            .unwrap_or_else(|_| start_dir.to_path_buf());
+        for ancestor in start.ancestors() {
+            let has_manifest = ancestor.join("ifa.toml").is_file()
+                || ancestor.join("Iwe.toml").is_file()
+                || ancestor.join(".oja").join("lib").is_dir()
+                || ancestor.join("packages").is_dir();
+            if has_manifest {
+                self.add_oja_search_paths(ancestor);
+                break;
+            }
+        }
+    }
+
+    /// Register `.oja/lib` and `packages` subdirectories under `project_root`.
+    pub fn add_oja_search_paths(&mut self, project_root: &Path) {
+        for container in [
+            project_root.join(".oja").join("lib"),
+            project_root.join("packages"),
+        ] {
+            if !container.is_dir() {
+                continue;
+            }
+            self.add_search_path(container.clone());
+            if let Ok(entries) = std::fs::read_dir(&container) {
+                let mut dirs: Vec<PathBuf> = entries
+                    .filter_map(|e| e.ok().map(|ent| ent.path()))
+                    .filter(|p| p.is_dir())
+                    .collect();
+                dirs.sort();
+                for pkg_dir in dirs {
+                    let src_dir = pkg_dir.join("src");
+                    if src_dir.is_dir() {
+                        self.add_search_path(src_dir);
+                    }
+                    self.add_search_path(pkg_dir);
+                }
+            }
+        }
+    }
 }
 
 /// Lightweight guard for detecting circular imports at runtime.
@@ -199,5 +246,34 @@ mod tests {
         assert!(result.is_err());
         let msg = result.unwrap_err().to_string();
         assert!(msg.contains("utils.math"));
+    }
+
+    #[test]
+    fn test_discover_oja_search_paths() {
+        let root = std::env::temp_dir().join("ifa_oja_resolver_test");
+        let _ = std::fs::remove_dir_all(&root);
+        let entry_dir = root.join("src");
+        let oja_pkg_src = root
+            .join(".oja")
+            .join("lib")
+            .join("helper-1.0.0")
+            .join("src");
+        let ws_pkg_src = root.join("packages").join("shared").join("src");
+        std::fs::create_dir_all(&entry_dir).unwrap();
+        std::fs::create_dir_all(&oja_pkg_src).unwrap();
+        std::fs::create_dir_all(&ws_pkg_src).unwrap();
+        std::fs::write(
+            root.join("ifa.toml"),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        std::fs::write(entry_dir.join("main.ifa"), "Irosu.fo(\"hi\");").unwrap();
+        std::fs::write(oja_pkg_src.join("helper_mod.ifa"), "ayanmo x = 1;").unwrap();
+        std::fs::write(ws_pkg_src.join("ws_mod.ifa"), "ayanmo y = 2;").unwrap();
+
+        let resolver = ModuleResolver::from_entry_file(&entry_dir.join("main.ifa"));
+        assert!(resolver.resolve("helper_mod").is_ok());
+        assert!(resolver.resolve("ws_mod").is_ok());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -33,7 +33,7 @@
 
         <h2 class="section-header">1. Conformance Tests (ifa-cli)</h2>
 
-        <p><code>crates/ifa-cli/tests/conformance_tier1.rs</code> (126 lines).</p>
+        <p><code>crates/ifa-cli/tests/conformance_tier1.rs</code> and <code>crates/ifa-cli/tests/cli_integration_tests.rs</code>.</p>
 
         <p>Tests run the <code>ifa</code> binary against <code>.ifa</code> source
         files that contain a <code># expect: &lt;output&gt;</code> comment.
@@ -55,6 +55,8 @@
         <table class="field-table">
             <tr><th>File</th><th>What it tests</th></tr>
             <tr><td><code>conformance_vm_tests.rs</code></td><td>VM-specific conformance tests</td></tr>
+            <tr><td><code>layer2_capabilities.rs</code></td><td>VM-dispatch capability enforcement tests</td></tr>
+            <tr><td><code>effect_gate.rs</code></td><td>Closed-world effect gate tests</td></tr>
             <tr><td><code>vm_closure_opcode_tests.rs</code></td><td>Closure capture and invocation</td></tr>
             <tr><td><code>tailcall_tests.rs</code></td><td>Tail call optimization (TailCall opcode)</td></tr>
             <tr><td><code>safety_check.rs</code></td><td>Stack/frame limit enforcement, sandboxing</td></tr>
@@ -74,7 +76,7 @@
             <tr><td><code>ifa-babalawo</code></td><td><code>tests/type_tests.rs</code>, <code>tests/wisdom_tests.rs</code></td><td>Static analysis, type inference, proverb messages</td></tr>
             <tr><td><code>ifa-embedded</code></td><td><code>tests/cross_runtime.rs</code>, <code>semantic_parity.rs</code>, <code>yield_tests.rs</code>, <code>mmio_tests.rs</code>, <code>embedded_ptr_tests.rs</code></td><td>Embedded VM, no_std runtime parity</td></tr>
             <tr><td><code>ifa-sandbox</code></td><td><code>tests/security_tests.rs</code>, <code>tests/capability_tests.rs</code></td><td>Capability enforcement, resource limits</td></tr>
-            <tr><td><code>ifa-std</code></td><td><code>tests/crypto_tests.rs</code></td><td>Crypto domain (Irete)</td></tr>
+            <tr><td><code>ifa-std</code></td><td><code>tests/capability_matrix.rs</code>, <code>tests/effect_enforcement.rs</code>, <code>tests/coop_ffi_tests.rs</code></td><td>Capability matrix, effect enforcement, Coop FFI</td></tr>
             <tr><td><code>ifa-bytecode</code></td><td><code>tests/stack_effects.rs</code></td><td>Opcode stack effect correctness</td></tr>
         </table>
 

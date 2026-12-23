@@ -471,7 +471,7 @@
                 <div class="pipe-side">
                     <div class="pipe-side-item">
                         <strong>Parallel analysis:</strong>
-                        <a href="../../crates/ifa-babalawo/src/checks.rs">ifa-babalawo</a> runs alongside compilation
+                        <a href="../../crates/ifa-babalawo/src/checks/mod.rs">ifa-babalawo</a> runs alongside compilation
                         (<code>main.rs:490-497</code>)
                     </div>
                     <div class="pipe-side-item">
@@ -730,20 +730,19 @@
                         <summary>Show 15 source files</summary>
                         <table class="file-table">
                             <tr><th>File</th><th>Purpose</th><th>Connections</th></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-vm/src/vm.rs">vm.rs</a></td><td><code>IfaVM</code> — 3493 lines. step() dispatch, call_value(), execute(), async tasks, exception handling</td><td class="file-arrow"><span class="from">◀</span> ifa-bytecode OpCode, ifa-types IfaValue &ensp;<span class="to">▶</span> ifa-cli run</td></tr>
+                            <tr><td class="file-name"><a href="../../crates/ifa-vm/src/vm.rs">vm.rs</a></td><td><code>IfaVM</code> — step_with_ip_base() dispatch, call_value(), execute(), async tasks, exception handling</td><td class="file-arrow"><span class="from">◀</span> ifa-bytecode OpCode, ifa-types IfaValue &ensp;<span class="to">▶</span> ifa-cli run</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/opon.rs">opon.rs</a></td><td><code>Opon</code> — epoch memory (Vec&lt;IfaValue&gt;, 4 sizes, flight recorder 256 events)</td><td class="file-arrow"><span class="from">◀</span> ifa-types IfaValue, OponSize</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/vm_ikin.rs">vm_ikin.rs</a></td><td>Ikin — runtime constant pool (Arc&lt;str&gt; Vec, O(1) access)</td><td class="file-arrow"><span class="from">◀</span> ifa-types IfaValue, ifa-bytecode</td></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-vm/src/vm_iroke.rs">vm_iroke.rs</a></td><td>Iroke — instruction fetch, fuel metering (every 1024 ticks)</td><td class="file-arrow"><span class="to">▶</span> vm.rs step()</td></tr>
+                            <tr><td class="file-name"><a href="../../crates/ifa-vm/src/vm_iroke.rs">vm_iroke.rs</a></td><td>Iroke — instruction fetch, GC mask, per-instruction fuel metering</td><td class="file-arrow"><span class="to">▶</span> vm.rs step_with_ip_base()</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/actor.rs">actor.rs</a></td><td><code>ActorTable</code> — OS-thread actor model, channel-based messaging</td><td class="file-arrow"><span class="from">◀</span> ifa-types Actor, IfaShared &ensp;<span class="to">▶</span> vm.rs spawn_actor</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/ebo.rs">ebo.rs</a></td><td><code>Ebo&lt;F&gt;</code>, <code>EboScope&lt;T,F&gt;</code> — RAII guards, defer! macro</td><td class="file-arrow"><span class="to">▶</span> vm.rs resource mgmt</td></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-vm/src/ajose.rs">ajose.rs</a></td><td><code>Ajose&lt;S,T&gt;</code> — reactive bindings, signals, subscriptions</td><td class="file-arrow"><span class="to">▶</span> vm.rs reactive values</td></tr>
+                            <tr><td class="file-name"><a href="../../crates/ifa-vm/src/idahun.rs">idahun.rs</a></td><td><code>Signal</code>, <code>Computed</code> — reactive bindings, signals, subscriptions</td><td class="file-arrow"><span class="to">▶</span> vm.rs reactive values</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/iwa_pele.rs">iwa_pele.rs</a></td><td><code>IwaPele</code> — graceful error handling (Ok/Err discrimination)</td><td class="file-arrow"><span class="from">◀</span> ifa-types Result, IfaError</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/native.rs">native.rs</a></td><td><code>OduRegistry</code> trait — interface for domain dispatch</td><td class="file-arrow"><span class="to">▶</span> ifa-std StdRegistry</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/module_resolver.rs">module_resolver.rs</a></td><td><code>ModuleResolver</code>, <code>ImportGuard</code> — import resolution, circular dep detection</td><td class="file-arrow"><span class="from">◀</span> ifa-parser parse, ifa-compiler compile</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/ast.rs">ast.rs</a></td><td>Re-exports AST types from ifa-types</td><td class="file-arrow"><span class="from">◀</span> ifa-types ast</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/error.rs">error.rs</a></td><td>IfaError/IfaResult re-exports</td><td class="file-arrow"><span class="from">◀</span> ifa-types</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-vm/src/lib.rs">lib.rs</a></td><td>Crate root, module declarations, re-exports</td><td class="file-arrow"><span class="to">▶</span> all consumers</td></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-vm/src/oracle.rs">oracle.rs</a></td><td>Test oracle for conformance testing (cfg test+compiler)</td><td class="file-arrow">test support</td></tr>
                         </table>
                     </details>
                 </div>
@@ -765,7 +764,6 @@
                             <tr><td class="file-name"><a href="../../crates/ifa-embedded/src/embedded_iroke.rs">embedded_iroke.rs</a></td><td>Iroke polling/yield for embedded</td><td class="file-arrow"><span class="to">▶</span> lib.rs VM loop</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-embedded/src/iot.rs">iot.rs</a></td><td>IoT extensions — GPIO, Serial, JSON (cfg iot)</td><td class="file-arrow"><span class="to">▶</span> embedded HAL traits</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-embedded/src/storage.rs">storage.rs</a></td><td>Storage extensions (cfg storage)</td><td class="file-arrow">FlashStorage trait</td></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-embedded/src/slab.rs">slab.rs</a></td><td>Memory slab allocator</td><td class="file-arrow"><span class="to">▶</span> lib.rs embedded memory</td></tr>
                         </table>
                     </details>
                 </div>
@@ -785,9 +783,6 @@
                             <tr><td class="file-name"><a href="../../crates/ifa-sandbox/src/igbale.rs">igbale.rs</a></td><td><code>Igbale</code> — native OS sandbox (Linux namespaces, resource limits)</td><td class="file-arrow"><span class="from">◀</span> ifa-types CapabilitySet</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-sandbox/src/omnibox.rs">omnibox.rs</a></td><td><code>OmniBox</code> — WASM-based isolation (wasmtime 43.0)</td><td class="file-arrow"><span class="from">◀</span> wasmtime, ifa-types Ofun</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-sandbox/src/config.rs">config.rs</a></td><td><code>SandboxConfig</code>, <code>SecurityProfile</code></td><td class="file-arrow"><span class="to">▶</span> igbale.rs, omnibox.rs</td></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-sandbox/src/runtime.rs">runtime.rs</a></td><td>Native capability enforcement at domain boundaries</td><td class="file-arrow"><span class="to">▶</span> ifa-vm native.rs</td></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-sandbox/src/monitor.rs">monitor.rs</a></td><td><code>ResourceMonitor</code> — CPU, memory, files, network tracking</td><td class="file-arrow"><span class="to">▶</span> ifa-cli sandbox command</td></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-sandbox/src/sandbox.rs">sandbox.rs</a></td><td><code>Sandbox</code> — process isolation wrapper</td><td class="file-arrow"><span class="to">▶</span> ifa-cli</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-sandbox/src/lib.rs">lib.rs</a></td><td>Crate root, re-exports</td><td class="file-arrow"><span class="to">▶</span> all consumers</td></tr>
                         </table>
                     </details>
@@ -819,8 +814,7 @@
                             <tr><td class="file-name"><a href="../../crates/ifa-std/src/hardware/storage.rs">hardware/storage.rs</a></td><td>Storage persistence (domain 20)</td><td class="file-arrow"><span class="from">◀</span> ifa-infra storage</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-std/src/hardware/sys.rs">hardware/sys.rs</a></td><td>System/kernel info (domain 29)</td><td class="file-arrow"><span class="from">◀</span> ifa-infra kernel</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-std/src/opele.rs">opele.rs</a></td><td>Opele chain — tamper-evident append-only log</td><td class="file-arrow"><span class="from">◀</span> ifa-types OduDomain</td></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-std/src/ffi.rs">ffi.rs</a></td><td>Foreign Function Interface (cfg native_ffi)</td><td class="file-arrow"><span class="from">◀</span> libffi, libloading</td></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-std/src/sandbox_shim.rs">sandbox_shim.rs</a></td><td>Sandbox capability shim</td><td class="file-arrow"><span class="from">◀</span> ifa-sandbox</td></tr>
+                            <tr><td class="file-name"><a href="../../crates/ifa-std/src/sandbox_shim.rs">sandbox_shim.rs</a></td><td>Sandbox capability shim</td><td class="file-arrow"><span class="from">◀</span> ifa-types capability</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-std/src/lib.rs">lib.rs</a></td><td>Crate root, module declarations</td><td class="file-arrow"><span class="to">▶</span> all consumers</td></tr>
                         </table>
                     </details>
@@ -839,7 +833,7 @@
                         <summary>Show 13 source files</summary>
                         <table class="file-table">
                             <tr><th>File</th><th>Purpose</th><th>Connections</th></tr>
-                            <tr><td class="file-name"><a href="../../crates/ifa-babalawo/src/checks.rs">checks.rs</a></td><td><code>analyze_program</code>, <code>check_program</code> — main analysis entry, 2022 lines</td><td class="file-arrow"><span class="from">◀</span> ifa-types AST, CapabilitySet &ensp;<span class="to">▶</span> ifa-cli Babalawo</td></tr>
+                            <tr><td class="file-name"><a href="../../crates/ifa-babalawo/src/checks/mod.rs">checks/mod.rs</a></td><td><code>analyze_program</code>, <code>check_program</code> — main analysis entry</td><td class="file-arrow"><span class="from">◀</span> ifa-types AST, CapabilitySet &ensp;<span class="to">▶</span> ifa-cli Babalawo</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-babalawo/src/inference.rs">inference.rs</a></td><td><code>infer_expression_type</code> — type inference engine</td><td class="file-arrow"><span class="from">◀</span> ifa-types Expression, TypeHint</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-babalawo/src/scope.rs">scope.rs</a></td><td><code>Scope</code>, <code>ScopeChain</code>, <code>VarInfo</code> — lexical scope analysis</td><td class="file-arrow"><span class="to">▶</span> checks.rs</td></tr>
                             <tr><td class="file-name"><a href="../../crates/ifa-babalawo/src/movement.rs">movement.rs</a></td><td><code>MoveTracker</code> — yanda move semantics, use-after-move detection</td><td class="file-arrow"><span class="to">▶</span> checks.rs</td></tr>

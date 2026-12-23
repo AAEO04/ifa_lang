@@ -123,7 +123,7 @@ impl Ogunda {
     pub fn awon_kokoro(&self, map: &IfaValue) -> IfaResult<Vec<String>> {
         match map {
             IfaValue::Map(m) => {
-                let mut keys: Vec<String> = m.keys().map(|k| k.to_string()).collect();
+                let mut keys: Vec<String> = m.borrow().keys().map(|k| k.to_string()).collect();
                 keys.sort();
                 Ok(keys)
             }
@@ -138,7 +138,8 @@ impl Ogunda {
     pub fn awon_iye(&self, map: &IfaValue) -> IfaResult<Vec<IfaValue>> {
         match map {
             IfaValue::Map(m) => {
-                let mut pairs: Vec<_> = m.iter().collect();
+                let m_ref = m.borrow();
+                let mut pairs: Vec<_> = m_ref.iter().collect();
                 pairs.sort_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));
                 Ok(pairs.into_iter().map(|(_, v)| v.clone()).collect())
             }
@@ -153,7 +154,8 @@ impl Ogunda {
     pub fn awon_nkan(&self, map: &IfaValue) -> IfaResult<Vec<Vec<IfaValue>>> {
         match map {
             IfaValue::Map(m) => {
-                let mut pairs: Vec<_> = m.iter().collect();
+                let m_ref = m.borrow();
+                let mut pairs: Vec<_> = m_ref.iter().collect();
                 pairs.sort_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));
                 Ok(pairs
                     .into_iter()
@@ -170,19 +172,11 @@ impl Ogunda {
     /// Remove key from map and return value (yọ)
     pub fn yo(&self, map: &mut IfaValue, key: &str) -> IfaResult<IfaValue> {
         match map {
-            IfaValue::Map(map_arc) => {
-                // Clone-on-Write for Map mutation
-                let map = ifa_types::gc::IfaGc::make_mut(map_arc);
-                // Need to handle key type (Arc<str>)
-                // This is tricky if we don't have the exact key instance.
-                // We iterate to find matching key string? Efficient? No.
-                // But HashMap keys are Strings/Arc<str>.
-                // We can simply remove by strict equality if the map key is `String` or `Arc<str>`.
-                // IfaValue::Map uses `HashMap<Arc<str>, IfaValue>`.
-                // `remove` takes `&Q` where `Arc<str>: Borrow<Q>`.
-                // `str` works.
-                Ok(map.remove(key).unwrap_or(IfaValue::Null))
-            }
+            IfaValue::Map(map_gc) => Ok(map_gc
+                .try_borrow_mut()
+                .map_err(|e| IfaError::Runtime(e.to_string()))?
+                .remove(key)
+                .unwrap_or(IfaValue::Null)),
             _ => Err(IfaError::TypeError {
                 expected: "Map or Object".into(),
                 got: map.type_name().into(),

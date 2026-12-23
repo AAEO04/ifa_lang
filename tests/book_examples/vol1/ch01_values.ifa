@@ -1,0 +1,13 @@
+# expect: 42
+# expect: 3.14
+# expect: true
+# expect: Kaabo, Ifa!
+# Book: Vol I, Ch 1 — values print the way the VM stores them.
+ayanmo iye = 42;
+ayanmo owo = 3.14;
+ayanmo otito_ni = otito;
+ayanmo oruko = "Ifa";
+Irosu.fo(iye);
+Irosu.fo(owo);
+Irosu.fo(otito_ni);
+Irosu.fo("Kaabo, " + oruko + "!");

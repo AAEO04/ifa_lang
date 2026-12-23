@@ -39,7 +39,8 @@
             </div>
             <p style="margin: 0;">
                 In Yoruba tradition, Iwori represents creation, progress, and the passage of time.
-                In Ifá-Lang, the Iwori domain provides date/time operations and the <code>range()</code> function.
+                In Ifá-Lang, the Iwori domain provides date/time operations
+                (<code>bayi</code>, <code>akoko</code>, <code>akoko_ms</code>).
             </p>
         </div>
 
@@ -56,10 +57,6 @@
 ayanmo now = Iwori.bayi();
 Irosu.fo("Now: " + now);
 
-// Current UTC DateTime
-ayanmo utc = Iwori.utc();
-Irosu.fo("UTC: " + utc);
-
 // Unix timestamp (seconds since epoch)
 ayanmo ts = Iwori.akoko();
 Irosu.fo("Timestamp: " + ts);
@@ -68,134 +65,122 @@ Irosu.fo("Timestamp: " + ts);
 ayanmo ts_ms = Iwori.akoko_ms();
 Irosu.fo("Timestamp ms: " + ts_ms);</code></pre>
             <pre class="code-english"><code>// Current local DateTime
-let now = Iwori.now();
+let now = Iwori.bayi();
 Irosu.println("Now: " + now);
 
-// Current UTC DateTime
-let utc = Iwori.utc();
-Irosu.println("UTC: " + utc);
-
 // Unix timestamp (seconds since epoch)
-let ts = Iwori.timestamp();
+let ts = Iwori.akoko();
 Irosu.println("Timestamp: " + ts);
 
 // Unix timestamp in milliseconds
-let ts_ms = Iwori.now_ms();
+let ts_ms = Iwori.akoko_ms();
 Irosu.println("Timestamp ms: " + ts_ms);</code></pre>
         </div>
 
         <h2>Date Components</h2>
+        <p><code>Iwori.bayi()</code> returns an ISO-8601 string, so components come from slicing it
+            with <code>Ika.ge</code> — there are no <code>odun</code>/<code>osu</code>-style component
+            methods in 1.3.1:</p>
         <div class="code-example">
             <div class="code-header">
                 <span class="code-title">Date Parts</span>
             </div>
-            <pre class="code-yoruba"><code>ayanmo now = Iwori.bayi();
+            <pre class="code-yoruba"><code>ayanmo now = Iwori.bayi();      // "2026-12-22T20:36:58...+01:00"
 
-ayanmo year = Iwori.odun(now);      // current year
-ayanmo month = Iwori.osu(now);      // current month (1-12)
-ayanmo day = Iwori.ojo_osu(now);    // current day (1-31)
-ayanmo hour = Iwori.wakati(now);    // current hour (0-23)
-ayanmo minute = Iwori.isju(now);    // current minute (0-59)
+ayanmo year = Ika.ge(now, 0, 4);      // "2026"
+ayanmo month = Ika.ge(now, 5, 7);     // "12"
+ayanmo day = Ika.ge(now, 8, 10);      // "22"
 
-Irosu.fo(year + "-" + month + "-" + day);</code></pre>
+Irosu.fo(year + "-" + month + "-" + day);  // 2026-12-22</code></pre>
         </div>
 
-        <h2>Formatting and Parsing Dates</h2>
-        <div class="code-example">
-            <div class="code-header">
-                <span class="code-title">Format & Parse</span>
-            </div>
-            <pre class="code-yoruba"><code>// Format date as string
-ayanmo now = Iwori.bayi();
-ayanmo formatted = Iwori.ojo(now, "%Y-%m-%d %H:%M:%S");
-Irosu.fo(formatted);  // "2026-05-25 14:30:00"
-
-// Parse date from string
-ayanmo parsed = Iwori.ka_ojo("2026-01-01", "%Y-%m-%d");
-Irosu.fo(parsed);</code></pre>
-        </div>
+        <h2>Formatting and Parsing</h2>
+        <p>The Iwori domain exposes no format/parse methods in 1.3.1 (dispatch arms:
+            <code>bayi</code>, <code>akoko</code>, <code>akoko_ms</code>, <code>yipo</code>,
+            <code>pada</code>). <code>bayi()</code> always produces ISO-8601; components are extracted
+            by slicing (above); timestamps are plain integers, so arithmetic needs no parser.</p>
 
         <h2>Date Arithmetic</h2>
+        <p>Timestamps are plain integers, so elapsed-time math needs no parser:</p>
         <div class="code-example">
             <div class="code-header">
                 <span class="code-title">Date Math</span>
             </div>
-            <pre class="code-yoruba"><code>// Days between two dates
-ayanmo start = Iwori.ka_ojo("2026-01-01", "%Y-%m-%d");
-ayanmo end = Iwori.ka_ojo("2026-12-31", "%Y-%m-%d");
-ayanmo diff = Iwori.iye_ojo(start, end);
-Irosu.fo("Days between: " + diff);  // 364
+            <pre class="code-yoruba"><code>// Seconds between two readings
+ayanmo a = Iwori.akoko();
+ayanmo b = Iwori.akoko();
+Irosu.fo("Seconds between: " + (b - a));
 
-// Add duration to now
-ayanmo future = Iwori.fikun(now, 7);  // 7 days from now</code></pre>
+// Measure how long work takes (milliseconds)
+ayanmo start = Iwori.akoko_ms();
+// ... run some work ...
+ayanmo elapsed = Iwori.akoko_ms() - start;
+Irosu.fo("Worked " + elapsed + " ms");</code></pre>
         </div>
 
-        <h2>Iteration & Loop Control</h2>
+        <h2>Loop Control</h2>
         <div class="code-example">
-            <div class="code-header"><span class="code-title">Iterate & Return</span></div>
-            <pre class="code-yoruba"><code>// Manual iteration
-ayanmo list = [1, 2, 3, 4, 5];
-Iwori.yipo(list);            // begin iteration
-
-fun i ninu list {
+            <div class="code-header"><span class="code-title">Early Exit</span></div>
+            <pre class="code-yoruba"><code>fun i ninu [1, 2, 3, 4, 5] {
     ti (i == 3) {
-        Iwori.pada();         // return from iteration early
+        da;                       // leave the loop at 3
     }
     Irosu.fo(i);
-}</code></pre>
+}
+// Output: 1 2</code></pre>
         </div>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">There is no separate
+            <code>yield</code>/<code>return</code> pair for iteration in 1.3.1: <code>Iwori.yipo()</code>
+            takes no arguments (and returns a one-element list), and <code>Iwori.pada()</code>
+            returns <code>null</code> — it does <em>not</em> break a loop. Use <code>da</code>.</p>
 
-        <h2>Range Function</h2>
-        <p><code>range()</code> creates numeric sequences for iteration (see Lesson 4):</p>
+        <h2>Counted Loops</h2>
+        <p>There is no <code>range()</code> function — count with <code>nigbati</code>:</p>
 
         <div class="code-example">
             <div class="code-header">
-                <span class="code-title">Range</span>
+                <span class="code-title">Counting</span>
             </div>
             <pre class="code-yoruba"><code>// Count from 0 to 9
-fun i ninu range(0, 10) {
+ayanmo i = 0;
+nigbati i < 10 {
     Irosu.so(i + " ");
+    i += 1;
 }
-// Output: 0 1 2 3 4 5 6 7 8 9
-
-// Count from 5 to 9
-fun i ninu range(5, 10) {
-    Irosu.so(i + " ");
-}
-// Output: 5 6 7 8 9</code></pre>
+Irosu.fo("");
+// Output: 0 1 2 3 4 5 6 7 8 9</code></pre>
         </div>
 
-        <h2>Practical: Timer</h2>
+        <h2>Practical: Timing Work</h2>
         <div class="code-example">
             <div class="code-header">
-                <span class="code-title">Simple Timer</span>
+                <span class="code-title">Elapsed Time</span>
             </div>
-            <pre class="code-yoruba"><code>isodale timer(seconds) {
-    ayanmo start = Iwori.akoko();
-    
-    nigba (otito) {
-        ayanmo elapsed = Iwori.akoko() - start;
-        ti (elapsed >= seconds) {
-            Irosu.fo("Done!");
-            da;
-        }
-        Irosu.fo("Elapsed: " + elapsed);
-        daro Osa.sun(1000);  // wait 1 second
-    }
+            <pre class="code-yoruba"><code>ayanmo start = Iwori.akoko_ms();
+ayanmo total = 0;
+ayanmo i = 0;
+nigbati i < 2000000 {
+    total += i;
+    i += 1;
 }
-
-timer(3);  // count 3 seconds</code></pre>
+ayanmo elapsed = Iwori.akoko_ms() - start;
+Irosu.fo("Worked " + elapsed + " ms; total = " + total);
+// e.g. Worked 4483 ms; total = 1999999000000</code></pre>
         </div>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">A <em>sleeping</em> timer
+            (<code>reti Osa.sun(1000)</code> in a loop) needs an async function declared with
+            <code>daro ese … -&gt; effects(…)</code>, and top-level <code>reti</code> is rejected by
+            Babalawo — so a blocking countdown isn't expressible in 1.3.1. Measure elapsed time
+            instead (above). Verified on 1.3.1.</p>
 
         <h2>What You Learned</h2>
         <ul style="margin-left: 2rem; color: var(--text-dim);">
-            <li>Getting current time with <code>Iwori.bayi()</code>/<code>now()</code></li>
-            <li>Unix timestamps with <code>Iwori.akoko()</code></li>
-            <li>Extracting date components (year, month, day, hour)</li>
-            <li>Formatting and parsing dates</li>
-            <li>Date arithmetic (difference, addition)</li>
-            <li>Iteration control: <code>Iwori.yipo()</code> / <code>Iwori.pada()</code></li>
-            <li>The <code>range()</code> function for numeric iteration</li>
+            <li>Getting current time with <code>Iwori.bayi()</code> (ISO-8601 string)</li>
+            <li>Unix timestamps with <code>Iwori.akoko()</code> / <code>Iwori.akoko_ms()</code></li>
+            <li>Extracting date components by slicing with <code>Ika.ge()</code></li>
+            <li>Timestamp arithmetic for elapsed time</li>
+            <li>Early loop exit with <code>da</code></li>
+            <li>Counted loops with <code>nigbati</code> (no <code>range()</code> function)</li>
         </ul>
 
         <div class="nav-buttons">

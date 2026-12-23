@@ -1,0 +1,11 @@
+# expect: Line 1
+# expect: Hello, World!
+# expect: 42
+# Book: Vol I, Ch 5 — the output methods and their English aliases.
+# Irosu.kigbe writes to stderr, so it does not appear in the stdout below.
+Irosu.fo("Line 1");
+Irosu.so("Hello, ");
+Irosu.so("World!");
+Irosu.fo("");
+Irosu.kigbe("this line goes to stderr");
+Irosu.fo(42);

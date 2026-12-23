@@ -34,16 +34,14 @@ In interactive mode (used by the CLI REPL), the compiler maintains a "Symbol Tab
 use ifa_compiler::Compiler;
 use ifa_types::ast::Program;
 
-let compiler = Compiler::new();
+let compiler = Compiler::new("main.ifa");
 let bytecode = compiler.compile(&program)?;
-
-// Save to file
-bytecode.save("output.ifab")?;
+let bytes = bytecode.to_bytes();
 ```
 
 ### Via CLI
 ```bash
-ifa compile path/to/project --output build/
+ifa bytecode path/to/main.ifa -o output.ifab
 ```
 
 ## Performance Note

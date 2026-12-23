@@ -138,6 +138,67 @@ fn static_feature_manifest_and_bilingual_dispatch_audit() {
         }
     }
 
+    // Gate against silent opcode regressions: any newly added OpCode not in this
+    // explicit allowlist must be exercised by at least one fixture under `tests/*.ifa`.
+    const KNOWN_UNEMITTED_OPCODES: &[&str] = &[
+        "Push",
+        "Swap",
+        "Load8",
+        "Load16",
+        "Load32",
+        "Load64",
+        "Store8",
+        "Store16",
+        "Store32",
+        "Store64",
+        "Ref",
+        "StoreUpvalue",
+        "MoveLocal",
+        "Sub",
+        "Mod",
+        "Neg",
+        "Pow",
+        "And",
+        "Or",
+        "Xor",
+        "Shl",
+        "Shr",
+        "Sar",
+        "Ne",
+        "Le",
+        "Ge",
+        "Await",
+        "MoveGlobal",
+        "MoveUpvalue",
+        "ParallelFor",
+        "ToInt",
+        "ToFloat",
+        "ToBool",
+        "Len",
+        "Append",
+        "PushList",
+        "PushMap",
+        "SetField",
+        "BuildSet",
+        "SetAdd",
+        "SetHas",
+        "SetRemove",
+        "Print",
+        "PrintRaw",
+        "Input",
+        "DefineClass",
+        "AssertType",
+        "SetOriLimit",
+    ];
+    let unexpected_unemitted: Vec<&String> = unemitted_opcodes
+        .iter()
+        .filter(|op| !KNOWN_UNEMITTED_OPCODES.contains(&op.as_str()))
+        .collect();
+    assert!(
+        unexpected_unemitted.is_empty(),
+        "New or regressed unemitted opcodes not covered by tests/*.ifa: {unexpected_unemitted:?}"
+    );
+
     // Audit ODU_METHODS bilingual & dispatch consistency
     let mut odu_method_count = 0usize;
     let mut yoruba_equals_english = Vec::new();

@@ -137,8 +137,9 @@ pub fn execute_guest_bytecode(bytecode_bytes: &[u8], fuel: u64, quantum: u64) ->
         }
     };
 
-    let mut vm = IfaVM::new().with_witness_record(&bytecode);
-    vm.registry = Some(Box::new(CrossroadsRegistry));
+    let mut vm = IfaVM::new()
+        .with_witness_record(&bytecode)
+        .with_registry(Box::new(CrossroadsRegistry));
     if fuel > 0 {
         vm.set_fuel(fuel);
     }

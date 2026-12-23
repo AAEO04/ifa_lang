@@ -1291,10 +1291,8 @@ opt-level = 3
                     .compile(&program)
                     .map_err(|e| eyre!("Compilation error: {}", e))?;
                 let mut registry = ifa_std::vm_registry::StdRegistry::new();
-                let mut caps = ifa_sandbox::CapabilitySet::new();
-                caps.grant(ifa_sandbox::Ofun::Stdio);
-                registry.set_capabilities(caps);
-                let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
+                registry.set_capabilities(crate::manifest_or_stdio_caps(&src_file)?);
+                let mut vm = ifa_vm::IfaVM::with_file(&src_file).with_registry(Box::new(registry));
                 vm.execute(&bytecode)
                     .map_err(|e| eyre!("Runtime error: {}", e))?;
             } else {
@@ -1306,68 +1304,7 @@ opt-level = 3
 
     /// Test project
     pub fn test(&self) -> Result<()> {
-        println!("idanwo: Running tests...");
-        let mut passed = 0;
-        let mut failed = 0;
-
-        let src_dir = self.project_root.join("src");
-        if !src_dir.exists() {
-            return Err(eyre!("src directory not found"));
-        }
-
-        for entry in fs::read_dir(&src_dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-
-            if name.ends_with("_test.ifa") || name.starts_with("test_") && name.ends_with(".ifa") {
-                print!("  {} ... ", name);
-                let source = fs::read_to_string(&path)?;
-                match ifa_vm::parse(&source) {
-                    Ok(program) => {
-                        let compiler = ifa_vm::Compiler::new(&name);
-                        match compiler.compile(&program) {
-                            Ok(bytecode) => {
-                                let mut registry = ifa_std::vm_registry::StdRegistry::new();
-                                let mut caps = ifa_sandbox::CapabilitySet::new();
-                                caps.grant(ifa_sandbox::Ofun::Stdio);
-                                registry.set_capabilities(caps);
-                                let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
-                                match vm.execute(&bytecode) {
-                                    Ok(_) => {
-                                        println!("ok");
-                                        passed += 1;
-                                    }
-                                    Err(e) => {
-                                        println!("FAIL: {}", e);
-                                        failed += 1;
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                println!("FAIL (compile): {}", e);
-                                failed += 1;
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        println!("FAIL (parse): {}", e);
-                        failed += 1;
-                    }
-                }
-            }
-        }
-
-        println!(
-            "\nTests: {}, Passed: {}, Failed: {}",
-            passed + failed,
-            passed,
-            failed
-        );
-        if failed > 0 {
-            return Err(eyre!("Some tests failed"));
-        }
-        Ok(())
+        crate::run_tests_command(Some(self.project_root.clone()), false, false)
     }
 
     /// Install dependencies (alias for fetch)

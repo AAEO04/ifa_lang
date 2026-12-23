@@ -1,0 +1,20 @@
+# expect: 110
+# expect: 120
+# expect: 210
+# expect: 220
+# expect: 999
+# expect: 310
+# expect: 320
+# Nested for-in: the inner `da` must exit only the inner loop —
+# 310/320 prove the outer loop keeps running after the inner break.
+fun i ninu [1, 2, 3] {
+    fun j ninu [10, 20] {
+        Irosu.fo(i * 100 + j);
+    }
+    ti (i == 2) {
+        fun k ninu [999, 888] {
+            Irosu.fo(k);
+            da;
+        }
+    }
+}

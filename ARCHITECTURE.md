@@ -11,7 +11,7 @@ Ifá-Lang is a modular, tiered programming language ecosystem based on Yoruba co
 - **ifa-types**: Shared type system and data structures
 
 ### Layer 2: Core Runtime Layer  
-- **ifa-vm**: Stack-based bytecode VM with opon (managed heap), ebo (scoped epochs), internal signal reactivity (`ifa_vm::ajose::Signal`), and iwa_pele (graceful error handling)
+- **ifa-vm**: Stack-based bytecode VM with opon (managed heap), ebo (scoped epochs), internal signal reactivity (`ifa_vm::idahun::Signal`), and iwa_pele (graceful error handling)
 - **ifa-parser**: Lexer (logos) + PEG parser (pest) → AST
 - **ifa-compiler**: AST → bytecode compilation  
 - **ifa-transpiler**: AST → Rust source for native binary builds
@@ -23,13 +23,16 @@ Ifá-Lang is a modular, tiered programming language ecosystem based on Yoruba co
 > - The internal Rust reactivity framework in `ifa-vm::ajose` powers signal-based data binding across epochs. They are distinct subsystems.
 
 ### Layer 3: Standard Library Layer
-- **ifa-std**: 16 Odù domains + specialized stacks + infrastructure
+- **ifa-std**: 16 Odù domains + hardware domains (`cpu`, `gpu`, `storage`, `sys`) + `Coop` FFI
 
 ### Layer 4: Platform Runtimes
 - **ifa-cli**: Native command-line interface
+- **ifa-runner-core**: Slim `IFAPACK\0` VM runtime stub (no parser/compiler/`wgpu`/`wasmtime`)
 - **ifa-wasm**: WebAssembly browser bindings
-- **ifa-embedded**: no_std embedded runtime
-- **ifa-sandbox**: WASM-based security sandbox
+- **ifa-wasm-guest**: OmniBox Wasm sandbox guest
+- **ifa-embedded**: `no_std` embedded runtime
+- **ifa-sandbox**: Wasmtime-based `OmniBox` security sandbox
+- **ifa-sdk** / **ifa-py**: Rust and Python embedding SDKs
 
 ### Layer 5: Developer Tools
 - **ifa-babalawo**: LSP server and compile-time checking
@@ -62,7 +65,7 @@ Ifá-Lang is a modular, tiered programming language ecosystem based on Yoruba co
 **Purpose**: Central type system used by ALL other crates
 
 **Core Types**:
-- `IfaValue` - Dynamic value enum (Int, Float, Str, Bool, List, Map, Object, Fn, Null, Return)
+- `IfaValue` - Dynamic value enum (`Int`, `Float`, `Str`, `Bool`, `List`, `Map`, `Set`, `Fn`, `Closure`, `Future`, `NativeFuture`, `Resource`, `Ptr`, `Null`, etc.)
 - `IfaError` - Rich error types with Yoruba proverbs
 - `OduDomain` - 16 traditional Odù + infrastructure + stacks
 - `IfaShared` - Thread-safe shared values (Arc/RwLock)
@@ -109,11 +112,11 @@ The core runtime is split across several focused crates rather than a monolithic
 **Purpose**: Stack-based bytecode interpreter
 
 **Core Components**:
-- `vm.rs` - Stack-based virtual machine (~3,700 lines, opcode dispatch loop)
+- `vm.rs` - Stack-based virtual machine (~4,850 lines, opcode dispatch loop)
 - `opon.rs` - "Calabash" managed heap with `EboEpoch` for scoped allocation
-- `ebo.rs` - Rust `defer!()` macro + `Ebo`/`EboScope` RAII guards
-- `ajose.rs` - Àjọṣe reactive relationships: Signal, Computed, effect (619 lines)
-- `iwa_pele.rs` - Ìwà Pẹ̀lẹ́ graceful error handling with Yoruba proverbs (276 lines)
+- `ebo.rs` - Rust `defer!()` macro + `Ebo`/`EboScope` RAII guards and `FuelBudget`
+- `idahun.rs` - Reactive relationships: `Signal`, `Computed`, `effect`
+- `iwa_pele.rs` - Ìwà Pẹ̀lẹ́ graceful error handling with Yoruba proverbs
 - `error.rs` - IfaError / IfaResult types
 - `native.rs` - `OduRegistry` trait + native function bindings
 - `actor.rs` - Actor table for concurrent execution

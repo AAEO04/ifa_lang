@@ -57,13 +57,17 @@ enum Commands {
         #[arg(long)]
         allow_env: Vec<String>,
 
+        /// Allow executing external programs (Ogunda.sise / run)
+        #[arg(long)]
+        allow_exec: Vec<String>,
+
         /// Allow execution of time functions
         #[arg(long)]
         allow_time: bool,
 
-        /// Allow random number generation (on by default)
-        #[arg(long, default_value = "true")]
-        allow_random: bool,
+        /// Allow random number generation (on by default unless --cert-chain is used)
+        #[arg(long)]
+        allow_random: Option<bool>,
 
         /// Allow Polyglot FFI for JavaScript
         #[arg(long)]
@@ -160,13 +164,17 @@ enum Commands {
         #[arg(long)]
         allow_env: Vec<String>,
 
+        /// Allow executing external programs (Ogunda.sise / run)
+        #[arg(long)]
+        allow_exec: Vec<String>,
+
         /// Allow execution of time functions
         #[arg(long)]
         allow_time: bool,
 
-        /// Allow random number generation (on by default)
-        #[arg(long, default_value = "true")]
-        allow_random: bool,
+        /// Allow random number generation (on by default unless --cert-chain is used)
+        #[arg(long)]
+        allow_random: Option<bool>,
 
         /// Allow Polyglot FFI for JavaScript
         #[arg(long)]
@@ -251,12 +259,15 @@ enum Commands {
         /// Allow environment variable access
         #[arg(long)]
         allow_env: Vec<String>,
+        /// Allow executing external programs (Ogunda.sise / run)
+        #[arg(long)]
+        allow_exec: Vec<String>,
         /// Allow execution of time functions
         #[arg(long)]
         allow_time: bool,
-        /// Allow random number generation (on by default)
-        #[arg(long, default_value = "true")]
-        allow_random: bool,
+        /// Allow random number generation (on by default unless --cert-chain is used)
+        #[arg(long)]
+        allow_random: Option<bool>,
         /// Allow Polyglot FFI for JavaScript
         #[arg(long)]
         allow_js: bool,
@@ -281,6 +292,9 @@ enum Commands {
         /// Optional path to write the Ed25519 public key for external verification
         #[arg(long)]
         emit_pub: Option<PathBuf>,
+        /// Optional Àṣẹ capability certificate chain JSON file (attenuated delegation chain)
+        #[arg(long)]
+        cert_chain: Option<PathBuf>,
         /// Optional runtime binary stub to pack onto (defaults to sibling ifa-runner or current executable; enables cross-OS packing)
         #[arg(long)]
         runtime: Option<PathBuf>,
@@ -293,6 +307,12 @@ enum Commands {
         /// Trusted Ed25519 public key file (or set IFA_PACK_TRUST_KEY); omit to inspect manifest policy
         #[arg(long)]
         trust_key: Option<PathBuf>,
+    },
+
+    /// Manage Àṣẹ capability delegation certificates (mint, delegate, verify)
+    Cert {
+        #[command(subcommand)]
+        command: CertCommands,
     },
 
     /// Flash to embedded device
@@ -503,6 +523,485 @@ enum OjaCommands {
     Upgrade,
     /// Publish package to registry (Git Tag)
     Publish,
+}
+
+#[derive(Subcommand)]
+enum CertCommands {
+    /// Generate an Ed25519 PKCS#8 private key and raw public key pair
+    Keygen {
+        /// Output path for PKCS#8 Ed25519 private key
+        #[arg(long)]
+        out_priv: PathBuf,
+        /// Output path for raw Ed25519 public key
+        #[arg(long)]
+        out_pub: PathBuf,
+    },
+    /// Mint a root Àṣẹ capability certificate (writes a 1-element chain JSON)
+    Mint {
+        /// Issuer Ed25519 PKCS#8 private key file (root authority)
+        #[arg(long)]
+        issuer_key: PathBuf,
+        /// Subject raw Ed25519 public key file
+        #[arg(long)]
+        subject_pub: PathBuf,
+        /// Output JSON path for the certificate chain
+        #[arg(short, long)]
+        out: PathBuf,
+        #[command(flatten)]
+        caps: CertCapArgs,
+        /// Fuel budget ceiling for this certificate
+        #[arg(long)]
+        fuel: Option<u64>,
+        /// Time-to-live in seconds from now
+        #[arg(long, conflicts_with = "expires_at")]
+        ttl_secs: Option<u64>,
+        /// Explicit Unix timestamp (seconds) when this certificate expires
+        #[arg(long)]
+        expires_at: Option<u64>,
+    },
+    /// Delegate an attenuated child Àṣẹ certificate from an existing chain
+    Delegate {
+        /// Input parent certificate chain JSON file
+        #[arg(long)]
+        parent_chain: PathBuf,
+        /// Issuer Ed25519 PKCS#8 private key file (must match parent leaf subject_key)
+        #[arg(long)]
+        issuer_key: PathBuf,
+        /// Child subject raw Ed25519 public key file
+        #[arg(long)]
+        subject_pub: PathBuf,
+        /// Output JSON path for the extended certificate chain
+        #[arg(short, long)]
+        out: PathBuf,
+        #[command(flatten)]
+        caps: CertCapArgs,
+        /// Attenuated fuel budget ceiling (must be <= parent fuel_slice)
+        #[arg(long)]
+        fuel: Option<u64>,
+        /// Time-to-live in seconds from now (must be <= parent expiry)
+        #[arg(long, conflicts_with = "expires_at")]
+        ttl_secs: Option<u64>,
+        /// Explicit Unix timestamp (seconds) when this certificate expires
+        #[arg(long)]
+        expires_at: Option<u64>,
+    },
+    /// Verify and inspect an Àṣẹ certificate chain JSON file
+    Verify {
+        /// Path to Àṣẹ certificate chain JSON file
+        file: PathBuf,
+        /// Trusted root Ed25519 public key file (or set IFA_PACK_TRUST_KEY)
+        #[arg(long)]
+        trust_key: Option<PathBuf>,
+    },
+}
+
+#[derive(clap::Args, Clone)]
+struct CertCapArgs {
+    /// Allow all capabilities
+    #[arg(long)]
+    allow_all: bool,
+    /// Allow read access to specific paths
+    #[arg(long)]
+    allow_read: Vec<PathBuf>,
+    /// Allow write access to specific paths
+    #[arg(long)]
+    allow_write: Vec<PathBuf>,
+    /// Allow network access to specific domains
+    #[arg(long)]
+    allow_net: Vec<String>,
+    /// Allow environment variable access
+    #[arg(long)]
+    allow_env: Vec<String>,
+    /// Allow executing external programs
+    #[arg(long)]
+    allow_exec: Vec<String>,
+    /// Allow time functions
+    #[arg(long)]
+    allow_time: bool,
+    /// Allow random number generation
+    #[arg(long)]
+    allow_random: bool,
+    /// Allow Polyglot FFI for JavaScript
+    #[arg(long)]
+    allow_js: bool,
+    /// Allow Polyglot FFI for Python
+    #[arg(long)]
+    allow_python: bool,
+    /// Allow Wasm/Coop bridge targets
+    #[arg(long = "allow-wasm")]
+    allow_wasm: Vec<String>,
+    /// Deny an entire Odù domain (e.g., otura, ogunda, odi, irete, or domain id 0-15)
+    #[arg(long = "deny-odu")]
+    deny_odu: Vec<String>,
+}
+
+fn parse_odu_domain_id(name: &str) -> Result<u8> {
+    if let Ok(id) = name.trim().parse::<u8>()
+        && id < 16
+    {
+        return Ok(id);
+    }
+    match name.trim().to_ascii_lowercase().as_str() {
+        "ogbe" => Ok(0),
+        "oyeku" => Ok(1),
+        "iwori" => Ok(2),
+        "odi" => Ok(3),
+        "irosu" => Ok(4),
+        "owonrin" => Ok(5),
+        "obara" => Ok(6),
+        "okanran" => Ok(7),
+        "ogunda" => Ok(8),
+        "osa" => Ok(9),
+        "ika" => Ok(10),
+        "oturupon" => Ok(11),
+        "otura" => Ok(12),
+        "irete" => Ok(13),
+        "ose" => Ok(14),
+        "ofun" => Ok(15),
+        other => Err(color_eyre::eyre::eyre!(
+            "Unknown Odù domain '{other}' (expected name like otura/ogunda or id 0..15)"
+        )),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn grant_capability_flags(
+    caps: &mut ifa_sandbox::CapabilitySet,
+    allow_all: bool,
+    allow_read: &[PathBuf],
+    allow_write: &[PathBuf],
+    allow_net: &[String],
+    allow_env: &[String],
+    allow_exec: &[String],
+    allow_time: bool,
+    allow_random: bool,
+    allow_js: bool,
+    allow_python: bool,
+    allow_wasm: &[String],
+) {
+    use ifa_sandbox::Ofun;
+    if allow_all {
+        caps.grant_all();
+        return;
+    }
+    caps.grant(Ofun::Stdio);
+    for path in allow_read {
+        caps.grant(Ofun::ReadFiles { root: path.clone() });
+    }
+    for path in allow_write {
+        caps.grant(Ofun::WriteFiles { root: path.clone() });
+    }
+    if !allow_net.is_empty() {
+        caps.grant(Ofun::Network {
+            domains: allow_net.to_vec(),
+        });
+    }
+    if !allow_env.is_empty() {
+        caps.grant(Ofun::Environment {
+            keys: allow_env.to_vec(),
+        });
+    }
+    if !allow_exec.is_empty() {
+        caps.grant(Ofun::Execute {
+            programs: allow_exec.to_vec(),
+        });
+    }
+    if allow_time {
+        caps.grant(Ofun::Time);
+    }
+    if allow_random {
+        caps.grant(Ofun::Random);
+    }
+    if allow_js {
+        caps.grant(Ofun::Bridge {
+            language: "js".into(),
+            target: "*".into(),
+        });
+    }
+    if allow_python {
+        caps.grant(Ofun::Bridge {
+            language: "python".into(),
+            target: "*".into(),
+        });
+    }
+    for target in allow_wasm {
+        caps.grant(Ofun::Bridge {
+            language: "wasm".into(),
+            target: target.clone(),
+        });
+    }
+}
+
+impl CertCapArgs {
+    fn to_capability_set(&self) -> Result<ifa_sandbox::CapabilitySet> {
+        let mut caps = ifa_sandbox::CapabilitySet::new();
+        grant_capability_flags(
+            &mut caps,
+            self.allow_all,
+            &self.allow_read,
+            &self.allow_write,
+            &self.allow_net,
+            &self.allow_env,
+            &self.allow_exec,
+            self.allow_time,
+            self.allow_random,
+            self.allow_js,
+            self.allow_python,
+            &self.allow_wasm,
+        );
+        for dom_name in &self.deny_odu {
+            let dom = parse_odu_domain_id(dom_name)?;
+            for m in 0..16u8 {
+                caps.deny_odu(dom, m);
+            }
+        }
+        Ok(caps)
+    }
+}
+
+fn load_ed25519_keypair(path: &Path) -> Result<(Vec<u8>, Vec<u8>)> {
+    let raw_priv = std::fs::read(path).map_err(|e| {
+        color_eyre::eyre::eyre!("Failed to read Ed25519 key '{}': {}", path.display(), e)
+    })?;
+    let kp = ring::signature::Ed25519KeyPair::from_pkcs8(&raw_priv).map_err(|e| {
+        color_eyre::eyre::eyre!("Invalid Ed25519 PKCS#8 key '{}': {}", path.display(), e)
+    })?;
+    use ring::signature::KeyPair;
+    Ok((raw_priv, kp.public_key().as_ref().to_vec()))
+}
+
+fn now_unix_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn handle_cert_command(command: CertCommands) -> Result<()> {
+    use ifa_sandbox::{CapabilitySet, Ofun};
+    let mut crypto_caps = CapabilitySet::new();
+    crypto_caps.grant(Ofun::Crypto);
+    let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+
+    match command {
+        CertCommands::Keygen { out_priv, out_pub } => {
+            let (priv_key, pub_key) = irete
+                .ed25519_generate()
+                .map_err(|e| color_eyre::eyre::eyre!("Ed25519 keygen failed: {}", e))?;
+            if let Some(parent) = out_priv.parent().filter(|p| !p.as_os_str().is_empty()) {
+                std::fs::create_dir_all(parent)?;
+            }
+            if let Some(parent) = out_pub.parent().filter(|p| !p.as_os_str().is_empty()) {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&out_priv, &priv_key)?;
+            std::fs::write(&out_pub, &pub_key)?;
+            println!(
+                "🔑 Generated Ed25519 keypair (pubkey sha256:{})",
+                format_hex_bytes(&sha256_bytes(&pub_key))
+            );
+            Ok(())
+        }
+        CertCommands::Mint {
+            issuer_key,
+            subject_pub,
+            out,
+            caps,
+            fuel,
+            ttl_secs,
+            expires_at,
+        } => {
+            let (priv_key, issuer_pub) = load_ed25519_keypair(&issuer_key)?;
+            let subject_key = std::fs::read(&subject_pub).map_err(|e| {
+                color_eyre::eyre::eyre!(
+                    "Failed to read subject public key '{}': {}",
+                    subject_pub.display(),
+                    e
+                )
+            })?;
+            let now = now_unix_secs();
+            let expiry_unix_secs = expires_at.or_else(|| ttl_secs.map(|t| now.saturating_add(t)));
+            let cap_set = caps.to_capability_set()?;
+
+            let mut cert = ifa_types::pack::AseCert {
+                issuer_key: issuer_pub.clone(),
+                subject_key,
+                capabilities: cap_set.all().to_vec(),
+                odu_grid: cap_set.odu_grid().as_bytes(),
+                deny_grid: cap_set.denied_grid().as_bytes(),
+                fuel_slice: fuel,
+                expiry_unix_secs,
+                parent_hash: None,
+                signature: Vec::new(),
+            };
+            let payload = ifa_types::pack::ase_cert_signing_payload(&cert)
+                .map_err(|e| color_eyre::eyre::eyre!(e))?;
+            cert.signature = irete
+                .ed25519_sign(&priv_key, &payload)
+                .map_err(|e| color_eyre::eyre::eyre!("Failed to sign Àṣẹ cert: {}", e))?;
+
+            let chain = vec![cert];
+            let verify_fn =
+                |pk: &[u8], payload: &[u8], sig: &[u8]| -> std::result::Result<bool, String> {
+                    irete
+                        .ed25519_verify(pk, payload, sig)
+                        .map_err(|e| format!("Àṣẹ certificate verify error: {e}"))
+                };
+            ifa_types::pack::verify_ase_chain(
+                &chain,
+                Some(&issuer_pub),
+                now,
+                &sha256_bytes,
+                &verify_fn,
+            )
+            .map_err(|e| color_eyre::eyre::eyre!(e))?;
+
+            let json = serde_json::to_vec_pretty(&chain)?;
+            std::fs::write(&out, json)?;
+            println!("📜 Minted root Àṣẹ certificate: {}", out.display());
+            Ok(())
+        }
+        CertCommands::Delegate {
+            parent_chain,
+            issuer_key,
+            subject_pub,
+            out,
+            caps,
+            fuel,
+            ttl_secs,
+            expires_at,
+        } => {
+            let raw_parent = std::fs::read(&parent_chain).map_err(|e| {
+                color_eyre::eyre::eyre!(
+                    "Failed to read parent chain '{}': {}",
+                    parent_chain.display(),
+                    e
+                )
+            })?;
+            let mut chain: Vec<ifa_types::pack::AseCert> = serde_json::from_slice(&raw_parent)
+                .map_err(|e| {
+                    color_eyre::eyre::eyre!(
+                        "Invalid parent chain JSON '{}': {}",
+                        parent_chain.display(),
+                        e
+                    )
+                })?;
+            let parent = chain
+                .last()
+                .ok_or_else(|| color_eyre::eyre::eyre!("Parent Àṣẹ certificate chain is empty"))?;
+            let (priv_key, issuer_pub) = load_ed25519_keypair(&issuer_key)?;
+            let subject_key = std::fs::read(&subject_pub).map_err(|e| {
+                color_eyre::eyre::eyre!(
+                    "Failed to read subject public key '{}': {}",
+                    subject_pub.display(),
+                    e
+                )
+            })?;
+            let now = now_unix_secs();
+            let parent_payload = ifa_types::pack::ase_cert_signing_payload(parent)
+                .map_err(|e| color_eyre::eyre::eyre!(e))?;
+            let parent_hash = Some(sha256_bytes(&parent_payload));
+            let expiry_unix_secs = expires_at
+                .or_else(|| ttl_secs.map(|t| now.saturating_add(t)))
+                .or(parent.expiry_unix_secs);
+            let fuel_slice = fuel.or(parent.fuel_slice);
+            let cap_set = caps.to_capability_set()?;
+            let mut deny_grid = cap_set.denied_grid().as_bytes();
+            for (b, p) in deny_grid.iter_mut().zip(parent.deny_grid.iter()) {
+                *b |= *p;
+            }
+
+            let mut child = ifa_types::pack::AseCert {
+                issuer_key: issuer_pub,
+                subject_key,
+                capabilities: cap_set.all().to_vec(),
+                odu_grid: cap_set.odu_grid().as_bytes(),
+                deny_grid,
+                fuel_slice,
+                expiry_unix_secs,
+                parent_hash,
+                signature: Vec::new(),
+            };
+            let payload = ifa_types::pack::ase_cert_signing_payload(&child)
+                .map_err(|e| color_eyre::eyre::eyre!(e))?;
+            child.signature = irete
+                .ed25519_sign(&priv_key, &payload)
+                .map_err(|e| color_eyre::eyre::eyre!("Failed to sign child Àṣẹ cert: {}", e))?;
+
+            chain.push(child);
+            let verify_fn =
+                |pk: &[u8], payload: &[u8], sig: &[u8]| -> std::result::Result<bool, String> {
+                    irete
+                        .ed25519_verify(pk, payload, sig)
+                        .map_err(|e| format!("Àṣẹ certificate verify error: {e}"))
+                };
+            ifa_types::pack::verify_ase_chain(&chain, None, now, &sha256_bytes, &verify_fn)
+                .map_err(|e| color_eyre::eyre::eyre!(e))?;
+
+            let json = serde_json::to_vec_pretty(&chain)?;
+            std::fs::write(&out, json)?;
+            println!(
+                "📜 Delegated Àṣẹ certificate (depth {}): {}",
+                chain.len(),
+                out.display()
+            );
+            Ok(())
+        }
+        CertCommands::Verify { file, trust_key } => {
+            let trusted_pk = if let Some(ref path) = trust_key {
+                Some(std::fs::read(path).map_err(|e| {
+                    color_eyre::eyre::eyre!(
+                        "Failed to read trusted key '{}': {}",
+                        path.display(),
+                        e
+                    )
+                })?)
+            } else {
+                resolve_env_pack_trust_key()?
+            };
+            let raw = std::fs::read(&file)?;
+            let chain: Vec<ifa_types::pack::AseCert> = serde_json::from_slice(&raw)?;
+            let verify_fn =
+                |pk: &[u8], payload: &[u8], sig: &[u8]| -> std::result::Result<bool, String> {
+                    irete
+                        .ed25519_verify(pk, payload, sig)
+                        .map_err(|e| format!("Àṣẹ certificate verify error: {e}"))
+                };
+            ifa_types::pack::verify_ase_chain(
+                &chain,
+                trusted_pk.as_deref(),
+                now_unix_secs(),
+                &sha256_bytes,
+                &verify_fn,
+            )
+            .map_err(|e| color_eyre::eyre::eyre!(e))?;
+
+            let root = &chain[0];
+            let leaf = chain.last().unwrap();
+            if trusted_pk.is_some() {
+                println!(
+                    "📜 Àṣẹ chain VERIFIED (pinned root): {} cert(s)",
+                    chain.len()
+                );
+            } else {
+                println!(
+                    "⚠️  Àṣẹ chain UNPINNED (self-consistent only, no --trust-key / IFA_PACK_TRUST_KEY): {} cert(s)",
+                    chain.len()
+                );
+            }
+            println!(
+                "   Root issuer : sha256:{}",
+                format_hex_bytes(&sha256_bytes(&root.issuer_key))
+            );
+            println!(
+                "   Leaf subject: sha256:{}",
+                format_hex_bytes(&sha256_bytes(&leaf.subject_key))
+            );
+            println!("   Fuel slice  : {:?}", leaf.fuel_slice);
+            println!("   Expires at  : {:?}", leaf.expiry_unix_secs);
+            Ok(())
+        }
+    }
 }
 
 fn run_babalawo(
@@ -726,6 +1225,19 @@ pub(crate) fn declared_capabilities(
     Ok(Some(caps))
 }
 
+/// Capabilities for commands without `--allow-*` flags (`test`, `repl`, `oja run`):
+/// uses `[capabilities]` from the nearest `ifa.toml` (with `Stdio`), or `Stdio`-only.
+pub(crate) fn manifest_or_stdio_caps(
+    filepath: &std::path::Path,
+) -> Result<ifa_types::capability::CapabilitySet> {
+    if let Some(caps) = declared_capabilities(filepath)? {
+        return Ok(caps);
+    }
+    let mut caps = ifa_types::capability::CapabilitySet::new();
+    caps.grant(ifa_types::capability::Ofun::Stdio);
+    Ok(caps)
+}
+
 fn cli_args_value(args: Vec<String>) -> IfaValue {
     IfaValue::list(args.into_iter().map(IfaValue::str).collect())
 }
@@ -946,6 +1458,7 @@ fn execute_vm_with_options(
     } else {
         let mut registry = ifa_std::vm_registry::StdRegistry::new();
         registry.set_capabilities(caps);
+        registry.set_args(args.clone());
         vm = vm.with_registry(Box::new(registry));
         if witness.is_some() {
             vm = vm.with_witness_record(bytecode);
@@ -1234,41 +1747,13 @@ fn is_known_subcommand(arg: &str) -> bool {
         .any(|sub| sub.get_name() == arg || sub.get_all_aliases().any(|alias| alias == arg))
 }
 
-const PACK_MAGIC: &[u8; 8] = b"IFAPACK\0";
+use ifa_types::pack::{
+    PACK_MAGIC, PackManifest, denied_cell_count, format_hex_bytes, pack_signing_payload,
+    read_pack_manifest_from_path as read_pack_manifest_raw,
+};
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct PackManifest {
-    vm_version: String,
-    bytecode_format_version: u16,
-    source_hash: [u8; 32],
-    bytecode_bytes: Vec<u8>,
-    capabilities: Vec<ifa_sandbox::Ofun>,
-    odu_grid: [u8; 32],
-    deny_grid: [u8; 32],
-    fuel: Option<u64>,
-    quantum: Option<usize>,
-    #[serde(default)]
-    algorithm: Option<String>,
-    #[serde(default)]
-    public_key: Option<Vec<u8>>,
-    #[serde(default)]
-    signature: Option<Vec<u8>>,
-}
-
-fn pack_signing_payload(manifest: &PackManifest) -> Result<Vec<u8>> {
-    bincode::serialize(&(
-        b"IFA_PACK_V1",
-        &manifest.vm_version,
-        &manifest.bytecode_format_version,
-        &manifest.source_hash,
-        &manifest.bytecode_bytes,
-        &manifest.capabilities,
-        &manifest.odu_grid,
-        &manifest.deny_grid,
-        &manifest.fuel,
-        &manifest.quantum,
-    ))
-    .map_err(|e| color_eyre::eyre::eyre!("Failed to encode pack signing payload: {}", e))
+fn read_pack_manifest_from_path(exe_path: &Path) -> Result<Option<PackManifest>> {
+    read_pack_manifest_raw(exe_path).map_err(|e| color_eyre::eyre::eyre!("{e}"))
 }
 
 fn sha256_bytes(data: &[u8]) -> [u8; 32] {
@@ -1279,32 +1764,6 @@ fn sha256_bytes(data: &[u8]) -> [u8; 32] {
     let mut out = [0u8; 32];
     out.copy_from_slice(digest.as_ref());
     out
-}
-
-fn read_pack_manifest_from_path(exe_path: &Path) -> Result<Option<PackManifest>> {
-    use std::io::{Read, Seek, SeekFrom};
-    let mut f = std::fs::File::open(exe_path)?;
-    let file_len = f.metadata()?.len();
-    if file_len < 16 {
-        return Ok(None);
-    }
-    f.seek(SeekFrom::End(-16))?;
-    let mut tail = [0u8; 16];
-    f.read_exact(&mut tail)?;
-    if &tail[8..16] != PACK_MAGIC {
-        return Ok(None);
-    }
-    let manifest_len = u64::from_le_bytes(tail[0..8].try_into().unwrap());
-    if manifest_len == 0 || manifest_len + 16 > file_len {
-        return Err(color_eyre::eyre::eyre!("Corrupt IFAPACK bundle trailer"));
-    }
-    f.seek(SeekFrom::End(-(16 + manifest_len as i64)))?;
-    let mut buf = vec![0u8; manifest_len as usize];
-    f.read_exact(&mut buf)?;
-
-    let manifest: PackManifest = bincode::deserialize(&buf)
-        .map_err(|e| color_eyre::eyre::eyre!("Invalid IFAPACK manifest: {}", e))?;
-    Ok(Some(manifest))
 }
 
 fn resolve_env_pack_trust_key() -> Result<Option<Vec<u8>>> {
@@ -1333,7 +1792,7 @@ fn verify_ed25519_manifest(manifest: &PackManifest, pk: &[u8], sig: &[u8]) -> Re
             alg
         ));
     }
-    let payload = pack_signing_payload(manifest)?;
+    let payload = pack_signing_payload(manifest).map_err(|e| color_eyre::eyre::eyre!("{e}"))?;
     let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
     crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
     let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
@@ -1349,6 +1808,39 @@ fn verify_ed25519_manifest(manifest: &PackManifest, pk: &[u8], sig: &[u8]) -> Re
 }
 
 fn verify_pack_manifest(manifest: &PackManifest, trust_key: Option<&[u8]>) -> Result<()> {
+    if !manifest.cert_chain.is_empty() {
+        let now_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut crypto_caps = ifa_sandbox::CapabilitySet::new();
+        crypto_caps.grant(ifa_sandbox::Ofun::Crypto);
+        let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+        let verify_fn =
+            |pk: &[u8], payload: &[u8], sig: &[u8]| -> std::result::Result<bool, String> {
+                irete
+                    .ed25519_verify(pk, payload, sig)
+                    .map_err(|e| format!("Àṣẹ certificate verify error: {e}"))
+            };
+        ifa_types::pack::verify_ase_chain(
+            &manifest.cert_chain,
+            trust_key,
+            now_unix,
+            &sha256_bytes,
+            &verify_fn,
+        )
+        .map_err(|e| color_eyre::eyre::eyre!(e))?;
+        let leaf = manifest.cert_chain.last().unwrap();
+        ifa_types::pack::verify_manifest_against_leaf_cert(manifest, leaf)
+            .map_err(|e| color_eyre::eyre::eyre!(e))?;
+        let sig = manifest.signature.as_ref().ok_or_else(|| {
+            color_eyre::eyre::eyre!(
+                "IFAPACK bundle with Àṣẹ cert_chain must be signed by leaf subject_key"
+            )
+        })?;
+        return verify_ed25519_manifest(manifest, &leaf.subject_key, sig);
+    }
+
     if let Some(trusted_pk) = trust_key {
         let sig = manifest.signature.as_ref().ok_or_else(|| {
             color_eyre::eyre::eyre!(
@@ -1374,10 +1866,6 @@ fn verify_pack_manifest(manifest: &PackManifest, trust_key: Option<&[u8]>) -> Re
     Ok(())
 }
 
-fn format_hex_bytes(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 fn print_pack_manifest_summary(path: &Path, manifest: &PackManifest, trusted: bool) {
     let sig_status = match (&manifest.signature, &manifest.public_key) {
         (Some(_), Some(pk)) => {
@@ -1390,15 +1878,7 @@ fn print_pack_manifest_summary(path: &Path, manifest: &PackManifest, trusted: bo
         }
         _ => "UNSIGNED".to_string(),
     };
-    let deny_grid = ifa_types::capability::OduGrid::from_bytes(manifest.deny_grid);
-    let mut denied_cells = 0usize;
-    for dom in 0..16u8 {
-        for m in 0..16u8 {
-            if deny_grid.allows(dom, m) {
-                denied_cells += 1;
-            }
-        }
-    }
+    let denied_cells = denied_cell_count(manifest);
 
     println!("📦 IFAPACK manifest: {}", path.display());
     println!("   VM version   : {}", manifest.vm_version);
@@ -1407,6 +1887,9 @@ fn print_pack_manifest_summary(path: &Path, manifest: &PackManifest, trusted: bo
         format_hex_bytes(&manifest.source_hash)
     );
     println!("   Signature    : {sig_status}");
+    if !manifest.cert_chain.is_empty() {
+        println!("   Àṣẹ chain    : {} cert(s)", manifest.cert_chain.len());
+    }
     println!("   Fuel budget  : {:?}", manifest.fuel);
     println!("   Task quantum : {:?}", manifest.quantum);
     println!("   Denied cells : {denied_cells}");
@@ -1531,6 +2014,7 @@ fn run_cli() -> Result<()> {
             allow_write,
             allow_net,
             allow_env,
+            allow_exec,
             allow_time,
             allow_random,
             allow_js,
@@ -1547,15 +2031,15 @@ fn run_cli() -> Result<()> {
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
 
-            println!("Ifa-Lang Interpreter v{}", env!("CARGO_PKG_VERSION"));
-            println!();
-            println!("Running: {}", file.display());
+            eprintln!("Ifa-Lang Interpreter v{}", env!("CARGO_PKG_VERSION"));
+            eprintln!();
+            eprintln!("Running: {}", file.display());
 
             // Configure Capabilities
             let mut caps = CapabilitySet::new();
 
             if allow_all {
-                println!("Warning: Running with all permissions allowed!");
+                eprintln!("Warning: Running with all permissions allowed!");
                 caps.grant_all();
             } else {
                 // Configurable permissions
@@ -1581,10 +2065,15 @@ fn run_cli() -> Result<()> {
                 if !allow_env.is_empty() {
                     caps.grant(Ofun::Environment { keys: allow_env });
                 }
+                if !allow_exec.is_empty() {
+                    caps.grant(Ofun::Execute {
+                        programs: allow_exec,
+                    });
+                }
                 if allow_time || sandbox == "none" {
                     caps.grant(Ofun::Time);
                 }
-                if allow_random || sandbox == "none" {
+                if allow_random.unwrap_or(true) || sandbox == "none" {
                     caps.grant(Ofun::Random);
                 }
                 if allow_js {
@@ -1621,7 +2110,7 @@ fn run_cli() -> Result<()> {
                 caps = caps.intersect(&manifest_caps);
             }
 
-            println!();
+            eprintln!();
 
             // Read source file
             let source = std::fs::read_to_string(&file)
@@ -1631,9 +2120,9 @@ fn run_cli() -> Result<()> {
             let program =
                 parse(&source).map_err(|e| color_eyre::eyre::eyre!("Parse error: {}", e))?;
 
-            println!("Parsed {} statements", program.statements.len());
-            println!("---");
-            println!();
+            eprintln!("Parsed {} statements", program.statements.len());
+            eprintln!("---");
+            eprintln!();
 
             // Run Babalawo Static Analysis and Compiler in parallel
             let (babalawo_res, compile_res) = std::thread::scope(|s| {
@@ -1678,9 +2167,9 @@ fn run_cli() -> Result<()> {
                     if let Some(s) = val {
                         println!("{}", s);
                     }
-                    println!();
-                    println!("---");
-                    println!("Program completed successfully");
+                    eprintln!();
+                    eprintln!("---");
+                    eprintln!("Program completed successfully");
                     return Ok(());
                 }
                 "native" => {
@@ -1714,17 +2203,17 @@ fn run_cli() -> Result<()> {
                     if let Some(s) = val {
                         println!("{}", s);
                     }
-                    println!();
-                    println!("---");
-                    println!("Program completed successfully");
+                    eprintln!();
+                    eprintln!("---");
+                    eprintln!("Program completed successfully");
                 }
                 Err((Some(code), _)) => {
                     std::process::exit(code);
                 }
                 Err((None, e)) => {
-                    println!();
-                    println!("---");
-                    println!("Runtime error: {}", e);
+                    eprintln!();
+                    eprintln!("---");
+                    eprintln!("Runtime error: {}", e);
                     std::process::exit(1);
                 }
             }
@@ -1858,6 +2347,7 @@ fn run_cli() -> Result<()> {
             allow_write,
             allow_net,
             allow_env,
+            allow_exec,
             allow_time,
             allow_random,
             allow_js,
@@ -1872,7 +2362,7 @@ fn run_cli() -> Result<()> {
             verify_key,
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
-            println!("⚡ Running bytecode: {}", file.display());
+            eprintln!("⚡ Running bytecode: {}", file.display());
 
             let mut verified_source_hash: Option<[u8; 32]> = None;
 
@@ -1898,14 +2388,14 @@ fn run_cli() -> Result<()> {
                     std::process::exit(1);
                 });
             } else {
-                println!("⚠️ Bypassing Babalawo source verification due to --force flag");
+                eprintln!("⚠️ Bypassing Babalawo source verification due to --force flag");
             }
 
             // Configure Capabilities
             let mut caps = CapabilitySet::new();
 
             if allow_all {
-                println!("Warning: Running bytecode with all permissions allowed!");
+                eprintln!("Warning: Running bytecode with all permissions allowed!");
                 caps.grant_all();
             } else {
                 caps.grant(Ofun::Stdio); // Default allow stdio
@@ -1930,10 +2420,15 @@ fn run_cli() -> Result<()> {
                 if !allow_env.is_empty() {
                     caps.grant(Ofun::Environment { keys: allow_env });
                 }
+                if !allow_exec.is_empty() {
+                    caps.grant(Ofun::Execute {
+                        programs: allow_exec,
+                    });
+                }
                 if allow_time {
                     caps.grant(Ofun::Time);
                 }
-                if allow_random {
+                if allow_random.unwrap_or(true) {
                     caps.grant(Ofun::Random);
                 }
                 if allow_js {
@@ -2030,6 +2525,7 @@ fn run_cli() -> Result<()> {
             allow_write,
             allow_net,
             allow_env,
+            allow_exec,
             allow_time,
             allow_random,
             allow_js,
@@ -2040,6 +2536,7 @@ fn run_cli() -> Result<()> {
             sign,
             sign_key,
             emit_pub,
+            cert_chain,
             runtime,
         } => {
             use ifa_sandbox::{CapabilitySet, Ofun};
@@ -2050,52 +2547,26 @@ fn run_cli() -> Result<()> {
             let program =
                 parse(&source).map_err(|e| color_eyre::eyre::eyre!("Parse error: {}", e))?;
 
-            if run_babalawo(&program, &file).is_none() {
+            let Some(_lint_ctx) = run_babalawo(&program, &file) else {
                 std::process::exit(1);
-            }
+            };
 
+            let effective_allow_random = allow_random.unwrap_or(cert_chain.is_none());
             let mut caps = CapabilitySet::new();
-            if allow_all {
-                caps.grant_all();
-            } else {
-                caps.grant(Ofun::Stdio);
-                for path in allow_read {
-                    caps.grant(Ofun::ReadFiles { root: path });
-                }
-                for path in allow_write {
-                    caps.grant(Ofun::WriteFiles { root: path });
-                }
-                if !allow_net.is_empty() {
-                    caps.grant(Ofun::Network { domains: allow_net });
-                }
-                if !allow_env.is_empty() {
-                    caps.grant(Ofun::Environment { keys: allow_env });
-                }
-                if allow_time {
-                    caps.grant(Ofun::Time);
-                }
-                if allow_random {
-                    caps.grant(Ofun::Random);
-                }
-                if allow_js {
-                    caps.grant(Ofun::Bridge {
-                        language: "js".into(),
-                        target: "*".into(),
-                    });
-                }
-                if allow_python {
-                    caps.grant(Ofun::Bridge {
-                        language: "python".into(),
-                        target: "*".into(),
-                    });
-                }
-                for target in allow_wasm {
-                    caps.grant(Ofun::Bridge {
-                        language: "wasm".into(),
-                        target,
-                    });
-                }
-            }
+            grant_capability_flags(
+                &mut caps,
+                allow_all,
+                &allow_read,
+                &allow_write,
+                &allow_net,
+                &allow_env,
+                &allow_exec,
+                allow_time,
+                effective_allow_random,
+                allow_js,
+                allow_python,
+                &allow_wasm,
+            );
             if let Some(manifest_caps) = declared_capabilities(&file)? {
                 caps = caps.intersect(&manifest_caps);
             }
@@ -2122,25 +2593,75 @@ fn run_cli() -> Result<()> {
                 algorithm: None,
                 public_key: None,
                 signature: None,
+                cert_chain: Vec::new(),
             };
-            if sign || sign_key.is_some() {
-                let mut crypto_caps = CapabilitySet::new();
-                crypto_caps.grant(Ofun::Crypto);
-                let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
-                let (priv_key, pub_key) = if let Some(ref key_path) = sign_key {
-                    let raw_priv = std::fs::read(key_path).map_err(|e| {
+            let loaded_sign_key = if let Some(ref key_path) = sign_key {
+                Some(load_ed25519_keypair(key_path)?)
+            } else {
+                None
+            };
+            if let Some(ref chain_path) = cert_chain {
+                let raw_chain = std::fs::read(chain_path).map_err(|e| {
+                    color_eyre::eyre::eyre!(
+                        "Failed to read Àṣẹ cert chain '{}': {}",
+                        chain_path.display(),
+                        e
+                    )
+                })?;
+                let certs: Vec<ifa_types::pack::AseCert> = serde_json::from_slice(&raw_chain)
+                    .map_err(|e| {
                         color_eyre::eyre::eyre!(
-                            "Failed to read signing key '{}': {}",
-                            key_path.display(),
+                            "Invalid Àṣẹ cert chain JSON '{}': {}",
+                            chain_path.display(),
                             e
                         )
                     })?;
-                    let kp =
-                        ring::signature::Ed25519KeyPair::from_pkcs8(&raw_priv).map_err(|e| {
-                            color_eyre::eyre::eyre!("Invalid Ed25519 PKCS#8 key: {}", e)
-                        })?;
-                    use ring::signature::KeyPair;
-                    (raw_priv, kp.public_key().as_ref().to_vec())
+                let now_unix = now_unix_secs();
+                let mut crypto_caps = CapabilitySet::new();
+                crypto_caps.grant(Ofun::Crypto);
+                let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+                let verify_fn =
+                    |pk: &[u8], payload: &[u8], sig: &[u8]| -> std::result::Result<bool, String> {
+                        irete
+                            .ed25519_verify(pk, payload, sig)
+                            .map_err(|e| format!("Àṣẹ certificate verify error: {e}"))
+                    };
+                ifa_types::pack::verify_ase_chain(
+                    &certs,
+                    None,
+                    now_unix,
+                    &sha256_bytes,
+                    &verify_fn,
+                )
+                .map_err(|e| color_eyre::eyre::eyre!(e))?;
+                let leaf = certs.last().unwrap();
+                manifest.cert_chain = certs.clone();
+                for (b, l) in manifest.odu_grid.iter_mut().zip(leaf.odu_grid.iter()) {
+                    *b &= *l;
+                }
+                for (b, l) in manifest.deny_grid.iter_mut().zip(leaf.deny_grid.iter()) {
+                    *b |= *l;
+                }
+                let (_, sign_pub) = loaded_sign_key.as_ref().ok_or_else(|| {
+                    color_eyre::eyre::eyre!(
+                        "--cert-chain requires --sign-key matching the leaf Àṣẹ certificate subject_key"
+                    )
+                })?;
+                if sign_pub.as_slice() != leaf.subject_key.as_slice() {
+                    return Err(color_eyre::eyre::eyre!(
+                        "--sign-key public key does not match leaf Àṣẹ certificate subject_key"
+                    ));
+                }
+                manifest.public_key = Some(leaf.subject_key.clone());
+                ifa_types::pack::verify_manifest_against_leaf_cert(&manifest, leaf)
+                    .map_err(|e| color_eyre::eyre::eyre!(e))?;
+            }
+            if sign || loaded_sign_key.is_some() {
+                let mut crypto_caps = CapabilitySet::new();
+                crypto_caps.grant(Ofun::Crypto);
+                let irete = ifa_std::odu::irete::Irete::new(ifa_std::esu::Esu::new(crypto_caps));
+                let (priv_key, pub_key) = if let Some((raw_priv, pub_k)) = loaded_sign_key {
+                    (raw_priv, pub_k)
                 } else {
                     irete
                         .ed25519_generate()
@@ -2152,7 +2673,8 @@ fn run_cli() -> Result<()> {
                         format_hex_bytes(&sha256_bytes(&pub_key))
                     );
                 }
-                let payload = pack_signing_payload(&manifest)?;
+                let payload =
+                    pack_signing_payload(&manifest).map_err(|e| color_eyre::eyre::eyre!("{e}"))?;
                 let sig = irete
                     .ed25519_sign(&priv_key, &payload)
                     .map_err(|e| color_eyre::eyre::eyre!("Ed25519 sign failed: {}", e))?;
@@ -2199,17 +2721,34 @@ fn run_cli() -> Result<()> {
                 }
                 rt
             } else {
+                let base_dir = file
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or_else(|| std::path::Path::new("."));
+                let inferred_reqs = ifa_babalawo::infer_requirements_in(&program, base_dir);
+                let needs_heavy_stub = inferred_reqs.iter().any(|req| match &req.capability {
+                    Ofun::Network { .. } | Ofun::Execute { .. } => true,
+                    Ofun::Bridge { language, .. } => language == "wasm",
+                    _ => false,
+                }) || ["Osa.", "Ọ̀sá.", "Ose.", "Ọ̀ṣẹ́.", "db_", "sqlite"]
+                    .iter()
+                    .any(|kw| source.contains(kw));
                 let exe_path = std::env::current_exe()?;
-                let runner_name = if cfg!(windows) {
-                    "ifa-runner.exe"
+                let suffix = if cfg!(windows) { ".exe" } else { "" };
+                let candidates: [&str; 2] = if needs_heavy_stub {
+                    ["ifa-runner-full", "ifa-runner"]
                 } else {
-                    "ifa-runner"
+                    ["ifa-runner-core", "ifa-runner"]
                 };
-                let sibling_runner = exe_path.parent().map(|d| d.join(runner_name));
-                match sibling_runner {
-                    Some(p) if p.is_file() => p,
-                    _ => exe_path,
-                }
+                exe_path
+                    .parent()
+                    .and_then(|dir| {
+                        candidates
+                            .iter()
+                            .map(|name| dir.join(format!("{name}{suffix}")))
+                            .find(|p| p.is_file())
+                    })
+                    .unwrap_or(exe_path)
             };
             std::fs::copy(&stub_path, &out)?;
             let mut f = std::fs::OpenOptions::new().append(true).open(&out)?;
@@ -2256,6 +2795,8 @@ fn run_cli() -> Result<()> {
             print_pack_manifest_summary(&file, &manifest, trusted_pk.is_some());
             Ok(())
         }
+
+        Commands::Cert { command } => handle_cert_command(command),
 
         Commands::Build {
             file,
@@ -3071,11 +3612,12 @@ lto = true
             println!("╚═══════════════════════════════════════════════════════════════╝");
             println!();
 
+            let repl_anchor = std::env::current_dir()
+                .unwrap_or_else(|_| PathBuf::from("."))
+                .join("repl.ifa");
             let mut registry = ifa_std::vm_registry::StdRegistry::new();
-            let mut caps = ifa_sandbox::CapabilitySet::new();
-            caps.grant(ifa_sandbox::Ofun::Stdio);
-            registry.set_capabilities(caps);
-            let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
+            registry.set_capabilities(manifest_or_stdio_caps(&repl_anchor)?);
+            let mut vm = ifa_vm::IfaVM::with_file(&repl_anchor).with_registry(Box::new(registry));
             let mut repl_constants = std::collections::HashMap::new();
 
             let stdin = io::stdin();
@@ -3115,10 +3657,9 @@ lto = true
                     }
                     ".clear" | ".c" => {
                         let mut registry = ifa_std::vm_registry::StdRegistry::new();
-                        let mut caps = ifa_sandbox::CapabilitySet::new();
-                        caps.grant(ifa_sandbox::Ofun::Stdio);
-                        registry.set_capabilities(caps);
-                        vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
+                        registry.set_capabilities(manifest_or_stdio_caps(&repl_anchor)?);
+                        vm = ifa_vm::IfaVM::with_file(&repl_anchor)
+                            .with_registry(Box::new(registry));
                         repl_constants = std::collections::HashMap::new();
                         println!("🧹 VM state cleared");
                         continue;
@@ -3349,215 +3890,7 @@ lto = true
             path,
             verbose,
             coverage,
-        } => {
-            use ifa_vm::parse;
-
-            println!("idanwo: Running tests...");
-            println!();
-
-            let cache_manager = cache::CacheManager::new();
-
-            // Find test files
-            let start_dir = path.unwrap_or_else(|| PathBuf::from("."));
-            let test_files: Vec<PathBuf> = walkdir(&start_dir)
-                .into_iter()
-                .filter(|p| {
-                    let name = p
-                        .file_name()
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_default();
-                    (name.ends_with("_test.ifa") || name.starts_with("test_"))
-                        && name.ends_with(".ifa")
-                })
-                .collect();
-
-            if test_files.is_empty() {
-                println!("No test files found.");
-                return Ok(());
-            }
-
-            println!(
-                "Found {} test file{}",
-                test_files.len(),
-                if test_files.len() == 1 { "" } else { "s" }
-            );
-            println!();
-
-            let mut passed = 0;
-            let mut failed = 0;
-            let mut total_lines_covered: usize = 0;
-            let mut total_lines_all: usize = 0;
-            let start = std::time::Instant::now();
-
-            for file in &test_files {
-                let name = file.display().to_string();
-                print!("  {} ... ", name);
-
-                if !coverage && let Some(passed_cached) = cache_manager.check_cache("test", file) {
-                    if passed_cached {
-                        println!("ok (cached)");
-                        passed += 1;
-                    } else {
-                        println!("FAIL (cached)");
-                        failed += 1;
-                    }
-                    continue;
-                }
-
-                let source = match std::fs::read_to_string(file) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        println!("FAIL (read error: {})", e);
-                        failed += 1;
-                        cache_manager.update_cache("test", file, false);
-                        continue;
-                    }
-                };
-
-                match parse(&source) {
-                    Ok(program) => {
-                        // 5-Layer Integrity Defence
-                        if run_babalawo(&program, file).is_none() {
-                            println!("FAIL (Babalawo)");
-                            failed += 1;
-                            cache_manager.update_cache("test", file, false);
-                            continue;
-                        }
-
-                        // Simple execution test via VM
-                        let compiler = ifa_vm::Compiler::new(&name);
-                        match compiler.compile(&program) {
-                            Ok(bytecode) => {
-                                let mut registry = ifa_std::vm_registry::StdRegistry::new();
-                                let mut caps = ifa_sandbox::CapabilitySet::new();
-                                caps.grant(ifa_sandbox::Ofun::Stdio);
-                                registry.set_capabilities(caps);
-
-                                let expects: Vec<String> = source
-                                    .lines()
-                                    .filter_map(|line| {
-                                        let trimmed = line.trim();
-                                        trimmed
-                                            .strip_prefix("# expect:")
-                                            .or_else(|| trimmed.strip_prefix("// # expect:"))
-                                            .map(|s| s.trim().to_string())
-                                    })
-                                    .collect();
-
-                                let mut vm = ifa_vm::IfaVM::new().with_registry(Box::new(registry));
-                                if coverage {
-                                    vm.enable_coverage();
-                                }
-                                let exec_res = vm.execute(&bytecode);
-                                if coverage && let Some(cov) = vm.coverage_lines() {
-                                    let file_lines = source.lines().count().max(1);
-                                    total_lines_covered += cov.len();
-                                    total_lines_all += file_lines;
-                                    if verbose {
-                                        print!("[{}/{} lines] ", cov.len(), file_lines);
-                                    }
-                                }
-                                match exec_res {
-                                    Ok(_) => {
-                                        if expects.is_empty() {
-                                            println!("ok");
-                                            passed += 1;
-                                            cache_manager.update_cache("test", file, true);
-                                        } else {
-                                            let captured: Vec<String> = vm
-                                                .opon
-                                                .get_history()
-                                                .into_iter()
-                                                .filter(|e| {
-                                                    e.spirit == "Ìrosù"
-                                                        && e.action.starts_with("fọ̀")
-                                                })
-                                                .map(|e| e.value)
-                                                .collect();
-                                            let output = captured.join("\n");
-                                            let missing: Vec<&String> = expects
-                                                .iter()
-                                                .filter(|exp| !output.contains(exp.as_str()))
-                                                .collect();
-                                            if missing.is_empty() {
-                                                println!("ok");
-                                                passed += 1;
-                                                cache_manager.update_cache("test", file, true);
-                                            } else {
-                                                println!("FAIL (expectation mismatch)");
-                                                if verbose {
-                                                    println!("    expected: {:?}", missing);
-                                                    println!("    got:\n{}", output);
-                                                }
-                                                failed += 1;
-                                                cache_manager.update_cache("test", file, false);
-                                            }
-                                        }
-                                    }
-                                    Err(e) => {
-                                        let err_str = e.to_string();
-                                        if !expects.is_empty()
-                                            && expects
-                                                .iter()
-                                                .all(|exp| err_str.contains(exp.as_str()))
-                                        {
-                                            println!("ok (expected error)");
-                                            passed += 1;
-                                            cache_manager.update_cache("test", file, true);
-                                        } else {
-                                            println!("FAIL");
-                                            if verbose {
-                                                println!("    {}", e);
-                                            }
-                                            failed += 1;
-                                            cache_manager.update_cache("test", file, false);
-                                        }
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                println!("FAIL (compile)");
-                                if verbose {
-                                    println!("    {}", e);
-                                }
-                                failed += 1;
-                                cache_manager.update_cache("test", file, false);
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        println!("FAIL (parse)");
-                        if verbose {
-                            println!("    {}", e);
-                        }
-                        failed += 1;
-                        cache_manager.update_cache("test", file, false);
-                    }
-                }
-            }
-
-            let duration = start.elapsed();
-            println!();
-            println!("---");
-            if failed == 0 {
-                println!("{} tests passed in {:.2?}", passed, duration);
-            } else {
-                println!("✗ {} passed, {} failed in {:.2?}", passed, failed, duration);
-            }
-            if coverage && total_lines_all > 0 {
-                let pct = (total_lines_covered as f64 / total_lines_all as f64) * 100.0;
-                println!(
-                    "Coverage: {}/{} lines executed ({:.1}%)",
-                    total_lines_covered, total_lines_all, pct
-                );
-            }
-
-            if failed > 0 {
-                std::process::exit(1);
-            }
-
-            Ok(())
-        }
+        } => run_tests_command(path, verbose, coverage),
 
         Commands::Deploy { path } => {
             deploy::scan_and_generate(&path)?;
@@ -3594,6 +3927,200 @@ lto = true
             Ok(())
         }
     }
+}
+
+pub(crate) fn run_tests_command(
+    path: Option<PathBuf>,
+    verbose: bool,
+    coverage: bool,
+) -> Result<()> {
+    use ifa_vm::parse;
+
+    println!("idanwo: Running tests...");
+    println!();
+
+    let start_dir = path.unwrap_or_else(|| PathBuf::from("."));
+    let test_files: Vec<PathBuf> = walkdir(&start_dir)
+        .into_iter()
+        .filter(|p| {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            (name.ends_with("_test.ifa") || name.starts_with("test_")) && name.ends_with(".ifa")
+        })
+        .collect();
+
+    if test_files.is_empty() {
+        println!("No test files found.");
+        return Ok(());
+    }
+
+    println!(
+        "Found {} test file{}",
+        test_files.len(),
+        if test_files.len() == 1 { "" } else { "s" }
+    );
+    println!();
+
+    let mut passed = 0;
+    let mut failed = 0;
+    let mut total_lines_covered: usize = 0;
+    let mut total_lines_all: usize = 0;
+    let start = std::time::Instant::now();
+
+    for file in &test_files {
+        let name = file.display().to_string();
+        print!("  {} ... ", name);
+
+        let source = match std::fs::read_to_string(file) {
+            Ok(s) => s,
+            Err(e) => {
+                println!("FAIL (read error: {})", e);
+                failed += 1;
+                continue;
+            }
+        };
+
+        match parse(&source) {
+            Ok(program) => {
+                // 5-Layer Integrity Defence
+                let Some(lint_ctx) = run_babalawo(&program, file) else {
+                    println!("FAIL (Babalawo)");
+                    failed += 1;
+                    continue;
+                };
+
+                let compiler = ifa_vm::Compiler::new(&name)
+                    .with_moved_spans(lint_ctx.move_tracker.moved_spans().clone());
+                match compiler.compile(&program) {
+                    Ok(bytecode) => {
+                        let mut registry = ifa_std::vm_registry::StdRegistry::new();
+                        let caps = match manifest_or_stdio_caps(file) {
+                            Ok(c) => c,
+                            Err(e) => {
+                                println!("FAIL (manifest): {}", e);
+                                failed += 1;
+                                continue;
+                            }
+                        };
+                        registry.set_capabilities(caps);
+
+                        let expects: Vec<String> = source
+                            .lines()
+                            .filter_map(|line| {
+                                let trimmed = line.trim();
+                                trimmed
+                                    .strip_prefix("# expect:")
+                                    .or_else(|| trimmed.strip_prefix("// # expect:"))
+                                    .map(|s| s.trim().to_string())
+                            })
+                            .collect();
+
+                        let mut vm =
+                            ifa_vm::IfaVM::with_file(file).with_registry(Box::new(registry));
+                        if coverage {
+                            vm.enable_coverage();
+                        }
+                        let exec_res = vm.execute(&bytecode);
+                        if coverage && let Some(cov) = vm.coverage_lines() {
+                            let file_lines = source.lines().count().max(1);
+                            total_lines_covered += cov.len();
+                            total_lines_all += file_lines;
+                            if verbose {
+                                print!("[{}/{} lines] ", cov.len(), file_lines);
+                            }
+                        }
+                        match exec_res {
+                            Ok(_) => {
+                                if expects.is_empty() {
+                                    println!("ok");
+                                    passed += 1;
+                                } else {
+                                    let captured: Vec<String> = vm
+                                        .opon
+                                        .get_history()
+                                        .into_iter()
+                                        .filter(|e| {
+                                            e.spirit == "Ìrosù" && e.action.starts_with("fọ̀")
+                                        })
+                                        .map(|e| e.value)
+                                        .collect();
+                                    let output = captured.join("\n");
+                                    let missing: Vec<&String> = expects
+                                        .iter()
+                                        .filter(|exp| !output.contains(exp.as_str()))
+                                        .collect();
+                                    if missing.is_empty() {
+                                        println!("ok");
+                                        passed += 1;
+                                    } else {
+                                        println!("FAIL (expectation mismatch)");
+                                        if verbose {
+                                            println!("    expected: {:?}", missing);
+                                            println!("    got:\n{}", output);
+                                        }
+                                        failed += 1;
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                let err_str = e.to_string();
+                                if !expects.is_empty()
+                                    && expects.iter().all(|exp| err_str.contains(exp.as_str()))
+                                {
+                                    println!("ok (expected error)");
+                                    passed += 1;
+                                } else {
+                                    println!("FAIL");
+                                    if verbose {
+                                        println!("    {}", e);
+                                    }
+                                    failed += 1;
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        println!("FAIL (compile)");
+                        if verbose {
+                            println!("    {}", e);
+                        }
+                        failed += 1;
+                    }
+                }
+            }
+            Err(e) => {
+                println!("FAIL (parse)");
+                if verbose {
+                    println!("    {}", e);
+                }
+                failed += 1;
+            }
+        }
+    }
+
+    let duration = start.elapsed();
+    println!();
+    println!("---");
+    if failed == 0 {
+        println!("{} tests passed in {:.2?}", passed, duration);
+    } else {
+        println!("✗ {} passed, {} failed in {:.2?}", passed, failed, duration);
+    }
+    if coverage && total_lines_all > 0 {
+        let pct = (total_lines_covered as f64 / total_lines_all as f64) * 100.0;
+        println!(
+            "Coverage: {}/{} lines executed ({:.1}%)",
+            total_lines_covered, total_lines_all, pct
+        );
+    }
+
+    if failed > 0 {
+        return Err(color_eyre::eyre::eyre!("{} test(s) failed", failed));
+    }
+
+    Ok(())
 }
 
 /// Walk directory recursively

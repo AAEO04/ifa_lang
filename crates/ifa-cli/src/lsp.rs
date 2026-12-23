@@ -33,6 +33,8 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
         document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
         hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
         document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
+        definition_provider: Some(lsp_types::OneOf::Left(true)),
+        references_provider: Some(lsp_types::OneOf::Left(true)),
         ..Default::default()
     })?;
 
@@ -172,6 +174,44 @@ fn main_loop(
                         .unwrap_or_default();
                     let resp_val = lsp_types::DocumentSymbolResponse::Nested(symbols);
                     let result = serde_json::to_value(&resp_val).unwrap_or(serde_json::Value::Null);
+                    connection.sender.send(Message::Response(Response {
+                        id,
+                        result: Some(result),
+                        error: None,
+                    }))?;
+                } else if let Ok((id, params)) =
+                    cast_req::<lsp_types::request::GotoDefinition>(req_msg.clone())
+                {
+                    let uri = &params.text_document_position_params.text_document.uri;
+                    let pos = params.text_document_position_params.position;
+                    let loc = documents
+                        .get(uri)
+                        .and_then(|text| goto_definition(uri, text, pos, &documents));
+                    let resp_val = loc.map(lsp_types::GotoDefinitionResponse::Scalar);
+                    let result = serde_json::to_value(&resp_val).unwrap_or(serde_json::Value::Null);
+                    connection.sender.send(Message::Response(Response {
+                        id,
+                        result: Some(result),
+                        error: None,
+                    }))?;
+                } else if let Ok((id, params)) =
+                    cast_req::<lsp_types::request::References>(req_msg.clone())
+                {
+                    let uri = &params.text_document_position.text_document.uri;
+                    let pos = params.text_document_position.position;
+                    let locs = documents
+                        .get(uri)
+                        .map(|text| {
+                            find_references(
+                                uri,
+                                text,
+                                pos,
+                                params.context.include_declaration,
+                                &documents,
+                            )
+                        })
+                        .unwrap_or_default();
+                    let result = serde_json::to_value(&locs).unwrap_or(serde_json::Value::Null);
                     connection.sender.send(Message::Response(Response {
                         id,
                         result: Some(result),
@@ -821,6 +861,231 @@ fn get_document_symbols(text: &str) -> Vec<lsp_types::DocumentSymbol> {
     symbols
 }
 
+fn resolve_import_file(base_dir: &std::path::Path, path: &[String]) -> Option<std::path::PathBuf> {
+    if path.is_empty() {
+        return None;
+    }
+    let mut rel = base_dir.to_path_buf();
+    for seg in path {
+        rel.push(seg);
+    }
+    let direct = rel.with_extension("ifa");
+    let mod_file = rel.join("mod.ifa");
+    if direct.exists() {
+        Some(direct)
+    } else if mod_file.exists() {
+        Some(mod_file)
+    } else {
+        None
+    }
+}
+
+fn collect_related_documents(
+    uri: &Url,
+    text: &str,
+    open_docs: &std::collections::HashMap<Url, String>,
+) -> Vec<(Url, String)> {
+    const MAX_RELATED_DOCS: usize = 64;
+    let mut result = Vec::new();
+    let mut seen: std::collections::HashSet<Url> = [uri.clone()].into_iter().collect();
+    let mut queue: std::collections::VecDeque<(Url, String)> =
+        [(uri.clone(), text.to_string())].into_iter().collect();
+
+    while let Some((cur_uri, cur_text)) = queue.pop_front() {
+        result.push((cur_uri.clone(), cur_text.clone()));
+        if result.len() >= MAX_RELATED_DOCS {
+            break;
+        }
+        if let Ok(program) = parse(&cur_text)
+            && let Ok(base_path) = cur_uri.to_file_path()
+            && let Some(base_dir) = base_path.parent()
+        {
+            for stmt in &program.statements {
+                if let ifa_types::ast::Statement::Import { path, .. } = stmt
+                    && let Some(p) = resolve_import_file(base_dir, path)
+                    && let Ok(import_uri) = Url::from_file_path(&p)
+                    && seen.insert(import_uri.clone())
+                {
+                    let content = open_docs
+                        .get(&import_uri)
+                        .cloned()
+                        .or_else(|| std::fs::read_to_string(&p).ok());
+                    if let Some(src) = content {
+                        queue.push_back((import_uri, src));
+                    }
+                }
+            }
+        }
+    }
+
+    for (doc_uri, doc_text) in open_docs {
+        if result.len() >= MAX_RELATED_DOCS {
+            break;
+        }
+        if seen.insert(doc_uri.clone()) {
+            result.push((doc_uri.clone(), doc_text.clone()));
+        }
+    }
+    result
+}
+
+fn find_definition_in_text(uri: &Url, text: &str, target: &str) -> Option<lsp_types::Location> {
+    let program = parse(text).ok()?;
+    for stmt in &program.statements {
+        let span = match stmt {
+            ifa_types::ast::Statement::EseDef { name, span, .. } if name == target => {
+                Some(span.clone())
+            }
+            ifa_types::ast::Statement::EnumDef { name, span, .. } if name == target => {
+                Some(span.clone())
+            }
+            ifa_types::ast::Statement::IwaDef(def) if def.name == target => Some(def.span.clone()),
+            ifa_types::ast::Statement::VarDecl { name, span, .. } if name == target => {
+                Some(span.clone())
+            }
+            ifa_types::ast::Statement::Const { name, span, .. } if name == target => {
+                Some(span.clone())
+            }
+            ifa_types::ast::Statement::Alias { name, span, .. } if name == target => {
+                Some(span.clone())
+            }
+            ifa_types::ast::Statement::IwaDef(def) => def
+                .methods
+                .iter()
+                .find(|m| m.name == target)
+                .map(|m| m.span.clone()),
+            _ => None,
+        };
+        if let Some(s) = span {
+            let line0 = s.line.saturating_sub(1) as u32;
+            let col0 = s.column.saturating_sub(1) as u32;
+            let end_col = col0 + target.chars().count() as u32;
+            return Some(lsp_types::Location::new(
+                uri.clone(),
+                Range::new(Position::new(line0, col0), Position::new(line0, end_col)),
+            ));
+        }
+    }
+    None
+}
+
+fn goto_definition(
+    uri: &Url,
+    text: &str,
+    pos: Position,
+    open_docs: &std::collections::HashMap<Url, String>,
+) -> Option<lsp_types::Location> {
+    let token = word_at_position(text, pos)?;
+    let related = collect_related_documents(uri, text, open_docs);
+    if let Some((qualifier, target)) = token.rsplit_once('.') {
+        // Prefer the module whose filename/stem matches the qualifier (e.g., `helper.init()`).
+        for (doc_uri, doc_text) in &related {
+            let matches_mod = doc_uri.to_file_path().ok().is_some_and(|p| {
+                p.file_stem().and_then(|s| s.to_str()) == Some(qualifier)
+                    || (p.file_name().and_then(|s| s.to_str()) == Some("mod.ifa")
+                        && p.parent()
+                            .and_then(|d| d.file_name())
+                            .and_then(|s| s.to_str())
+                            == Some(qualifier))
+            });
+            if matches_mod && let Some(loc) = find_definition_in_text(doc_uri, doc_text, target) {
+                return Some(loc);
+            }
+        }
+        for (doc_uri, doc_text) in &related {
+            if let Some(loc) = find_definition_in_text(doc_uri, doc_text, target) {
+                return Some(loc);
+            }
+        }
+        return None;
+    }
+
+    for (doc_uri, doc_text) in &related {
+        if let Some(loc) = find_definition_in_text(doc_uri, doc_text, &token) {
+            return Some(loc);
+        }
+    }
+
+    // If the cursor is on an `iba <module>` name, jump to the imported file.
+    if let Ok(program) = parse(text)
+        && let Ok(base_path) = uri.to_file_path()
+        && let Some(base_dir) = base_path.parent()
+    {
+        for stmt in &program.statements {
+            if let ifa_types::ast::Statement::Import { path, .. } = stmt
+                && path.last().map(|s| s.as_str()) == Some(token.as_str())
+                && let Some(p) = resolve_import_file(base_dir, path)
+                && let Ok(import_uri) = Url::from_file_path(&p)
+            {
+                return Some(lsp_types::Location::new(
+                    import_uri,
+                    Range::new(Position::new(0, 0), Position::new(0, 0)),
+                ));
+            }
+        }
+    }
+    None
+}
+
+fn find_references(
+    uri: &Url,
+    text: &str,
+    pos: Position,
+    include_declaration: bool,
+    open_docs: &std::collections::HashMap<Url, String>,
+) -> Vec<lsp_types::Location> {
+    let Some(token) = word_at_position(text, pos) else {
+        return Vec::new();
+    };
+    let target = token.rsplit('.').next().unwrap_or(&token);
+    let def_loc = if include_declaration {
+        None
+    } else {
+        goto_definition(uri, text, pos, open_docs)
+    };
+    let mut locations = Vec::new();
+
+    for (doc_uri, doc_text) in collect_related_documents(uri, text, open_docs) {
+        for (line_idx, line) in doc_text.lines().enumerate() {
+            let mut idx = 0usize;
+            while idx < line.len() {
+                let Some(found) = line[idx..].find(target) else {
+                    break;
+                };
+                let start = idx + found;
+                let end = start + target.len();
+                let before_ok = start == 0
+                    || !line[..start]
+                        .chars()
+                        .next_back()
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_');
+                let after_ok = end == line.len()
+                    || !line[end..]
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_');
+                if before_ok && after_ok {
+                    let col0 = line[..start].chars().count() as u32;
+                    let end_col = col0 + target.chars().count() as u32;
+                    let loc = lsp_types::Location::new(
+                        doc_uri.clone(),
+                        Range::new(
+                            Position::new(line_idx as u32, col0),
+                            Position::new(line_idx as u32, end_col),
+                        ),
+                    );
+                    if def_loc.as_ref() != Some(&loc) {
+                        locations.push(loc);
+                    }
+                }
+                idx = end;
+            }
+        }
+    }
+
+    locations
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -871,5 +1136,66 @@ mod tests {
         let symbols = get_document_symbols(src);
         let names: Vec<&str> = symbols.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, vec!["hello", "Color"]);
+    }
+
+    #[test]
+    fn test_lsp_cross_file_goto_definition_and_references() {
+        let dir = std::env::temp_dir().join("ifa_lsp_nav_test");
+        let _ = std::fs::create_dir_all(&dir);
+        let mod_path = dir.join("helper.ifa");
+        let main_path = dir.join("main.ifa");
+        std::fs::write(&mod_path, "ese greet(who) {\n    Irosu.fo(who);\n}\n").unwrap();
+        let main_src = "iba helper;\ngreet(\"world\");\n";
+        std::fs::write(&main_path, main_src).unwrap();
+
+        let main_uri = Url::from_file_path(&main_path).unwrap();
+        let mod_uri = Url::from_file_path(&mod_path).unwrap();
+        let docs = std::collections::HashMap::new();
+
+        let def = goto_definition(&main_uri, main_src, Position::new(1, 2), &docs)
+            .expect("expected cross-file definition");
+        assert_eq!(def.uri, mod_uri);
+        assert_eq!(def.range.start.line, 0);
+
+        let refs = find_references(&main_uri, main_src, Position::new(1, 2), true, &docs);
+        assert_eq!(refs.len(), 2);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_lsp_transitive_imports_and_module_qualified_goto() {
+        let dir = std::env::temp_dir().join("ifa_lsp_transitive_nav_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let b_path = dir.join("b.ifa");
+        let a_path = dir.join("a.ifa");
+        let main_path = dir.join("main.ifa");
+        std::fs::write(&b_path, "ese deep_fn() {\n    pada 42;\n}\n").unwrap();
+        std::fs::write(&a_path, "iba b;\nese mid() {\n    pada deep_fn();\n}\n").unwrap();
+        let main_src = "iba a;\nayanmo x = b.deep_fn();\n";
+        std::fs::write(&main_path, main_src).unwrap();
+
+        let main_uri = Url::from_file_path(&main_path).unwrap();
+        let a_uri = Url::from_file_path(&a_path).unwrap();
+        let b_uri = Url::from_file_path(&b_path).unwrap();
+        let docs = std::collections::HashMap::new();
+
+        // Jump from `iba a;` to `a.ifa`
+        let mod_def = goto_definition(&main_uri, main_src, Position::new(0, 4), &docs)
+            .expect("expected import target definition");
+        assert_eq!(mod_def.uri, a_uri);
+
+        // Transitive + module-qualified jump from `b.deep_fn()` in main.ifa to `b.ifa`
+        let deep_def = goto_definition(&main_uri, main_src, Position::new(1, 15), &docs)
+            .expect("expected transitive cross-file definition");
+        assert_eq!(deep_def.uri, b_uri);
+
+        // References across main.ifa, a.ifa, and b.ifa
+        let refs = find_references(&main_uri, main_src, Position::new(1, 15), true, &docs);
+        assert_eq!(refs.len(), 3);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -235,7 +235,13 @@ fn check_expression_inner(
             let inner_peeled = &**inner;
 
             if let ExprKind::Identifier(name) = &inner_peeled.kind {
-                ctx.move_tracker.record_move(name, span.line, span.column);
+                ctx.move_tracker.record_move_span(
+                    name,
+                    span.line,
+                    span.column,
+                    inner_peeled.span.start,
+                    inner_peeled.span.end,
+                );
             }
 
             // H2: Enforce acyclic uniquely-owned data for yanda
@@ -291,7 +297,13 @@ fn check_expression_inner(
                 && let Some(ref name) = var_name_opt
             {
                 ctx.iwa_engine.resolve_debt_by_move(name);
-                ctx.move_tracker.record_move(name, span.line, span.column);
+                ctx.move_tracker.record_move_span(
+                    name,
+                    span.line,
+                    span.column,
+                    inner_obj.span.start,
+                    inner_obj.span.end,
+                );
             }
 
             // iwa_pele lifecycle tracking

@@ -20,7 +20,9 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 | `ifa lsp` | LSP server (stdin/stdout). |
 | `ifa repl` | Interactive REPL. |
 | `ifa build <file>` | Transpile → Rust → native binary. |
-| `ifa pack <file>` | Bundle `.ifab` + capability/witness policy (`--sign` Ed25519) into a self-executing binary. |
+| `ifa pack <file>` | Bundle `.ifab` + capability/witness policy (`--sign` Ed25519) into a self-executing binary (prefers `ifa-runner-core` for core scripts). |
+| `ifa pack-verify <file>` | Inspect or verify an `IFAPACK\0` bundle (`--trust-key` / `IFA_PACK_TRUST_KEY`). |
+| `ifa disasm <file.ifab>` | Disassemble `.ifab` bytecode. |
 | `ifa oja <cmd>` | Package manager (init/add/remove/build/run/test/search/publish/audit/upgrade). |
 | `ifa deploy` | Zero-config deployment scanner. |
 | `ifa debug --file <path>` | Debug Adapter Protocol. |
@@ -57,7 +59,7 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 
 **WASM & Embeddings**: `ifa-wasm` (browser bindings via wasm-bindgen, including `run_governed`), `ifa-wasm-guest` (OmniBox Wasm sandbox guest), `ifa-sdk` (shared Rust embedding SDK), `crates/ifa-py` (PyO3 + maturin Python bindings, excluded from workspace).
 
-**Other crates**: `ifa-transpiler` (AST→Rust), `ifa-macros` (proc macros), `ifa-fmt` (formatter), `ifa-infra` (OS/GPU/persistence infra), `ifa-firmware-template`, `ifa-installer-core`, `ifa-installer-gui`.
+**Other crates**: `ifa-runner-core` (slim IFAPACK runtime stub), `ifa-transpiler` (AST→Rust), `ifa-macros` (proc macros), `ifa-fmt` (formatter), `ifa-infra` (OS/GPU/persistence infra), `ifa-firmware-template`, `ifa-installer-core`, `ifa-installer-gui`.
 
 ## Feature flags
 
@@ -66,5 +68,5 @@ Granular: `native`, `parallel` (rayon), `sysinfo`, `gpu` (wgpu), `persistence`, 
 ## Conventions & traps
 
 - `.ifab` bytecode cannot run standalone: `ifa runb` re-parses the `.ifa` source for Babalawo integrity check before executing.
-- `ifa-bytecode` uses edition 2021 (not workspace edition 2024) and its own version 0.1.0.
+- `ifa-bytecode` uses workspace version (`1.3.1`) and workspace edition (`2024`).
 - `IfaValue` uses `Box<String>` for strings and `IfaGc<T>` / `Arc<Mutex>` for heap variants. `IfaShared` uses `Arc<str>` / `Arc<RwLock>` / `DashMap`.

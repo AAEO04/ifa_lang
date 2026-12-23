@@ -1100,6 +1100,27 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 english: "race",
                 aliases: &["ije", "race"],
             },
+            OduMethodInfo {
+                domain: OduDomain::Osa,
+                method_id: 0x0913,
+                yoruba: "egbe",
+                english: "spawn_actor",
+                aliases: &["egbe", "ẹgbẹ", "spawn_actor"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Osa,
+                method_id: 0x0914,
+                yoruba: "yan",
+                english: "select",
+                aliases: &["yan", "select"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Osa,
+                method_id: 0x0915,
+                yoruba: "agogo",
+                english: "interval",
+                aliases: &["agogo", "interval"],
+            },
         ],
     ),
     (

@@ -123,6 +123,14 @@ fn normalize_path(path: &Path) -> std::path::PathBuf {
 }
 
 pub fn extract(archive_path: &Path, target_dir: &Path) -> Result<(), ExtractionError> {
+    extract_tracked(archive_path, target_dir).map(|_| ())
+}
+
+/// Extract an archive and return the list of extracted file paths for transaction tracking.
+pub fn extract_tracked(
+    archive_path: &Path,
+    target_dir: &Path,
+) -> Result<Vec<std::path::PathBuf>, ExtractionError> {
     if !target_dir.exists() {
         fs::create_dir_all(target_dir)?;
     }
@@ -139,9 +147,13 @@ pub fn extract(archive_path: &Path, target_dir: &Path) -> Result<(), ExtractionE
     }
 }
 
-fn extract_zip(archive_path: &Path, target_dir: &Path) -> Result<(), ExtractionError> {
+fn extract_zip(
+    archive_path: &Path,
+    target_dir: &Path,
+) -> Result<Vec<std::path::PathBuf>, ExtractionError> {
     let file = fs::File::open(archive_path)?;
     let mut archive = ZipArchive::new(file).map_err(io::Error::other)?;
+    let mut extracted = Vec::new();
 
     let mut total_size: u64 = 0;
     let file_count = archive.len();
@@ -204,6 +216,7 @@ fn extract_zip(archive_path: &Path, target_dir: &Path) -> Result<(), ExtractionE
                 }
                 outfile.write_all(&buffer[..bytes_read])?;
             }
+            extracted.push(outpath.clone());
         }
 
         // Set permissions on Unix
@@ -217,16 +230,20 @@ fn extract_zip(archive_path: &Path, target_dir: &Path) -> Result<(), ExtractionE
             }
         }
     }
-    Ok(())
+    Ok(extracted)
 }
 
-fn extract_tar_gz(archive_path: &Path, target_dir: &Path) -> Result<(), ExtractionError> {
+fn extract_tar_gz(
+    archive_path: &Path,
+    target_dir: &Path,
+) -> Result<Vec<std::path::PathBuf>, ExtractionError> {
     let tar_gz = fs::File::open(archive_path)?;
     let tar = GzDecoder::new(tar_gz);
     let mut archive = Archive::new(tar);
 
     let mut total_size: u64 = 0;
     let mut file_count: usize = 0;
+    let mut extracted = Vec::new();
 
     for entry in archive.entries()? {
         let mut entry = entry?;
@@ -258,9 +275,12 @@ fn extract_tar_gz(archive_path: &Path, target_dir: &Path) -> Result<(), Extracti
 
         // Extract entry
         entry.unpack(&outpath)?;
+        if outpath.is_file() {
+            extracted.push(outpath);
+        }
     }
 
-    Ok(())
+    Ok(extracted)
 }
 
 #[cfg(test)]

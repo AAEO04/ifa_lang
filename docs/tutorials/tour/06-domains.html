@@ -173,37 +173,30 @@
         <div class="code-example">
             <div class="code-header"><span class="code-title">Ogbe Methods</span></div>
             <pre class="code-yoruba"><code>Ogbe.args();                 // CLI arguments
-Ogbe.env("PATH");            // environment variable
+Ogbe.env("PATH");            // environment variable (needs Environment capability)
 Ogbe.cwd();                  // current working directory
 Ogbe.bi();                   // initialize environment
 Ogbe.bere();                 // version info
-Ogbe.awon_ohun(items);       // list all items
-Ogbe.ohun(items, 0);         // get item at index
-Ogbe.iye_ohun(items);        // count (length)
-Ogbe.ayika(items, val);      // contains?</code></pre>
+// List operations live in Ogunda:
+Ogunda.iwon(items);          // count (length)
+items[0];                    // get item at index</code></pre>
         </div>
 
         <h3>Oyeku (Exit) — Exit, Sleep & Ebo</h3>
         <div class="code-example">
             <div class="code-header"><span class="code-title">Oyeku Methods</span></div>
-            <pre class="code-yoruba"><code>Oyeku.jade(0);               // exit with code
-Oyeku.duro();                // stop/abort execution
-Oyeku.gbale();               // garbage collect / cleanup
-Oyeku.sun(1);                // sleep seconds
-Oyeku.sun_ms(500);           // sleep milliseconds
-Oyeku.ebo("name");           // create Ebo (see lesson 14)</code></pre>
+            <pre class="code-yoruba"><code>Oyeku.jade(0);               // exit with code (alias: exit)
+Oyeku.duro();                // returns immediately in 1.3.1 (does not pause)
+Oyeku.gc();                  // garbage collect / cleanup (alias of gbale)
+Oyeku.sun(1);                // sleep 1 second (seconds, not ms)</code></pre>
         </div>
 
-        <h3>Iwori (Time) — Time & Range</h3>
+        <h3>Iwori (Time)</h3>
         <div class="code-example">
             <div class="code-header"><span class="code-title">Iwori Methods</span></div>
-            <pre class="code-yoruba"><code>Iwori.bayi();                // current local DateTime
-Iwori.akoko();               // Unix timestamp
-Iwori.odun();                // current year
-Iwori.ojo_osu();             // current day
-Iwori.yipo();                // iterate / loop
-Iwori.pada();                // return from iteration
-range(0, 10);                // numeric range (see lesson 4)</code></pre>
+            <pre class="code-yoruba"><code>Iwori.bayi();                // current local DateTime (ISO-8601)
+Iwori.akoko();               // Unix timestamp (seconds)
+Iwori.akoko_ms();            // Unix timestamp (milliseconds)</code></pre>
         </div>
 
         <h3>Odi (File) — File I/O</h3>
@@ -234,9 +227,9 @@ Irosu.mo();                  // clear screen</code></pre>
         <div class="code-example">
             <div class="code-header"><span class="code-title">Owonrin Methods</span></div>
             <pre class="code-yoruba"><code>Owonrin.pese(1, 100);        // random integer 1-100
-Owonrin.boya();              // random boolean
-Owonrin.yan(list);           // random choice
-Owonrin.paaro(list);          // shuffle in place
+Owonrin.pese();              // random float 0.0-1.0
+Owonrin.yan_bool(0.5);       // random boolean
+Owonrin.paaro(list);         // shuffle in place
 Owonrin.uuid();              // generate UUID</code></pre>
         </div>
 

@@ -13,10 +13,10 @@ Per NPR 7123.1 Technical Configuration Management.
 | CI-05 | ifa-compiler (bytecode emission) | Workspace | `crates/ifa-compiler/src/` | Compilation logic |
 | CI-06 | ifa-transpiler (Rust output) | Workspace | `crates/ifa-transpiler/src/` | Code generation |
 | CI-07 | ifa-vm (IfaVM bytecode execution) | Workspace | `crates/ifa-vm/src/` | Runtime engine |
-| CI-08 | ifa-vm (tree-walking interpreter) | Workspace | `crates/ifa-vm/src/` | Interpreter engine |
+| CI-08 | ifa-runner-core (slim IFAPACK stub) | Workspace | `crates/ifa-runner-core/src/` | Runtime stub |
 | CI-09 | ifa-std (16 Odù domains) | Workspace | `crates/ifa-std/src/odu/` | Standard library |
 | CI-10 | ifa-babalawo (static analysis rules) | Workspace | `crates/ifa-babalawo/src/` | Analysis engine |
-| CI-11 | ifa-cli (subcommand definitions) | 1.3.0 | `crates/ifa-cli/src/main.rs` | User interface |
+| CI-11 | ifa-cli (subcommand definitions) | Workspace | `crates/ifa-cli/src/main.rs` | User interface |
 | CI-12 | ifa-fmt (formatting rules) | Workspace | `crates/ifa-fmt/src/lib.rs` | Style configuration |
 | CI-13 | ifa-sandbox (Ofun capability set) | Workspace | `crates/ifa-sandbox/src/capability.rs` | Security policy |
 | CI-14 | ifa-embedded (EmbeddedOpCode subset) | Workspace | `crates/ifa-embedded/src/lib.rs` | Embedded runtime |
@@ -25,11 +25,11 @@ Per NPR 7123.1 Technical Configuration Management.
 | CI-17 | ifa-macros (proc-macro expansion) | Workspace | `crates/ifa-macros/src/lib.rs` | Code generation macros |
 | CI-18 | ifa-installer-core (install logic) | Workspace | `crates/ifa-installer-core/src/` | Distribution |
 | CI-19 | ifa-installer-gui (GUI wizard) | Workspace | `crates/ifa-installer-gui/src/` | Distribution |
-| CI-20 | ifa-docs (documentation artifacts) | Workspace | `crates/ifa-docs/src/` | Documentation |
+| CI-20 | ifa-sdk / ifa-wasm-guest | Workspace | `crates/ifa-sdk/`, `crates/ifa-wasm-guest/` | Embedding / Sandbox guest |
 
 ## Version Management
 
-- **Workspace version**: All crates share the workspace version from root `Cargo.toml` (except `ifa-bytecode` which uses 0.1.0 and edition 2021).
+- **Workspace version**: All workspace crates share the workspace version (`1.3.1`) from root `Cargo.toml` (including `ifa-bytecode`).
 - **Breaking changes**: Any change to OpCode discriminant values, AST node structure, or `IfaValue` representation is breaking.
 - **Semantic versioning**: Workspace follows semver. Breaking changes require a minor or major version bump.
 
@@ -57,7 +57,6 @@ Per NPR 7123.1 Technical Configuration Management.
 | Architecture overview | `ARCHITECTURE.md` | ✅ Current |
 | Runtime specification | `IFA_LANG_RUNTIME_SPEC.md` | ✅ Current |
 | Engineering analysis | `docs/spec/engineering-analysis.md` | ✅ Current |
-| Requirements (this registry) | `crates/*/REQUIREMENTS.md` | ✅ Created |
-| Verification matrix (this registry) | `crates/*/VERIFICATION_MATRIX.md` | ✅ Created |
-| Risk log | `crates/RISK_LOG.md` | ✅ Created |
-| Configuration management | `crates/CONFIG_MGMT.md` | ✅ Created |
+| Claims matrix | `docs/claims.md` | ✅ Current |
+| Risk log | `crates/RISK_LOG.md` | ✅ Current |
+| Configuration management | `crates/CONFIG_MGMT.md` | ✅ Current |

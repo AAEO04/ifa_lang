@@ -319,16 +319,17 @@ pub fn handle_write_buffer(
         .get::<GpuBufferView>(view_token)
         .ok_or_else(|| IfaError::Runtime("GpuBufferView handle not found".into()))?;
 
-    if list_val.len() != view.size_in_floats {
+    let list_borrow = list_val.borrow();
+    if list_borrow.len() != view.size_in_floats {
         return Err(IfaError::Runtime(format!(
             "List size {} does not match GpuBufferView size {}",
-            list_val.len(),
+            list_borrow.len(),
             view.size_in_floats
         )));
     }
 
     let mut float_vec = Vec::with_capacity(view.size_in_floats);
-    for item in list_val.iter() {
+    for item in list_borrow.iter() {
         match item {
             IfaValue::Float(f) => float_vec.push(*f as f32),
             IfaValue::Int(i) => float_vec.push(*i as f32),

@@ -1,0 +1,25 @@
+# expect: 5
+# expect: 1
+# expect: -7
+# expect: 8
+# expect: true
+# expect: true
+# expect: true
+# expect: true
+# expect: true
+# expect: true
+ayanmo a = 10 - 5;
+ayanmo b = 10 % 3;
+ayanmo c = -7;
+ayanmo d = 2 ** 3;
+ayanmo flag = iro;
+Irosu.fo(a);
+Irosu.fo(b);
+Irosu.fo(c);
+Irosu.fo(d);
+Irosu.fo(otito && otito);
+Irosu.fo(iro || otito);
+Irosu.fo(!flag);
+Irosu.fo(kii iro);
+Irosu.fo(1 != 2);
+Irosu.fo(3 <= 3 && 4 >= 4);

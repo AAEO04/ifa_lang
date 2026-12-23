@@ -13,7 +13,7 @@ pub struct BytecodeHeader {
     /// Magic bytes: "IFA\0"
     pub magic: [u8; 4],
 
-    /// Format version (current: 1)
+    /// Format version (current: 4)
     pub version: u16,
 
     /// Instruction section size in bytes

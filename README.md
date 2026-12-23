@@ -51,8 +51,8 @@ ifa run hello.ifa
 ### The Opon (Calabash) Managed Heap
 The `Opon` is the VM's memory manager with variable sizing (kekere/arinrin/nla/ailopin), supporting both embedded and desktop targets. Combined with `Ebo` epochs for scoped allocation and `defer` for resource cleanup.
 
-### Storage via Òdí Domain
-The **Òdí** domain (feature `backend`) provides file read/write operations and integrates with the Storage hardware domain for key-value persistence.
+### Storage via Òdí & Storage Domains
+The **Òdí** domain (`database` feature for SQLite, plus filesystem operations) handles file/SQLite access, while the **Storage** hardware domain (`persistence` feature for `OduStore`, or a host `StorageBackend`) provides async key-value persistence.
 
 ### Compute via GPU Domain
 Ifá-Lang exposes GPU compute through the dedicated hardware domain (feature `gpu`), supporting buffer allocation, compute pipeline dispatch, and synchronization.

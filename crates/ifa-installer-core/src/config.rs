@@ -4,9 +4,9 @@ use std::path::PathBuf;
 pub struct InstallConfig {
     pub install_dir: PathBuf,
     pub add_to_path: bool,
-    pub update_shell: bool,
-    pub create_shortcut: bool,
     pub offline_mode: bool,
+    /// Allow network downloads without a matching SHA256SUMS entry (unsafe).
+    pub allow_unverified: bool,
 }
 
 /// Returns the canonical default install directory, hard-erroring if $HOME is unavailable.
@@ -35,9 +35,8 @@ impl Default for InstallConfig {
         Self {
             install_dir,
             add_to_path: true,
-            update_shell: true,
-            create_shortcut: false,
             offline_mode: false,
+            allow_unverified: false,
         }
     }
 }

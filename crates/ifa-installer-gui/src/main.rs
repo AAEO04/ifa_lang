@@ -85,6 +85,7 @@ fn run_headless(args: InstallerArgs) {
 
     let config = InstallConfig {
         install_dir: args.dir.unwrap_or(default_dir),
+        allow_unverified: args.allow_unverified,
         ..Default::default()
     };
 
@@ -107,7 +108,7 @@ enum AppState {
     Welcome,
     Config,
     Installing,
-    Finished,
+    Finished(bool),
     /// Installation failed with this error message.
     Error(String),
 }
@@ -115,6 +116,8 @@ enum AppState {
 struct InstallerApp {
     state: AppState,
     config: InstallConfig,
+    sys_info: check::SystemRequirements,
+    is_uninstall: bool,
     install_log: String,
     log_receiver: Option<Receiver<String>>,
 }
@@ -124,6 +127,8 @@ impl InstallerApp {
         Self {
             state: AppState::Welcome,
             config: InstallConfig::default(),
+            sys_info: check::check_system(),
+            is_uninstall: false,
             install_log: String::new(),
             log_receiver: None,
         }
@@ -131,17 +136,43 @@ impl InstallerApp {
 
     fn start_install(&mut self) {
         self.state = AppState::Installing;
+        self.is_uninstall = false;
         let (tx, rx) = channel();
         self.log_receiver = Some(rx);
 
         let config = self.config.clone();
 
         thread::spawn(move || {
-            let _ = tx.send("Checking requirements...".to_string());
             let components = profiles::all_components();
+            let mut log = |msg: &str| {
+                let _ = tx.send(msg.to_string());
+            };
 
-            match install::install(&config, &components) {
+            match install::install_with_progress(&config, &components, &mut log) {
                 Ok(_) => {
+                    let _ = tx.send("__DONE__".to_string());
+                }
+                Err(e) => {
+                    let _ = tx.send(format!("__ERROR__{}", e));
+                }
+            }
+        });
+    }
+
+    fn start_uninstall(&mut self) {
+        self.state = AppState::Installing;
+        self.is_uninstall = true;
+        self.install_log.clear();
+        let (tx, rx) = channel();
+        self.log_receiver = Some(rx);
+
+        let dir = self.config.install_dir.clone();
+
+        thread::spawn(move || {
+            let _ = tx.send(format!("Uninstalling Ifá-Lang from {}...", dir.display()));
+            match uninstall::uninstall(&dir) {
+                Ok(_) => {
+                    let _ = tx.send("Uninstallation complete.".to_string());
                     let _ = tx.send("__DONE__".to_string());
                 }
                 Err(e) => {
@@ -199,7 +230,7 @@ impl eframe::App for InstallerApp {
 
         for msg in messages {
             if msg == "__DONE__" {
-                self.state = AppState::Finished;
+                self.state = AppState::Finished(self.is_uninstall);
                 self.log_receiver = None;
             } else if let Some(err) = msg.strip_prefix("__ERROR__") {
                 self.state = AppState::Error(err.to_string());
@@ -256,6 +287,12 @@ impl eframe::App for InstallerApp {
                         {
                             self.state = AppState::Config;
                         }
+                        if self.config.install_dir.join(".ifa-installed").exists() {
+                            ui.add_space(10.0);
+                            if ui.button("Uninstall Existing Installation").clicked() {
+                                self.start_uninstall();
+                            }
+                        }
                     });
                 }
 
@@ -274,10 +311,11 @@ impl eframe::App for InstallerApp {
                             && let Some(path) = rfd::FileDialog::new().pick_folder() {
                                 self.config.install_dir = path;
                             }
+                        let bin_name = if cfg!(windows) { "ifa.exe" } else { "ifa" };
                         ui.label(
                             egui::RichText::new(format!(
-                                "Binary will be placed at: {}/bin/ifa",
-                                self.config.install_dir.display()
+                                "Binary will be placed at: {}",
+                                self.config.bin_dir().join(bin_name).display()
                             ))
                             .weak()
                             .italics(),
@@ -289,15 +327,9 @@ impl eframe::App for InstallerApp {
                         &mut self.config.add_to_path,
                         "Add to PATH environment variable",
                     );
-                    ui.checkbox(&mut self.config.create_shortcut, "Create Desktop Shortcut");
-                    ui.checkbox(
-                        &mut self.config.update_shell,
-                        "Update Shell Profile (.bashrc/.zshrc)",
-                    );
 
-                    // Rustc advisory
-                    let sys = check::check_system();
-                    if !sys.rustc_available {
+                    // Rustc advisory (cached in InstallerApp::new)
+                    if !self.sys_info.rustc_available {
                         ui.add_space(10.0);
                         ui.group(|ui| {
                             ui.label(
@@ -362,19 +394,27 @@ impl eframe::App for InstallerApp {
                 }
 
                 // ── Finished ─────────────────────────────────────────────────
-                AppState::Finished => {
-                    self.render_header(ui, "Installation Complete!");
+                AppState::Finished(uninstalled) => {
+                    let title = if *uninstalled {
+                        "Uninstallation Complete!"
+                    } else {
+                        "Installation Complete!"
+                    };
+                    let msg = if *uninstalled {
+                        "✅ Ifá-Lang has been successfully uninstalled."
+                    } else {
+                        "✅ Ifá-Lang has been successfully installed."
+                    };
+                    self.render_header(ui, title);
                     ui.vertical_centered(|ui| {
                         ui.add_space(20.0);
-                        ui.label(
-                            egui::RichText::new("✅ Ifá-Lang has been successfully installed.")
-                                .size(16.0)
-                                .color(IFA_GREEN),
-                        );
-                        ui.add_space(10.0);
-                        ui.label(
-                            "Please restart your terminal and run 'ifa --version' to verify.",
-                        );
+                        ui.label(egui::RichText::new(msg).size(16.0).color(IFA_GREEN));
+                        if !*uninstalled {
+                            ui.add_space(10.0);
+                            ui.label(
+                                "Please restart your terminal and run 'ifa --version' to verify.",
+                            );
+                        }
                         ui.add_space(40.0);
                         if ui.button("Finish").clicked() {
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

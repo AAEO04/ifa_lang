@@ -1,0 +1,20 @@
+# expect: 10
+# expect: ok
+# Book: Vol I, Ch 4 — the format/check/test loop uses this file as its example.
+# This is also a valid `ifa test` fixture: `# expect:` lines document the output.
+ayanmo total = 0;
+ayanmo i = 0;
+nigbati i < 5 {
+    total += i;
+    i += 1;
+}
+Irosu.fo(total);
+
+ese classify(n) {
+    ti (n > 0) {
+        pada "ok";
+    } bibẹkọ {
+        pada "not ok";
+    }
+}
+Irosu.fo(classify(3));

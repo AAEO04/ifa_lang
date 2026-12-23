@@ -82,8 +82,9 @@ fruits[1] = "blueberry";
 Irosu.fo(fruits);  // ["apple", "blueberry", "cherry"]</code></pre>
         </div>
 
-        <h2>Accessing Elements: Ogbe</h2>
-        <p>Use <code>Ogbe.ohun()</code> for access and <code>Ogbe.iye_ohun()</code> for length:</p>
+        <h2>Accessing Elements</h2>
+        <p>Index directly with <code>list[i]</code>; length comes from <code>Ogunda.iwon()</code>
+            (English alias <code>len</code>):</p>
 
         <div class="code-example">
             <div class="code-header">
@@ -91,14 +92,11 @@ Irosu.fo(fruits);  // ["apple", "blueberry", "cherry"]</code></pre>
             </div>
             <pre class="code-yoruba"><code>ayanmo fruits = ["apple", "banana", "cherry"];
 
-Ogbe.ohun(fruits, 0);        // "apple"
-Ogbe.ohun(fruits, 2);        // "cherry"
-Ogbe.iye_ohun(fruits);       // 3
-Ogbe.ile(fruits);            // "apple" (first)
-Ogbe.oju_ona(fruits);        // "cherry" (last)
-
-// Check membership
-Ogbe.ayika(fruits, "banana");  // otito (true)</code></pre>
+fruits[0];                   // "apple"
+fruits[2];                   // "cherry"
+Ogunda.iwon(fruits);         // 3
+fruits[0];                   // first element
+fruits[Ogunda.iwon(fruits) - 1];  // last element ("cherry")</code></pre>
         </div>
 
         <h2>Manipulating Lists: Ogunda</h2>
@@ -208,9 +206,11 @@ fun city ninu cities {
     Irosu.fo("City: " + city);
 }
 
-// Using index with range
-fun i ninu range(0, Ogbe.iye_ohun(cities)) {
+// Walking the list by index
+ayanmo i = 0;
+nigbati i < Ogunda.iwon(cities) {
     Irosu.fo(i + ": " + cities[i]);
+    i += 1;
 }</code></pre>
             <pre class="code-english"><code>let cities = ["Ile-Ifẹ", "Ọyọ", "Abeokuta"];
 
@@ -218,9 +218,11 @@ for city in cities {
     Irosu.println("City: " + city);
 }
 
-// Using index with range
-for i in range(0, Ogbe.iye_ohun(cities)) {
+// Walking the list by index
+let i = 0;
+while i < Ogunda.len(cities) {
     Irosu.println(i + ": " + cities[i]);
+    i += 1;
 }</code></pre>
         </div>
 
@@ -228,7 +230,7 @@ for i in range(0, Ogbe.iye_ohun(cities)) {
         <ul style="margin-left: 2rem; color: var(--text-dim);">
             <li>Creating lists with <code>[]</code> syntax</li>
             <li>Direct index access and assignment with <code>list[i]</code></li>
-            <li>Access via <code>Ogbe.ohun()</code>, length via <code>Ogbe.iye_ohun()</code></li>
+            <li>Length via <code>Ogunda.iwon()</code> / <code>Ogunda.len()</code></li>
             <li>Mutation via <code>Ogunda.fi/mu/yo</code></li>
             <li>Sorting and reversing via <code>Ogunda.to/pada</code></li>
             <li>Functional transforms: <code>Ogunda.yi_pada/yan/eyikeji/gbogbo</code></li>

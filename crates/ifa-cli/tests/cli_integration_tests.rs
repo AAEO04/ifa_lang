@@ -542,10 +542,10 @@ fn test_cli_fuel_and_witness_replay() {
         !fuel_out.status.success(),
         "--fuel 50 must halt infinite loop"
     );
-    let fuel_stdout = String::from_utf8_lossy(&fuel_out.stdout);
+    let fuel_stderr = String::from_utf8_lossy(&fuel_out.stderr);
     assert!(
-        fuel_stdout.contains("fuel exhausted"),
-        "expected FuelExhausted message, got: {fuel_stdout}"
+        fuel_stderr.contains("fuel exhausted"),
+        "expected FuelExhausted message on stderr, got: {fuel_stderr}"
     );
 
     // 2. --witness + --replay
@@ -1028,6 +1028,39 @@ fn test_cli_pack_standalone_governed_executable() {
 }
 
 #[test]
+fn test_cli_disasm_prints_opcodes() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_disasm");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("sample.ifa");
+    fs::write(&src, "ayanmo x = 1 + 2;\nIrosu.fo(x);\n").unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("disasm")
+        .arg(&src)
+        .output()
+        .expect("Failed to execute ifa disasm");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "ifa disasm failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(stdout.contains("PushInt 3"), "missing PushInt 3: {stdout}");
+    assert!(
+        stdout.contains("CallOduFast"),
+        "missing CallOduFast: {stdout}"
+    );
+    assert!(
+        stdout.contains("6 instructions"),
+        "missing summary: {stdout}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn test_cli_pack_signed_manifest_verifies_and_rejects_tamper() {
     let dir = std::env::temp_dir().join("ifa_cli_integ_pack_signed");
     let _ = fs::remove_dir_all(&dir);
@@ -1198,6 +1231,550 @@ fn test_cli_pack_verify_enforces_external_trust_root() {
         !run_unsigned.status.success(),
         "unsigned bundle must fail when IFA_PACK_TRUST_KEY is set"
     );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_pack_selects_core_vs_full_runner_stub() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_pack_stub_select");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let ifa_copy = dir.join(if cfg!(windows) { "ifa.exe" } else { "ifa" });
+    let core_stub = dir.join(if cfg!(windows) {
+        "ifa-runner-core.exe"
+    } else {
+        "ifa-runner-core"
+    });
+    let full_stub = dir.join(if cfg!(windows) {
+        "ifa-runner-full.exe"
+    } else {
+        "ifa-runner-full"
+    });
+
+    let bin_bytes = fs::read(env!("CARGO_BIN_EXE_ifa")).unwrap();
+    fs::write(&ifa_copy, &bin_bytes).unwrap();
+    fs::write(&core_stub, &bin_bytes).unwrap();
+    // Give full_stub a distinct length (> PackManifest trailer) so packed output size proves which stub was chosen.
+    let mut full_bytes = bin_bytes.clone();
+    full_bytes.extend(std::iter::repeat_n(b'P', 4096));
+    fs::write(&full_stub, &full_bytes).unwrap();
+
+    let core_src = dir.join("core_app.ifa");
+    fs::write(&core_src, "Irosu.fo(\"core-stub\");\n").unwrap();
+    let core_out = dir.join(if cfg!(windows) {
+        "core_app.exe"
+    } else {
+        "core_app"
+    });
+    let pack_core = Command::new(&ifa_copy)
+        .args(["pack"])
+        .arg(&core_src)
+        .arg("-o")
+        .arg(&core_out)
+        .output()
+        .expect("ifa pack core_app failed");
+    assert!(
+        pack_core.status.success(),
+        "pack core failed: {}",
+        String::from_utf8_lossy(&pack_core.stderr)
+    );
+
+    let full_src = dir.join("full_app.ifa");
+    fs::write(&full_src, "Otura.gba(\"https://example.com\");\n").unwrap();
+    let full_out = dir.join(if cfg!(windows) {
+        "full_app.exe"
+    } else {
+        "full_app"
+    });
+    let pack_full = Command::new(&ifa_copy)
+        .args(["pack"])
+        .arg(&full_src)
+        .args(["--allow-net", "example.com"])
+        .arg("-o")
+        .arg(&full_out)
+        .output()
+        .expect("ifa pack full_app failed");
+    assert!(
+        pack_full.status.success(),
+        "pack full failed: {}",
+        String::from_utf8_lossy(&pack_full.stderr)
+    );
+
+    let core_len = fs::metadata(&core_out).unwrap().len();
+    let full_len = fs::metadata(&full_out).unwrap().len();
+    assert!(
+        full_len >= full_bytes.len() as u64 && core_len < full_bytes.len() as u64,
+        "expected core_out ({core_len}) to use core_stub and full_out ({full_len}) to use full_stub ({})",
+        full_bytes.len()
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_run_forwards_script_args_and_keeps_stdout_pipe_clean() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_script_args");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("echo_args.ifa");
+    fs::write(
+        &src,
+        "ayanmo args = Ogbe.args();\nIrosu.fo(args[0] + \"|\" + args[1]);\n",
+    )
+    .unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg(&src)
+        .args(["alpha", "--my-flag"])
+        .output()
+        .expect("Failed to run ifa script.ifa");
+    assert!(
+        out.status.success(),
+        "ifa script.ifa failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(stdout.trim(), "alpha|--my-flag");
+    assert!(
+        stderr.contains("Ifa-Lang Interpreter"),
+        "expected banner on stderr, got: {stderr}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_run_allow_exec_grants_specific_program() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_allow_exec");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let prog = env!("CARGO_BIN_EXE_ifa").replace('\\', "/");
+    let args_literal = "[\"--version\"]";
+    let src = dir.join("exec_test.ifa");
+    fs::write(
+        &src,
+        format!("ayanmo r = Ogunda.sise(\"{prog}\", {args_literal});\nIrosu.fo(r[\"stdout\"]);\n"),
+    )
+    .unwrap();
+
+    let denied = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&src)
+        .output()
+        .expect("Failed to run without --allow-exec");
+    assert!(
+        !denied.status.success(),
+        "Ogunda.sise must fail without --allow-exec"
+    );
+
+    let allowed = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&src)
+        .args(["--allow-exec", &prog])
+        .output()
+        .expect("Failed to run with --allow-exec");
+    assert!(
+        allowed.status.success(),
+        "Ogunda.sise failed with --allow-exec {prog}: {}",
+        String::from_utf8_lossy(&allowed.stderr)
+    );
+    assert!(String::from_utf8_lossy(&allowed.stdout).contains("ifa"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_pack_inspect_and_runtime_stub() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_pack_inspect");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("app.ifa");
+    let packed = dir.join(if cfg!(windows) {
+        "app_inspect.exe"
+    } else {
+        "app_inspect"
+    });
+    fs::write(&src, "Irosu.fo(\"SHOULD_NOT_RUN_ON_INSPECT\");\n").unwrap();
+
+    let ifa_bin = std::path::PathBuf::from(env!("CARGO_BIN_EXE_ifa"));
+    let pack_out = Command::new(&ifa_bin)
+        .arg("pack")
+        .arg(&src)
+        .arg("-o")
+        .arg(&packed)
+        .arg("--allow-net")
+        .arg("api.example.com")
+        .arg("--fuel")
+        .arg("42000")
+        .arg("--runtime")
+        .arg(&ifa_bin)
+        .output()
+        .expect("Failed to execute ifa pack --runtime");
+    assert!(
+        pack_out.status.success(),
+        "ifa pack --runtime failed: {}",
+        String::from_utf8_lossy(&pack_out.stderr)
+    );
+
+    // 1. `ifa pack-verify <file>` without --trust-key inspects manifest details.
+    let inspect_cli = Command::new(&ifa_bin)
+        .arg("pack-verify")
+        .arg(&packed)
+        .output()
+        .expect("Failed to execute ifa pack-verify inspect");
+    assert!(
+        inspect_cli.status.success(),
+        "pack-verify inspect failed: {}",
+        String::from_utf8_lossy(&inspect_cli.stderr)
+    );
+    let cli_stdout = String::from_utf8_lossy(&inspect_cli.stdout);
+    assert!(
+        cli_stdout.contains("api.example.com"),
+        "missing granted domain in:\n{cli_stdout}"
+    );
+    assert!(
+        cli_stdout.contains("Some(42000)"),
+        "missing fuel budget in:\n{cli_stdout}"
+    );
+    assert!(
+        cli_stdout.contains("UNSIGNED"),
+        "missing signature status in:\n{cli_stdout}"
+    );
+
+    // 2. `IFA_PACK_INSPECT=1` self-inspects without executing the bundled program.
+    let self_inspect = Command::new(&packed)
+        .env("IFA_PACK_INSPECT", "1")
+        .output()
+        .expect("Failed to execute packed binary with IFA_PACK_INSPECT=1");
+    assert!(self_inspect.status.success());
+    let self_stdout = String::from_utf8_lossy(&self_inspect.stdout);
+    assert!(self_stdout.contains("api.example.com"));
+    assert!(
+        !self_stdout.contains("SHOULD_NOT_RUN_ON_INSPECT"),
+        "IFA_PACK_INSPECT=1 must exit before executing bytecode"
+    );
+
+    // 3. Re-packing onto an already-packed binary must be rejected.
+    let repack_bad = Command::new(&ifa_bin)
+        .arg("pack")
+        .arg(&src)
+        .arg("-o")
+        .arg(dir.join("bad.exe"))
+        .arg("--runtime")
+        .arg(&packed)
+        .output()
+        .expect("Failed to run repack check");
+    assert!(
+        !repack_bad.status.success(),
+        "packing onto an already-packed runtime stub must fail"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_build_std_bridge_executes_registered_odu_methods() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_build_bridge");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("bridge_app.ifa");
+    let out_bin = dir.join(if cfg!(windows) {
+        "bridge_app.exe"
+    } else {
+        "bridge_app"
+    });
+    fs::write(
+        &src,
+        r#"
+        ayanmo q = Obara.big_div("100", "3");
+        ayanmo h = Irete.sha256("abc");
+        Irosu.fo(q);
+        Irosu.fo(h);
+        Irosu.fo_asise("stderr-bridge-ok");
+        "#,
+    )
+    .unwrap();
+
+    let build_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("build")
+        .arg(&src)
+        .arg("-o")
+        .arg(&out_bin)
+        .arg("--offline")
+        .output()
+        .expect("Failed to execute ifa build");
+    assert!(
+        build_out.status.success(),
+        "ifa build failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&build_out.stdout),
+        String::from_utf8_lossy(&build_out.stderr)
+    );
+
+    let run_out = Command::new(&out_bin)
+        .output()
+        .expect("Failed to run built native binary");
+    assert!(
+        run_out.status.success(),
+        "native binary failed: {}",
+        String::from_utf8_lossy(&run_out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&run_out.stdout);
+    let stderr = String::from_utf8_lossy(&run_out.stderr);
+    assert!(
+        stdout.contains("33"),
+        "expected BigInt quotient 33 in stdout:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("[Int(186), Int(120), Int(22), Int(191)"),
+        "expected real SHA-256 byte list of 'abc' (0xba, 0x78, 0x16, 0xbf, ...) in stdout:\n{stdout}"
+    );
+    assert!(
+        stderr.contains("stderr-bridge-ok"),
+        "expected stderr output in:\n{stderr}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_ase_cert_chain_mint_delegate_pack_and_verify() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_ase_cert_chain");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let root_priv = dir.join("root.pk8");
+    let root_pub = dir.join("root.pub");
+    let inter_priv = dir.join("inter.pk8");
+    let inter_pub = dir.join("inter.pub");
+    let app_priv = dir.join("app.pk8");
+    let app_pub = dir.join("app.pub");
+
+    for (priv_p, pub_p) in [
+        (&root_priv, &root_pub),
+        (&inter_priv, &inter_pub),
+        (&app_priv, &app_pub),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+            .args(["cert", "keygen", "--out-priv"])
+            .arg(priv_p)
+            .arg("--out-pub")
+            .arg(pub_p)
+            .output()
+            .expect("ifa cert keygen failed");
+        assert!(
+            out.status.success(),
+            "cert keygen failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    let root_chain = dir.join("root_chain.json");
+    let mint = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["cert", "mint", "--issuer-key"])
+        .arg(&root_priv)
+        .arg("--subject-pub")
+        .arg(&inter_pub)
+        .arg("--out")
+        .arg(&root_chain)
+        .args([
+            "--allow-net",
+            "api.example.com",
+            "--allow-time",
+            "--deny-odu",
+            "ogunda",
+            "--fuel",
+            "50000",
+            "--ttl-secs",
+            "3600",
+        ])
+        .output()
+        .expect("ifa cert mint failed");
+    assert!(
+        mint.status.success(),
+        "cert mint failed: {}",
+        String::from_utf8_lossy(&mint.stderr)
+    );
+
+    let full_chain = dir.join("full_chain.json");
+    let delegate = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["cert", "delegate", "--parent-chain"])
+        .arg(&root_chain)
+        .arg("--issuer-key")
+        .arg(&inter_priv)
+        .arg("--subject-pub")
+        .arg(&app_pub)
+        .arg("--out")
+        .arg(&full_chain)
+        .args(["--fuel", "10000", "--ttl-secs", "600"])
+        .output()
+        .expect("ifa cert delegate failed");
+    assert!(
+        delegate.status.success(),
+        "cert delegate failed: {}",
+        String::from_utf8_lossy(&delegate.stderr)
+    );
+
+    // Escalation must be rejected at delegation time (fuel > parent, extra capability).
+    let bad_chain = dir.join("bad_chain.json");
+    let escalated = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["cert", "delegate", "--parent-chain"])
+        .arg(&root_chain)
+        .arg("--issuer-key")
+        .arg(&inter_priv)
+        .arg("--subject-pub")
+        .arg(&app_pub)
+        .arg("--out")
+        .arg(&bad_chain)
+        .args(["--allow-exec", "ifa", "--fuel", "10000"])
+        .output()
+        .expect("ifa cert delegate escalation test failed");
+    assert!(
+        !escalated.status.success(),
+        "escalated Àṣẹ delegation must fail"
+    );
+
+    let verify_chain = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["cert", "verify"])
+        .arg(&full_chain)
+        .arg("--trust-key")
+        .arg(&root_pub)
+        .output()
+        .expect("ifa cert verify failed");
+    assert!(
+        verify_chain.status.success(),
+        "cert verify failed: {}",
+        String::from_utf8_lossy(&verify_chain.stderr)
+    );
+
+    let src = dir.join("ase_app.ifa");
+    fs::write(&src, "Irosu.fo(\"ase-ok\");\n").unwrap();
+    let packed_exe = dir.join(if cfg!(windows) {
+        "ase_app.exe"
+    } else {
+        "ase_app"
+    });
+
+    // Packing with fuel exceeding leaf cert must fail.
+    let over_fuel = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["pack"])
+        .arg(&src)
+        .arg("--cert-chain")
+        .arg(&full_chain)
+        .arg("--sign-key")
+        .arg(&app_priv)
+        .args(["--fuel", "20000"])
+        .arg("-o")
+        .arg(&packed_exe)
+        .output()
+        .expect("ifa pack over-fuel failed");
+    assert!(
+        !over_fuel.status.success(),
+        "packing with fuel > leaf cert fuel_slice must fail"
+    );
+
+    // Valid pack within leaf cert bounds.
+    let pack = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["pack"])
+        .arg(&src)
+        .arg("--cert-chain")
+        .arg(&full_chain)
+        .arg("--sign-key")
+        .arg(&app_priv)
+        .args(["--fuel", "5000"])
+        .arg("-o")
+        .arg(&packed_exe)
+        .output()
+        .expect("ifa pack with cert_chain failed");
+    assert!(
+        pack.status.success(),
+        "pack with cert_chain failed: {}",
+        String::from_utf8_lossy(&pack.stderr)
+    );
+
+    let verify_ok = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["pack-verify"])
+        .arg(&packed_exe)
+        .arg("--trust-key")
+        .arg(&root_pub)
+        .output()
+        .expect("ifa pack-verify failed");
+    assert!(
+        verify_ok.status.success(),
+        "pack-verify with root trust key failed: {}",
+        String::from_utf8_lossy(&verify_ok.stderr)
+    );
+    let verify_stdout = String::from_utf8_lossy(&verify_ok.stdout);
+    assert!(verify_stdout.contains("2 cert(s)"));
+
+    let verify_wrong_root = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["pack-verify"])
+        .arg(&packed_exe)
+        .arg("--trust-key")
+        .arg(&app_pub)
+        .output()
+        .expect("ifa pack-verify wrong root failed");
+    assert!(
+        !verify_wrong_root.status.success(),
+        "pack-verify with non-root key must fail"
+    );
+
+    let run_ok = Command::new(&packed_exe)
+        .env("IFA_PACK_TRUST_KEY", &root_pub)
+        .output()
+        .expect("running Àṣẹ packed executable failed");
+    assert!(
+        run_ok.status.success(),
+        "running Àṣẹ packed executable failed: {}",
+        String::from_utf8_lossy(&run_ok.stderr)
+    );
+    assert!(String::from_utf8_lossy(&run_ok.stdout).contains("ase-ok"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_run_closure_with_odu_call() {
+    let dir = std::env::temp_dir().join(format!("ifa_cli_closure_odu_{}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+    let src_file = dir.join("closure_odu.ifa");
+    fs::write(
+        &src_file,
+        r#"
+ese make_logger(prefix) {
+    ese log_it(x) {
+        Irosu.fo(prefix);
+        Irosu.fo(x);
+    }
+    pada log_it;
+}
+
+ayanmo log_fn = make_logger("tag:");
+log_fn("hello");
+"#,
+    )
+    .unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("run")
+        .arg(&src_file)
+        .output()
+        .expect("Failed to run ifa");
+    assert!(
+        out.status.success(),
+        "closure calling Irosu.fo failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("tag:"), "stdout was:\n{stdout}");
+    assert!(stdout.contains("hello"), "stdout was:\n{stdout}");
 
     let _ = fs::remove_dir_all(&dir);
 }

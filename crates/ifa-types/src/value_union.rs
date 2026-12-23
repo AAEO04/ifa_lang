@@ -169,6 +169,53 @@ impl NativeFutureState {
 #[cfg(feature = "vm")]
 pub type NativeFutureCell = std::sync::Arc<std::sync::RwLock<NativeFutureState>>;
 
+#[cfg(all(feature = "vm", not(target_arch = "wasm32")))]
+static NATIVE_FUTURE_WAKE: std::sync::OnceLock<(std::sync::Mutex<u64>, std::sync::Condvar)> =
+    std::sync::OnceLock::new();
+
+#[cfg(all(feature = "vm", not(target_arch = "wasm32")))]
+fn native_future_wake() -> &'static (std::sync::Mutex<u64>, std::sync::Condvar) {
+    NATIVE_FUTURE_WAKE.get_or_init(|| (std::sync::Mutex::new(0), std::sync::Condvar::new()))
+}
+
+/// Snapshot the current native-future completion generation before polling cells.
+#[cfg(feature = "vm")]
+pub fn native_future_generation() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (lock, _) = native_future_wake();
+        *lock.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        0
+    }
+}
+
+/// Wake any VM threads blocked waiting on a `NativeFutureCell`.
+#[cfg(feature = "vm")]
+pub fn notify_native_future() {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (lock, cvar) = native_future_wake();
+        let mut epoch = lock.lock().unwrap_or_else(|e| e.into_inner());
+        *epoch = epoch.wrapping_add(1);
+        cvar.notify_all();
+    }
+}
+
+/// Wait until a native future completes (`generation != seen_gen`) or `timeout` elapses.
+#[cfg(all(feature = "vm", not(target_arch = "wasm32")))]
+pub fn wait_native_future_since(seen_gen: u64, timeout: Option<std::time::Duration>) {
+    let (lock, cvar) = native_future_wake();
+    let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if *guard != seen_gen {
+        return;
+    }
+    let cap = timeout.unwrap_or_else(|| std::time::Duration::from_millis(50));
+    let _ = cvar.wait_timeout(guard, cap);
+}
+
 #[derive(Clone, Debug)]
 pub enum ResultPayload {
     Ire(IfaValue),
@@ -351,8 +398,8 @@ impl IfaValue {
             IfaValue::Float(f) => *f != 0.0 && !f.is_nan(),
             IfaValue::Ptr(_) => true,
             IfaValue::Str(s) => !s.is_empty(),
-            IfaValue::List(l) => !l.is_empty(),
-            IfaValue::Map(m) => !m.is_empty(),
+            IfaValue::List(l) => !l.borrow().is_empty(),
+            IfaValue::Map(m) => !m.borrow().is_empty(),
             IfaValue::Set(s) => !s.is_empty(),
             IfaValue::Fn(_) => true,
             #[cfg(feature = "vm")]
@@ -366,6 +413,7 @@ impl IfaValue {
             IfaValue::Future(_) => true,
             #[cfg(feature = "vm")]
             IfaValue::Upvalue(cell) => cell
+                .borrow()
                 .try_lock()
                 .ok()
                 .map(|value| value.is_truthy())
@@ -401,10 +449,11 @@ impl IfaValue {
                 if IfaGc::ptr_eq(a, b) {
                     return true;
                 }
-                if a.len() != b.len() {
+                let (a_ref, b_ref) = (a.borrow(), b.borrow());
+                if a_ref.len() != b_ref.len() {
                     return false;
                 }
-                a.iter().zip(b.iter()).all(|(x, y)| x.is_equal(y))
+                a_ref.iter().zip(b_ref.iter()).all(|(x, y)| x.is_equal(y))
             }
             (IfaValue::Set(a), IfaValue::Set(b)) => {
                 if Arc::ptr_eq(a, b) {
@@ -419,11 +468,13 @@ impl IfaValue {
                 if IfaGc::ptr_eq(a, b) {
                     return true;
                 }
-                if a.len() != b.len() {
+                let (a_ref, b_ref) = (a.borrow(), b.borrow());
+                if a_ref.len() != b_ref.len() {
                     return false;
                 }
-                a.iter()
-                    .all(|(k, v)| b.get(k).is_some_and(|bv| v.is_equal(bv)))
+                a_ref
+                    .iter()
+                    .all(|(k, v)| b_ref.get(k).is_some_and(|bv| v.is_equal(bv)))
             }
             (IfaValue::Result(a), IfaValue::Result(b)) => match (a.as_ref(), b.as_ref()) {
                 (ResultPayload::Ire(av), ResultPayload::Ire(bv))
@@ -468,8 +519,9 @@ impl IfaValue {
             IfaValue::Bool(b) => Ok(IfaShared::Bool(*b)),
             IfaValue::Null => Ok(IfaShared::Null),
             IfaValue::List(l) => {
-                let mut frozen_list = Vec::with_capacity(l.len());
-                for item in l.iter() {
+                let l_ref = l.borrow();
+                let mut frozen_list = Vec::with_capacity(l_ref.len());
+                for item in l_ref.iter() {
                     frozen_list.push(item.freeze()?);
                 }
                 Ok(IfaShared::List(frozen_list))
@@ -479,8 +531,9 @@ impl IfaValue {
                 Err(IfaError::Runtime("Cannot freeze Set".into()))
             }
             IfaValue::Map(m) => {
+                let m_ref = m.borrow();
                 let mut frozen_map = HashMap::new();
-                for (k, v) in m.iter() {
+                for (k, v) in m_ref.iter() {
                     frozen_map.insert(k.as_str().into(), v.freeze()?);
                 }
                 Ok(IfaShared::Map(frozen_map))
@@ -514,7 +567,7 @@ impl std::hash::Hash for IfaValue {
                 }
             }
             IfaValue::Str(s) => s.hash(state),
-            IfaValue::List(l) => l.hash(state),
+            IfaValue::List(l) => l.borrow().hash(state),
             IfaValue::Set(s) => {
                 // Sum of element hashes — order-independent, matches structural contains().
                 let mut combined = 0u64;
@@ -528,7 +581,7 @@ impl std::hash::Hash for IfaValue {
             IfaValue::Map(m) => {
                 // Sum of (key_hash XOR value_hash) — order-independent, matches structural eq.
                 let mut combined = 0u64;
-                for (k, v) in m.iter() {
+                for (k, v) in m.borrow().iter() {
                     let mut h = std::collections::hash_map::DefaultHasher::new();
                     k.hash(&mut h);
                     let kv = h.finish();
@@ -677,12 +730,12 @@ impl Serialize for IfaValue {
             IfaValue::Float(f) => IfaValueSurrogate::Float(*f),
             IfaValue::Str(s) => IfaValueSurrogate::Str(s.to_string()),
             IfaValue::List(l) => {
-                let inner = l.iter().cloned().collect();
+                let inner = l.borrow().iter().cloned().collect();
                 IfaValueSurrogate::List(inner)
             }
             IfaValue::Map(m) => {
                 let mut inner = HashMap::new();
-                for (k, v) in m.iter() {
+                for (k, v) in m.borrow().iter() {
                     inner.insert(k.to_string(), v.clone());
                 }
                 IfaValueSurrogate::Map(inner)
