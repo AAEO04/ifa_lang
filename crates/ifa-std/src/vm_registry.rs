@@ -145,7 +145,8 @@ impl StdRegistry {
             0x03 => "pid",
             0x04 => "is_alive",
             0x05 => "fipamo",
-            0x06 => "pada_si"
+            0x06 => "pada_si",
+            0x07 => "sun_ms"
         },
         domain 2 => self.dispatch_iwori, {
             0x01 => "sise",
@@ -899,6 +900,12 @@ impl StdRegistry {
                 self.require(&Ofun::Time, "Oyeku.sun")?;
                 let seconds = args.first().map(extract_num).unwrap_or(0.0);
                 oyeku.sun(seconds);
+                Ok(IfaValue::null())
+            }
+            "sun_ms" | "sleep_ms" => {
+                self.require(&Ofun::Time, "Oyeku.sun_ms")?;
+                let ms = args.first().and_then(as_int).unwrap_or(0).max(0) as u64;
+                std::thread::sleep(std::time::Duration::from_millis(ms));
                 Ok(IfaValue::null())
             }
             "duro" | "stop" => {

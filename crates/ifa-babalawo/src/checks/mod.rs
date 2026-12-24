@@ -963,4 +963,82 @@ mod tests {
             ok_baba.diagnostics
         );
     }
+
+    #[test]
+    fn test_unused_future_warns_when_not_awaited() {
+        let bad = ifa_parser::parse("Osa.sun(100);\n").expect("should parse");
+        let bad_baba = check_program(&bad, "unused_future.ifa");
+        assert!(
+            bad_baba
+                .diagnostics
+                .iter()
+                .any(|d| d.error.code == "UNUSED_FUTURE"),
+            "bare Osa.sun(100); should trigger UNUSED_FUTURE: {:?}",
+            bad_baba.diagnostics
+        );
+
+        let ok = ifa_parser::parse("Osa.duro(Osa.sun(100));\nayanmo f = Osa.sun(50);\n")
+            .expect("should parse");
+        let ok_baba = check_program(&ok, "awaited_future.ifa");
+        assert!(
+            !ok_baba
+                .diagnostics
+                .iter()
+                .any(|d| d.error.code == "UNUSED_FUTURE"),
+            "awaited/bound futures should not trigger UNUSED_FUTURE: {:?}",
+            ok_baba.diagnostics
+        );
+
+        let diag = bad_baba
+            .diagnostics
+            .iter()
+            .find(|d| d.error.code == "UNUSED_FUTURE")
+            .expect("expected UNUSED_FUTURE diagnostic");
+        assert!(
+            diag.error.message.contains("Osa.duro") && diag.error.message.contains("daro ese"),
+            "unexpected UNUSED_FUTURE hint: {}",
+            diag.error.message
+        );
+    }
+
+    #[test]
+    fn test_actor_boundary_gate_scalars_handles_and_send_alias() {
+        let ok_src = r#"
+            ayanmo ms: Int = 50;
+            ayanmo f = Osa.sun(ms);
+            Osa.duro(f);
+            ayanmo payload = [1, 2];
+            ayanmo actor = "worker";
+            Osa.send(actor, yanda payload);
+        "#;
+        let ok_prog = ifa_parser::parse(ok_src).expect("should parse");
+        let ok_baba = check_program(&ok_prog, "actor_ok.ifa");
+        assert!(
+            !ok_baba
+                .diagnostics
+                .iter()
+                .any(|d| d.error.code == "EXPLICIT_MOVE_REQUIRED"),
+            "scalar Int, handle arg, and yanda send should not trigger EXPLICIT_MOVE_REQUIRED: {:?}",
+            ok_baba.diagnostics
+        );
+
+        let bad_src = r#"
+            ayanmo payload = [1, 2];
+            ayanmo actor = "worker";
+            Osa.send(actor, payload);
+        "#;
+        let bad_prog = ifa_parser::parse(bad_src).expect("should parse");
+        let bad_baba = check_program(&bad_prog, "actor_bad.ifa");
+        let err = bad_baba
+            .diagnostics
+            .iter()
+            .find(|d| d.error.code == "EXPLICIT_MOVE_REQUIRED")
+            .expect("non-yanda Osa.send payload should trigger EXPLICIT_MOVE_REQUIRED");
+        assert!(
+            err.error.message.contains("'yanda' (or 'free')")
+                && !err.error.message.contains("'move'"),
+            "error message should suggest 'yanda' (or 'free'): {}",
+            err.error.message
+        );
+    }
 }

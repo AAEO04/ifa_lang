@@ -217,6 +217,8 @@ pub struct IfaVM {
     /// Async task queue (cooperative scheduler)
     #[serde(skip)]
     task_queue: VecDeque<Task>,
+    /// Nesting depth inside `run_task_slice` (>0 means we are executing a spawned task).
+    task_depth: usize,
 
     /// H2: Process-wide actor handle registry. Shared across VM + spawned actors.
     #[serde(skip)]
@@ -463,6 +465,7 @@ impl IfaVM {
             ticks: 0,
             ikin: Ikin::new(),
             task_queue: VecDeque::new(),
+            task_depth: 0,
             actor_table: ActorTable::new(),
             module: ModuleState {
                 imported: std::collections::HashSet::new(),
@@ -550,6 +553,7 @@ impl IfaVM {
             ticks: 0,
             ikin: Ikin::new(),
             task_queue: VecDeque::new(),
+            task_depth: 0,
             actor_table: ActorTable::new(),
             module: ModuleState {
                 imported: std::collections::HashSet::new(),
@@ -949,9 +953,27 @@ impl IfaVM {
             Err(err) => return Err(err),
         };
 
+        let mut stalled_polls: usize = 0;
         loop {
+            let seen_gen = ifa_types::value_union::native_future_generation();
+            let before_len = self.task_queue.len();
             match self.poll_one_task(bytecode) {
-                Ok(true) => continue,
+                Ok(true) => {
+                    if self.task_queue.len() < before_len {
+                        stalled_polls = 0;
+                    } else {
+                        stalled_polls += 1;
+                        if stalled_polls >= self.task_queue.len().max(1) {
+                            stalled_polls = 0;
+                            #[cfg(not(target_arch = "wasm32"))]
+                            ifa_types::value_union::wait_native_future_since(
+                                seen_gen,
+                                Some(std::time::Duration::from_millis(2)),
+                            );
+                        }
+                    }
+                    continue;
+                }
                 Ok(false) => break,
                 Err(IfaError::Yielded) => {
                     #[cfg(feature = "std")]
@@ -1662,6 +1684,17 @@ impl IfaVM {
         task: &mut Task,
         bytecode: &Bytecode,
     ) -> IfaResult<Option<IfaValue>> {
+        self.task_depth += 1;
+        let res = self.run_task_slice_inner(task, bytecode);
+        self.task_depth -= 1;
+        res
+    }
+
+    fn run_task_slice_inner(
+        &mut self,
+        task: &mut Task,
+        bytecode: &Bytecode,
+    ) -> IfaResult<Option<IfaValue>> {
         self.swap_task_state(task);
 
         if !task.started {
@@ -1781,43 +1814,83 @@ impl IfaVM {
         bytecode: &Bytecode,
     ) -> IfaResult<IfaValue> {
         match val {
-            IfaValue::Future(cell) => loop {
-                let ready = {
-                    let state = cell
-                        .read()
-                        .map_err(|_| IfaError::Runtime("Future lock poisoned".into()))?;
-                    match &*state {
-                        ifa_types::value_union::FutureState::Ready(v) => Some(v.clone()),
-                        ifa_types::value_union::FutureState::Pending => None,
+            IfaValue::Future(cell) => {
+                let mut stalled_polls: usize = 0;
+                loop {
+                    let seen_gen = ifa_types::value_union::native_future_generation();
+                    let ready = {
+                        let state = cell
+                            .read()
+                            .map_err(|_| IfaError::Runtime("Future lock poisoned".into()))?;
+                        match &*state {
+                            ifa_types::value_union::FutureState::Ready(v) => Some(v.clone()),
+                            ifa_types::value_union::FutureState::Pending => None,
+                        }
+                    };
+                    if let Some(v) = ready {
+                        return Ok(v);
                     }
-                };
-                if let Some(v) = ready {
-                    return Ok(v);
+                    if self.task_depth > 0 {
+                        return Err(IfaError::Yielded);
+                    }
+                    let before_len = self.task_queue.len();
+                    if !self.poll_one_task(bytecode)? {
+                        return Err(IfaError::Runtime(
+                            "Future pending with no runnable tasks".into(),
+                        ));
+                    }
+                    if self.task_queue.len() < before_len {
+                        stalled_polls = 0;
+                    } else {
+                        stalled_polls += 1;
+                        if stalled_polls >= self.task_queue.len().max(1) {
+                            stalled_polls = 0;
+                            #[cfg(not(target_arch = "wasm32"))]
+                            ifa_types::value_union::wait_native_future_since(
+                                seen_gen,
+                                Some(std::time::Duration::from_millis(2)),
+                            );
+                        }
+                    }
                 }
-                if !self.poll_one_task(bytecode)? {
-                    return Err(IfaError::Runtime(
-                        "Future pending with no runnable tasks".into(),
-                    ));
+            }
+            IfaValue::NativeFuture(cell) => {
+                let mut stalled_polls: usize = 0;
+                loop {
+                    let seen_gen = ifa_types::value_union::native_future_generation();
+                    let resolved = {
+                        let state = cell
+                            .read()
+                            .map_err(|_| IfaError::Runtime("Native future lock poisoned".into()))?;
+                        state.try_resolve()
+                    };
+                    if let Some(result) = resolved {
+                        return result.map_err(IfaError::Runtime);
+                    }
+                    if self.task_depth > 0 {
+                        return Err(IfaError::Yielded);
+                    }
+                    let before_len = self.task_queue.len();
+                    if !self.poll_one_task(bytecode)? {
+                        #[cfg(target_arch = "wasm32")]
+                        return Err(IfaError::Yielded);
+                        #[cfg(not(target_arch = "wasm32"))]
+                        ifa_types::value_union::wait_native_future_since(seen_gen, None);
+                    } else if self.task_queue.len() < before_len {
+                        stalled_polls = 0;
+                    } else {
+                        stalled_polls += 1;
+                        if stalled_polls >= self.task_queue.len().max(1) {
+                            stalled_polls = 0;
+                            #[cfg(not(target_arch = "wasm32"))]
+                            ifa_types::value_union::wait_native_future_since(
+                                seen_gen,
+                                Some(std::time::Duration::from_millis(2)),
+                            );
+                        }
+                    }
                 }
-            },
-            IfaValue::NativeFuture(cell) => loop {
-                let seen_gen = ifa_types::value_union::native_future_generation();
-                let resolved = {
-                    let state = cell
-                        .read()
-                        .map_err(|_| IfaError::Runtime("Native future lock poisoned".into()))?;
-                    state.try_resolve()
-                };
-                if let Some(result) = resolved {
-                    return result.map_err(IfaError::Runtime);
-                }
-                if !self.poll_one_task(bytecode)? {
-                    #[cfg(target_arch = "wasm32")]
-                    return Err(IfaError::Yielded);
-                    #[cfg(not(target_arch = "wasm32"))]
-                    ifa_types::value_union::wait_native_future_since(seen_gen, None);
-                }
-            },
+            }
             other => Err(IfaError::TypeError {
                 expected: "Future".into(),
                 got: other.type_name().into(),
@@ -2684,14 +2757,25 @@ impl IfaVM {
             }
 
             OpCode::Await => {
+                let instr_ip = *ip - 1;
                 let value = self.pop()?;
                 match value {
                     IfaValue::Future(_) | IfaValue::NativeFuture(_) => {
                         self.ctx.ip = *ip;
-                        let v = self.await_future(&value, bytecode)?;
-                        *ip = self.ctx.ip;
-                        *base_ptr = self.current_base_ptr();
-                        self.push(v)?;
+                        match self.await_future(&value, bytecode) {
+                            Ok(v) => {
+                                *ip = self.ctx.ip;
+                                *base_ptr = self.current_base_ptr();
+                                self.push(v)?;
+                            }
+                            Err(IfaError::Yielded) if self.task_depth > 0 => {
+                                self.push(value)?;
+                                self.ctx.ip = instr_ip;
+                                *ip = instr_ip;
+                                return Err(IfaError::Yielded);
+                            }
+                            Err(e) => return Err(e),
+                        }
                     }
                     other => {
                         return Err(IfaError::TypeError {
@@ -2703,6 +2787,7 @@ impl IfaVM {
             }
 
             OpCode::CallOdu => {
+                let instr_ip = *ip - 1;
                 let domain_id = Self::read_u8_at(bytecode, ip)?;
                 let idx = Self::read_u16_at(bytecode, ip)? as usize;
                 let method_name = bytecode.strings.get(idx).cloned().ok_or_else(|| {
@@ -2716,17 +2801,33 @@ impl IfaVM {
                     args.push(self.pop()?);
                 }
                 args.reverse();
+                let saved_args = (self.task_depth > 0).then(|| args.clone());
 
                 self.ctx.ip = *ip;
-                let result = self.call_registry(domain_id, &method_name, args, bytecode)?;
-                *ip = self.ctx.ip;
-                *base_ptr = self.current_base_ptr();
-                self.push(result)?;
+                match self.call_registry(domain_id, &method_name, args, bytecode) {
+                    Ok(result) => {
+                        *ip = self.ctx.ip;
+                        *base_ptr = self.current_base_ptr();
+                        self.push(result)?;
+                    }
+                    Err(IfaError::Yielded) if self.task_depth > 0 => {
+                        if let Some(restored) = saved_args {
+                            for a in restored {
+                                self.push(a)?;
+                            }
+                        }
+                        self.ctx.ip = instr_ip;
+                        *ip = instr_ip;
+                        return Err(IfaError::Yielded);
+                    }
+                    Err(e) => return Err(e),
+                }
             }
 
             // E6: CallOduFast — statically resolved dispatch; no string pool access.
             // Encoding: [domain_id: u8 | method_id_hi: u8 | method_id_lo: u8 | arity: u8]
             OpCode::CallOduFast => {
+                let instr_ip = *ip - 1;
                 let domain_id = Self::read_u8_at(bytecode, ip)?;
                 let method_id_hi = Self::read_u8_at(bytecode, ip)?;
                 let method_id_lo = Self::read_u8_at(bytecode, ip)?;
@@ -2738,12 +2839,27 @@ impl IfaVM {
                     args.push(self.pop()?);
                 }
                 args.reverse();
+                let saved_args = (self.task_depth > 0).then(|| args.clone());
 
                 self.ctx.ip = *ip;
-                let result = self.call_registry_fast(domain_id, method_id, args, bytecode)?;
-                *ip = self.ctx.ip;
-                *base_ptr = self.current_base_ptr();
-                self.push(result)?;
+                match self.call_registry_fast(domain_id, method_id, args, bytecode) {
+                    Ok(result) => {
+                        *ip = self.ctx.ip;
+                        *base_ptr = self.current_base_ptr();
+                        self.push(result)?;
+                    }
+                    Err(IfaError::Yielded) if self.task_depth > 0 => {
+                        if let Some(restored) = saved_args {
+                            for a in restored {
+                                self.push(a)?;
+                            }
+                        }
+                        self.ctx.ip = instr_ip;
+                        *ip = instr_ip;
+                        return Err(IfaError::Yielded);
+                    }
+                    Err(e) => return Err(e),
+                }
             }
 
             OpCode::ParallelFor => {

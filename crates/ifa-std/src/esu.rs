@@ -190,7 +190,10 @@ impl Esu {
             Ok(g) => g,
             Err(poisoned) => poisoned.into_inner(),
         };
-        guard.all().iter().any(predicate)
+        guard
+            .all()
+            .iter()
+            .any(|cap| matches!(cap, Ofun::All) || predicate(cap))
     }
 }
 
@@ -264,5 +267,14 @@ mod tests {
             .check_and_record_odu(3, "Odi.si")
             .expect_err("Odi after Ose must violate runtime taboo");
         assert!(matches!(err, ifa_vm::error::IfaError::PermissionDenied(_)));
+    }
+
+    #[test]
+    fn test_allows_any_with_ofun_all() {
+        let mut caps = CapabilitySet::default();
+        caps.grant_all();
+        let esu = Esu::new(caps);
+
+        assert!(esu.allows_any(|cap| matches!(cap, Ofun::Network { .. })));
     }
 }

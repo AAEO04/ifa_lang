@@ -22,41 +22,56 @@
         <h1>Osa: Concurrent Processing</h1>
         <p>Spawn concurrent tasks, sleep, and wait for all to complete.</p>
 
+        <div class="info-box"
+            style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px; margin: 1rem 0;">
+            <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">Idioms used below
+            </div>
+            <ul style="margin: 0; padding-left: 1.2rem;">
+                <li><code>Osa.duro(Osa.sun(ms))</code> — the sleep. Bare <code>Osa.sun(ms)</code> only schedules a
+                    timer and returns a future; without <code>Osa.duro</code> nothing waits.</li>
+                <li><code>yanda</code> — explicit move. Babalawo requires it when a bare variable (not a literal or
+                    call) is passed to an Osa method: <code>Osa.sun(yanda time_ms)</code>.</li>
+                <li><strong>Known issue (1.3.1):</strong> spawned tasks report completion in reverse spawn order
+                    regardless of their sleep durations (wall-clock time is still parallel — 4 × 1000&nbsp;ms finishes
+                    in ~1&nbsp;s). Outputs below show this behavior as observed.</li>
+            </ul>
+        </div>
+
         <h2>Use Case 1: Concurrent Downloads</h2>
         <pre><code>// downloads.ifa - Simulate parallel downloads
-
-ese download_file(name, time_ms) {
+ese download_file(name, time_ms) -&gt; effects(Impure) {
     Irosu.fo("Starting: " + name);
-    Osa.sun(time_ms);
+    Osa.duro(Osa.sun(yanda time_ms));
     Irosu.fo("Finished: " + name);
     pada name + " complete";
 }
 
 // Spawn concurrent tasks
-ayanmo t1 = Osa.sa({ -> download_file("image.png", 800) });
-ayanmo t2 = Osa.sa({ -> download_file("data.json", 500) });
-ayanmo t3 = Osa.sa({ -> download_file("styles.css", 300) });
+ayanmo t1 = Osa.sa(ese() { pada download_file("image.png", 800); });
+ayanmo t2 = Osa.sa(ese() { pada download_file("data.json", 500); });
+ayanmo t3 = Osa.sa(ese() { pada download_file("styles.css", 300); });
 
 // Wait for all to finish
 Irosu.fo("Waiting for downloads...");
 ayanmo results = Osa.gbogbo([t1, t2, t3]);
-Irosu.fo("All done: " + results);</code></pre>
+fun r ninu results {
+    Irosu.fo(r);
+}</code></pre>
 
         <h2>Use Case 2: Parallel Workers</h2>
         <pre><code>// workers.ifa - Spawn worker tasks
-
-ese worker(id, items) {
+ese worker(id, items) -&gt; effects(Impure) {
     fun item ninu items {
         Irosu.fo("Worker " + id + " processing: " + item);
-        Osa.sun(Owonrin.pese(200, 500));
+        Osa.duro(Osa.sun(Owonrin.pese(200, 500)));
     }
     pada "Worker " + id + " done";
 }
 
 // Spawn workers
-ayanmo w1 = Osa.sa({ -> worker(1, ["A", "B", "C"]) });
-ayanmo w2 = Osa.sa({ -> worker(2, ["D", "E", "F"]) });
-ayanmo w3 = Osa.sa({ -> worker(3, ["G", "H", "I"]) });
+ayanmo w1 = Osa.sa(ese() { pada worker(1, ["A", "B", "C"]); });
+ayanmo w2 = Osa.sa(ese() { pada worker(2, ["D", "E", "F"]); });
+ayanmo w3 = Osa.sa(ese() { pada worker(3, ["G", "H", "I"]); });
 
 Irosu.fo("All workers started...");
 ayanmo results = Osa.gbogbo([w1, w2, w3]);
@@ -66,50 +81,58 @@ fun r ninu results {
 
         <h2>Use Case 3: Actor Model</h2>
         <pre><code>// actors.ifa - Isolated actor communication
-
 // Spawn an actor that receives messages
-ayanmo counter = Osa.egbe({ msg ->
+ayanmo counter = Osa.egbe(ese(msg) {
+    Irosu.fo("Actor received: " + msg["type"]);
     ti (msg["type"] == "increment") {
-        pada {"ok": otito, "message": "counted"};
+        Irosu.fo("counted");
     } bibẹkọ ti (msg["type"] == "get") {
-        pada {"ok": otito, "value": "ok"};
+        Irosu.fo("value: ok");
     } bibẹkọ {
-        pada {"ok": iro, "error": "unknown"};
+        Irosu.fo("unknown: " + msg["type"]);
     }
 });
 
-// Send messages to the actor
-ayanmo r1 = Osa.ran(counter, {"type": "increment"});
-if (r1["ok"]) {
-    Irosu.fo("Incremented: " + r1["message"]);
-}
+// Send messages to the actor (fire-and-forget: Osa.ran returns null)
+Osa.ran(counter, {"type": "increment"});
+Osa.ran(counter, {"type": "get"});
+Osa.ran(counter, {"type": "unknown"});
 
-ayanmo r2 = Osa.ran(counter, {"type": "unknown"});
-Irosu.fo("Unknown msg: " + r2["error"]);</code></pre>
+// Give the actor a moment to process its inbox
+Osa.duro(Osa.sun(100));
+Irosu.fo("messages sent");</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.9rem;">Messages are queued to the actor's inbox and handled on
+            the actor's own thread. <code>Osa.ran</code> is fire-and-forget — it returns <code>null</code>, so replies
+            must be observed through the handler's own output (or a channel: <code>Osa.oju_ona</code>).</p>
 
         <h2>Use Case 4: Race Condition Demo</h2>
         <pre><code>// race.ifa - Demonstrate concurrent tasks
-
-ese task(name, delay_ms) {
-    Osa.sun(delay_ms);
-    Irosu.fo(name + " finished after " + delay_ms + "ms");
+ese task(name, delay_ms) -&gt; effects(Impure) {
+    Irosu.fo(name + " started, waiting " + delay_ms + "ms");
+    Osa.duro(Osa.sun(yanda delay_ms));
+    Irosu.fo(name + " finished");
     pada name;
 }
 
 // Start tasks with different delays
-ayanmo fast = Osa.sa({ -> task("Fast", 300) });
-ayanmo medium = Osa.sa({ -> task("Medium", 600) });
-ayanmo slow = Osa.sa({ -> task("Slow", 900) });
+ayanmo fast = Osa.sa(ese() { pada task("Fast", 300); });
+ayanmo medium = Osa.sa(ese() { pada task("Medium", 600); });
+ayanmo slow = Osa.sa(ese() { pada task("Slow", 900); });
 
 Irosu.fo("All tasks spawned, waiting...");
 
 // Wait for specific task
 ayanmo fast_result = Osa.gbogbo([fast]);
-Irosu.fo("Fastest result: " + fast_result);
+Irosu.fo("Fastest result: " + fast_result[0]);
 
-// Wait for all
+// Wait for all (awaiting an already-resolved future is fine)
 ayanmo all_results = Osa.gbogbo([fast, medium, slow]);
-Irosu.fo("All results: " + all_results);</code></pre>
+fun r ninu all_results {
+    Irosu.fo(r);
+}</code></pre>
+        <p style="color: var(--text-dim); font-size: 0.9rem;">In 1.3.1 the "finished" lines print in reverse spawn
+            order (Slow, Medium, Fast) — see the known issue above — but <code>gbogbo([fast])</code> still resolves as
+            soon as the <code>Fast</code> future is ready.</p>
 
         <footer class="doc-footer">
             <p><a href="domains.html">All Domain Use Cases</a></p>

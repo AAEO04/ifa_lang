@@ -29,14 +29,17 @@
         <div class="step">
             <h2>Overview</h2>
             <p>This example shows how Ifá-Lang orchestrates cloud services using the <strong>Otura</strong> HTTP domain for API calls, <strong>Odi</strong> for configuration files, <strong>Osa</strong> for concurrent operations, and <strong>Oyeku</strong> for process lifecycle.</p>
+            <p style="color: var(--text-dim);">Run it from the directory where the log files should be written — <code>Odi.ko</code> does not create missing directories:</p>
+            <pre><code>ifa run --allow-net example.com --allow-write . cloud.ifa</code></pre>
+            <p style="color: var(--text-dim); font-size: 0.9rem;">Note: <code>--allow-all</code> does not satisfy Otura's network gate — grant <code>--allow-net</code> explicitly.</p>
         </div>
 
         <div class="step">
             <h2>Domains Used</h2>
             <ul>
-                <li><strong>Otura</strong> - HTTP GET/POST to cloud APIs (requires `backend`)</li>
-                <li><strong>Odi</strong> - File read/write for config, secrets, logs</li>
-                <li><strong>Osa</strong> - Concurrent cloud calls via spawn/fork</li>
+                <li><strong>Otura</strong> - HTTP GET/POST to cloud APIs (requires <code>--allow-net</code>)</li>
+                <li><strong>Odi</strong> - File read/write for config, secrets, logs (requires <code>--allow-write</code>)</li>
+                <li><strong>Osa</strong> - Concurrent cloud calls via <code>Osa.sa</code> (spawn) and <code>Osa.gbogbo</code> (await all)</li>
                 <li><strong>Irosu</strong> - Deployment logging</li>
                 <li><strong>Oyeku</strong> - Exit on failure</li>
             </ul>
@@ -48,28 +51,27 @@
                 <div class="code-header">
                     <span class="code-title">Concurrent Health Checks</span>
                 </div>
-                <pre><code>ese check_health(service, url) {
+                <pre><code>ese check_health(service, url) -&gt; effects(Impure) {
     ayanmo result = Otura.gba(url);
     ayanmo log = service + ": " + result;
-    Odi.ko("logs/" + service + ".log", log + "\n");
+    Odi.ko(service + "-health.log", log + "\n");
     pada log;
 }
 
-ese check_all() {
-    ayanmo services = ["api", "db", "cache", "worker"];
+ese check_all() -&gt; effects(Impure) {
     ayanmo urls = [
-        "https://api.example.com/health",
-        "https://db.example.com/health",
-        "https://cache.example.com/health",
-        "https://worker.example.com/health"
+        "https://example.com/api/health",
+        "https://example.com/db/health",
+        "https://example.com/cache/health",
+        "https://example.com/worker/health"
     ];
 
-    // Concurrent health checks
+    // Concurrent health checks: spawn each check, then await all
     ayanmo results = Osa.gbogbo([
-        { -> check_health("api", urls[0]) },
-        { -> check_health("db", urls[1]) },
-        { -> check_health("cache", urls[2]) },
-        { -> check_health("worker", urls[3]) }
+        Osa.sa(ese() { pada check_health("api", urls[0]); }),
+        Osa.sa(ese() { pada check_health("db", urls[1]); }),
+        Osa.sa(ese() { pada check_health("cache", urls[2]); }),
+        Osa.sa(ese() { pada check_health("worker", urls[3]); })
     ]);
 
     fun r ninu results {
@@ -87,7 +89,7 @@ check_all();</code></pre>
                 <div class="code-header">
                     <span class="code-title">Cloud Configuration</span>
                 </div>
-                <pre><code>ese load_cloud_config() {
+                <pre><code>ese load_cloud_config() -&gt; effects(Impure) {
     ayanmo config_file = "cloud/config.json";
     ti (Odi.wa(config_file)) {
         pada Odi.ka(config_file);
@@ -96,11 +98,11 @@ check_all();</code></pre>
     Oyeku.jade(1);
 }
 
-ese deploy_service(name, version) {
-    ayanmo url = "https://deploy.example.com/services";
-    ayanmo payload = "name=" + name + "&version=" + version;
+ese deploy_service(name, version) -&gt; effects(Impure) {
+    ayanmo url = "https://example.com/deploy/services";
+    ayanmo payload = "name=" + name + "&amp;version=" + version;
     ayanmo response = Otura.ran(url, payload);
-    Odi.ko("deployments/" + name + ".log", response);
+    Odi.ko(name + "-deploy.log", response);
     Irosu.fo("Deployed " + name + " v" + version);
 }
 

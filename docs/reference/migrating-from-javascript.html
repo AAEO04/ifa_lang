@@ -118,7 +118,7 @@ fn multiply(a, b) {
 }
 
 // Closures (use instead of arrow functions)
-ayanmo double = { x -> x * 2 };</code></pre>
+ayanmo double = ese(x) { pada x * 2; };</code></pre>
                 </div>
             </div>
 
@@ -242,15 +242,16 @@ console.log(add5(3));</code></pre>
                     <div class="code-header">
                         <span class="code-title">Ifa-Lang</span>
                     </div>
-                    <pre><code>// Closure syntax: { args -> expr }
-ayanmo add = { x, y -> x + y };
+                    <pre><code>// Closure syntax: ese(args) { … } (also fn(args) { … })
+ayanmo add = ese(x, y) { pada x + y; };
+ayanmo result = add(5, 3);   // 8
 
 // Closure with captured environment
 ese make_adder(x) {
-    pada { y -> x + y };
+    pada ese(y) { pada x + y; };
 }
 ayanmo add5 = make_adder(5);
-Irosu.fo(add5(3));</code></pre>
+Irosu.fo(add5(3));   // 8</code></pre>
                 </div>
             </div>
         </div>
@@ -300,13 +301,13 @@ Ogunda.fi(numbers, 6);       // push
 ayanmo popped = Ogunda.mu(numbers);  // pop
 
 // Map over list
-ayanmo doubled = Ogunda.yi_pada(numbers, { x -> x * 2 });
+ayanmo doubled = Ogunda.yi_pada(numbers, ese(x) { pada x * 2; });
 
 // Filter
-ayanmo evens = Ogunda.yan(numbers, { x -> x % 2 == 0 });
+ayanmo evens = Ogunda.yan(numbers, ese(x) { pada x % 2 == 0; });
 
-// Reduce
-ayanmo sum = Ogunda.seku(numbers, { acc, n -> acc + n }, 0);</code></pre>
+// Reduce (fold): seku(list, initial, closure)
+ayanmo sum = Ogunda.seku(numbers, 0, ese(acc, n) { pada acc + n; });</code></pre>
                 </div>
             </div>
 
@@ -478,11 +479,12 @@ ayanmo response = Otura.gba('/api/data');  // get/fetch</code></pre>
 
             <h3>Arrow Functions vs Closures</h3>
             <div class="code-example">
-                <pre><code>// WRONG - pipe syntax not supported
+                <pre><code>// WRONG - arrow syntax not supported (parse error)
 numbers.map(|x| x * 2);
+ayanmo doubled = { x -> x * 2 };
 
-// CORRECT - brace syntax
-ayanmo doubled = Ogunda.yi_pada(numbers, { x -> x * 2 });</code></pre>
+// CORRECT - ese(...) closure
+ayanmo doubled = Ogunda.yi_pada(numbers, ese(x) { pada x * 2; });</code></pre>
             </div>
 
             <h3>No C-Style For Loops</h3>
@@ -503,7 +505,7 @@ fun i ninu items {
 ayanmo result = numbers.map(fn).filter(fn);
 
 // CORRECT - use domain functions
-ayanmo result = Ogunda.yan(Ogunda.yi_pada(numbers, { x -> x * 2 }), { x -> x > 5 });</code></pre>
+ayanmo result = Ogunda.yan(Ogunda.yi_pada(numbers, ese(x) { pada x * 2; }), ese(x) { pada x &gt; 5; });</code></pre>
             </div>
 
             <h3>No Template Literals</h3>

@@ -173,6 +173,7 @@ pub fn validate_bytecode(bytecode: &[u8]) -> Result<(), ErrorCode> {
 }
 
 /// Walk instruction boundaries and return every decoded `OpCode` in `bytecode`.
+#[cfg(feature = "alloc")]
 pub fn collect_opcodes(bytecode: &[u8]) -> Result<Vec<OpCode>, ErrorCode> {
     let mut ip = 0;
     let len = bytecode.len();

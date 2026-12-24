@@ -1,6 +1,8 @@
 //! Phase 3 Embedded Tests: `IFAE` Flash String Pool (`Ikin`), `Serial` Diagnostics,
 //! `StoreLocal` Overflow Guard, Unified Host MMIO Bus, and `EmbeddedGrant` Peripheral Isolation.
 
+#![cfg(all(feature = "esp32", feature = "stm32", feature = "rp2040"))]
+
 use ifa_bytecode::OpCode;
 use ifa_bytecode::embedded::{EMBEDDED_MAGIC, EmbeddedGrant};
 use ifa_embedded::embedded_ikin::{EmbeddedIkin, EmbeddedImage};

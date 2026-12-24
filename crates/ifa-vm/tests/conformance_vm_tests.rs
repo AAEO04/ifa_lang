@@ -1707,3 +1707,77 @@ fn conformance_vm_daro_async_tasks_drain_before_completion() {
         .expect("async drain failed");
     assert!(vm.globals().values.contains(&Some(IfaValue::int(42))));
 }
+
+#[test]
+fn conformance_vm_jowo_timed_yield_sleeps() {
+    let src = r#"
+    jowo 80;
+    pada 1;
+    "#;
+    let ast = parse(src).expect("parse failed");
+    let bytecode = Compiler::new("jowo_sleep")
+        .compile(&ast)
+        .expect("compile failed");
+
+    let mut registry = ifa_std::vm_registry::StdRegistry::new();
+    let mut caps = ifa_types::capability::CapabilitySet::new();
+    caps.grant(ifa_types::capability::Ofun::Time);
+    registry.set_capabilities(caps);
+
+    let mut vm = IfaVM::new().with_registry(Box::new(registry));
+    let start = std::time::Instant::now();
+    let res = vm
+        .execute_to_completion(&bytecode)
+        .expect("jowo timed yield failed");
+    assert_eq!(res, IfaValue::int(1));
+    assert!(
+        start.elapsed() >= std::time::Duration::from_millis(60),
+        "jowo 80 should sleep ~80ms, elapsed {:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn conformance_vm_daro_async_tasks_shortest_first_completion() {
+    let src = r#"
+    ayanmo order = [];
+    daro ese slow() -> effects(Impure, Async) {
+        reti Osa.sun(250);
+        Ogunda.fi(order, "slow");
+        pada 1;
+    }
+    daro ese fast() -> effects(Impure, Async) {
+        reti Osa.sun(30);
+        Ogunda.fi(order, "fast");
+        pada 2;
+    }
+    slow();
+    fast();
+    pada 0;
+    "#;
+    let ast = parse(src).expect("parse failed");
+    let bytecode = Compiler::new("daro_shortest_first")
+        .compile(&ast)
+        .expect("compile failed");
+
+    let mut registry = ifa_std::vm_registry::StdRegistry::new();
+    let mut caps = ifa_types::capability::CapabilitySet::new();
+    caps.grant(ifa_types::capability::Ofun::Time);
+    registry.set_capabilities(caps);
+
+    let mut vm = IfaVM::new().with_registry(Box::new(registry));
+    let _ = vm
+        .execute_to_completion(&bytecode)
+        .expect("async shortest-first failed");
+    let order = vm
+        .globals()
+        .values
+        .iter()
+        .flatten()
+        .find(|v| matches!(v, IfaValue::List(_)))
+        .expect("expected order list global");
+    assert_eq!(
+        order,
+        &IfaValue::list(vec![IfaValue::str("fast"), IfaValue::str("slow"),])
+    );
+}

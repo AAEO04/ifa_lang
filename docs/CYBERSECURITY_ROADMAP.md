@@ -9,12 +9,13 @@ This roadmap tracks concrete security hardening items grounded in `crates/` and 
 - **External `IFAPACK` trust root:** Added `ifa pack --emit-pub`, `ifa pack-verify --trust-key`, and runtime `IFA_PACK_TRUST_KEY` enforcement in `crates/ifa-cli/src/main.rs`.
 - **Parser & Babalawo nesting caps:** Bounded recursion depth (`256`) in `ifa-parser` and `ifa-babalawo` to prevent stack-overflow DoS on untrusted inputs.
 - **Governed embeddings:** Shipped `crates/ifa-sdk`, `crates/ifa-py`, and `ifa-wasm::run_governed` exposing explicit grants, fuel, and witness receipts.
+- **Àṣẹ capability certificate chains:** Implemented `AseCert` signed `{issuer_key, subject_key, capabilities, odu_grid, deny_grid, fuel_slice, expiry_unix_secs, parent_hash}` chains with `MAX_ASE_CHAIN_LEN` bound, `ifa cert {keygen, mint, delegate, verify}`, `ifa pack --cert-chain`, and load-time verification in `ifa` and `ifa-runner-core`.
 
 ## Phase 1 — Bytecode & Policy Integrity
 
 1. **Versioned `.ifab` / `WitnessLog` / `IFAPACK` format milestone:** Introduce an explicit format version header and compatibility checks across `.ifab`, `WitnessLog`, and `PackManifest` before adding `BytecodeFnData.frame_size` or ISA changes.
 2. **Bytecode slot validation (`frame_size`):** Validate local-slot indices statically in `ifa-bytecode` / `ifa-types` and pre-reserve frame slots on call entry.
-3. **Àṣẹ capability certificate chains:** Implement signed `{subject_key, grid, deny_mask, fuel_slice, expiry, parent_hash}` delegation chains verified at load time.
+3. **Source-to-sink taint / provenance checking in `ifa-babalawo` (planned):** Track `Unverified` inputs from untrusted sources (`Irosu.gbo`, `Otura.gba`, `Ogbe.ayika`, host/AI outputs) and flag unvalidated flows into sensitive sinks (`Ogunda.sise`, `Odi` paths, `Otura` egress) without changing VM opcodes.
 
 ## Phase 2 — Fuzzing & Differential Hardening
 

@@ -32,8 +32,11 @@
             </div>
         </div>
 
-        <h2>Defining Functions (isọdálẹ)</h2>
-        <p>Use <code>isọdálẹ</code> (Yoruba: "definition") or <code>fn</code> to define functions:</p>
+        <h2>Defining Functions (ese)</h2>
+        <p>Use <code>ese</code> (also <code>ẹsẹ</code>, <code>fn</code>, <code>function</code>,
+            <code>def</code>) to define a function. If the body calls an effectful function such as
+            <code>Irosu.fo</code>, the definition must declare <code>-&gt; effects(Impure)</code> —
+            Babalawo rejects it otherwise.</p>
 
         <div class="code-example">
             <div class="code-header">
@@ -43,14 +46,14 @@
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>isọdálẹ greet(name) {
+            <pre class="code-yoruba"><code>ese greet(name) -&gt; effects(Impure) {
     Irosu.fo("Hello, " + name + "!");
 }
 
 // Calling a function
 greet("Ifá");
 greet("Ọba");</code></pre>
-            <pre class="code-english"><code>fn greet(name) {
+            <pre class="code-english"><code>fn greet(name) -&gt; effects(Impure) {
     Irosu.println("Hello, " + name + "!");
 }
 
@@ -59,8 +62,19 @@ greet("Ifá");
 greet("Ọba");</code></pre>
         </div>
 
+        <div class="info-box"
+            style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">
+            <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">Effects Note
+            </div>
+            <p style="margin: 0;">A pure function (only arithmetic, <code>pada</code>, etc.) needs no declaration:
+                <code>ese add(a, b) { pada a + b; }</code> is valid as-is. Any call with side effects
+                (<code>Irosu.fo</code>, file I/O, …) requires <code>-&gt; effects(Impure)</code>.</p>
+        </div>
+
         <h2>Return Values</h2>
-        <p>Functions return the last expression by default:</p>
+        <p>Return explicitly with <code>pada</code>. A bare last expression does <strong>not</strong>
+            become the return value — it must be a statement ending in <code>;</code>, and without
+            <code>pada</code> the function returns <code>null</code>.</p>
 
         <div class="code-example">
             <div class="code-header">
@@ -70,12 +84,12 @@ greet("Ọba");</code></pre>
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>isọdálẹ add(a, b) {
-    a + b
+            <pre class="code-yoruba"><code>ese add(a, b) {
+    pada a + b;
 }
 
-isọdálẹ square(x) {
-    x * x
+ese square(x) {
+    pada x * x;
 }
 
 ayanmo sum = add(5, 3);     // 8
@@ -83,11 +97,11 @@ ayanmo sq = square(4);      // 16
 Irosu.fo("Sum: " + sum);     // Sum: 8
 Irosu.fo("Squared: " + sq); // Squared: 16</code></pre>
             <pre class="code-english"><code>fn add(a, b) {
-    a + b
+    pada a + b;
 }
 
 fn square(x) {
-    x * x
+    pada x * x;
 }
 
 let sum = add(5, 3);     // 8
@@ -97,7 +111,8 @@ Irosu.println("Squared: " + sq); // Squared: 16</code></pre>
         </div>
 
         <h2>Anonymous Functions (Closures)</h2>
-        <p>Use the Yoruba arrow <code>{ args -> body }</code> syntax:</p>
+        <p>Closures use the same <code>ese(args) { … }</code> form as named functions
+            (<code>fn(x) { … }</code> also works). Assign them to a variable or pass them inline:</p>
 
         <div class="code-example">
             <div class="code-header">
@@ -108,28 +123,28 @@ Irosu.println("Squared: " + sq); // Squared: 16</code></pre>
                 </div>
             </div>
             <pre class="code-yoruba"><code>// Anonymous function assigned to a variable
-ayanmo double = { x -> x * 2 };
+ayanmo double = ese(x) { pada x * 2; };
 
 Irosu.fo(double(5));  // 10
 
 // Passing a closure to a function
-isọdẹlẹ apply(fn, value) {
-    fn(value)
+ese apply(fn, value) {
+    pada fn(value);
 }
 
-ayanmo result = apply({ x -> x + 1 }, 10);
+ayanmo result = apply(ese(x) { pada x + 1; }, 10);
 Irosu.fo(result);  // 11</code></pre>
             <pre class="code-english"><code>// Anonymous function assigned to a variable
-let double = { x -> x * 2 };
+let double = fn(x) { pada x * 2; };
 
 Irosu.println(double(5));  // 10
 
 // Passing a closure to a function
-fn apply(fn, value) {
-    fn(value)
+fn apply(f, value) {
+    pada f(value);
 }
 
-let result = apply({ x -> x + 1 }, 10);
+let result = apply(fn(x) { pada x + 1; }, 10);
 Irosu.println(result);  // 11</code></pre>
         </div>
 
@@ -137,8 +152,9 @@ Irosu.println(result);  // 11</code></pre>
             style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">
             <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">Syntax Note
             </div>
-            <p style="margin: 0;">Ifá-Lang uses <code>{ args -> body }</code> for closures. The <code>-></code> arrow
-                separates parameters from the function body.</p>
+            <p style="margin: 0;">There is no arrow syntax. <code>{ x -&gt; x * 2 }</code> is a
+                <strong>parse error</strong> (<code>expected string</code> — the parser reads
+                <code>{ … }</code> as a map literal). Write <code>ese(x) { pada x * 2; }</code> instead.</p>
         </div>
 
         <h2>Closures Capturing Variables</h2>
@@ -151,13 +167,37 @@ Irosu.println(result);  // 11</code></pre>
                 </div>
             </div>
             <pre class="code-yoruba"><code>ayanmo multiplier = 3;
-ayanmo triple = { x -> x * multiplier };
+ayanmo triple = ese(x) { pada x * multiplier; };
 
 Irosu.fo(triple(5));  // 15</code></pre>
             <pre class="code-english"><code>let multiplier = 3;
-let triple = { x -> x * multiplier };
+let triple = fn(x) { pada x * multiplier; };
 
 Irosu.println(triple(5));  // 15</code></pre>
+        </div>
+
+        <h2>Returning Closures</h2>
+        <p>A function can return a closure that captures its parameters:</p>
+        <div class="code-example">
+            <div class="code-header">
+                <span class="code-title">make_adder</span>
+                <div class="lang-toggle">
+                    <button class="toggle-yoruba active" onclick="setLang('yoruba')">Yoruba</button>
+                    <button class="toggle-english" onclick="setLang('english')">English</button>
+                </div>
+            </div>
+            <pre class="code-yoruba"><code>ese make_adder(x) {
+    pada ese(y) { pada x + y; };
+}
+
+ayanmo add5 = make_adder(5);
+Irosu.fo(add5(3));  // 8</code></pre>
+            <pre class="code-english"><code>fn make_adder(x) {
+    pada fn(y) { pada x + y; };
+}
+
+let add5 = make_adder(5);
+Irosu.println(add5(3));  // 8</code></pre>
         </div>
 
         <h2>Default Parameter Values</h2>
@@ -169,48 +209,37 @@ Irosu.println(triple(5));  // 15</code></pre>
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>isọdẹlẹ greet(name, greeting = "Hello") {
-    Irosu.fo(greeting + ", " + name + "!")
+            <pre class="code-yoruba"><code>ese greet(name, greeting = "Hello") -&gt; effects(Impure) {
+    Irosu.fo(greeting + ", " + name + "!");
 }
 
 greet("Ifá");               // Hello, Ifá!
 greet("Ọba", "Ẹ kú àbọ̀");  // Ẹ kú àbọ̀, Ọba!</code></pre>
-            <pre class="code-english"><code>fn greet(name, greeting = "Hello") {
-    Irosu.println(greeting + ", " + name + "!")
+            <pre class="code-english"><code>fn greet(name, greeting = "Hello") -&gt; effects(Impure) {
+    Irosu.println(greeting + ", " + name + "!");
 }
 
 greet("Ifá");               // Hello, Ifá!
 greet("Ọba", "Welcome");    // Welcome, Ọba!</code></pre>
         </div>
 
-        <h2>Named Arguments</h2>
-        <div class="code-example">
-            <div class="code-header">
-                <span class="code-title">Named Arguments</span>
-                <div class="lang-toggle">
-                    <button class="toggle-yoruba active" onclick="setLang('yoruba')">Yoruba</button>
-                    <button class="toggle-english" onclick="setLang('english')">English</button>
-                </div>
+        <div class="info-box"
+            style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">
+            <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">Positional Only
             </div>
-            <pre class="code-yoruba"><code>isọdẹlẹ create_user(name, age, active = otito) {
-    Irosu.fo(name + " is " + age + " active:" + active)
-}
-
-create_user(active: iro, name: "Ifá", age: 1000);</code></pre>
-            <pre class="code-english"><code>fn create_user(name, age, active = true) {
-    Irosu.println(name + " is " + age + " active:" + active)
-}
-
-create_user(active: false, name: "Ifá", age: 1000);</code></pre>
+            <p style="margin: 0;">Arguments are positional. Named arguments such as
+                <code>greet(name: "Ọba", greeting: "Hi")</code> are a <strong>parse error</strong> in
+                1.3.1 — pass values in declaration order (or rely on defaults).</p>
         </div>
 
         <h2>What You Learned</h2>
         <ul style="margin-left: 2rem; color: var(--text-dim);">
-            <li>Defining functions with <code>isọdẹlẹ</code>/<code>fn</code></li>
-            <li>Implicit returns (last expression)</li>
-            <li>Closures with <code>{ args -> body }</code> syntax</li>
-            <li>Default parameter values</li>
-            <li>Named arguments</li>
+            <li>Defining functions with <code>ese</code> / <code>fn</code> (and <code>ẹsẹ</code>/<code>function</code>/<code>def</code>)</li>
+            <li>Declaring <code>-&gt; effects(Impure)</code> when the body has side effects</li>
+            <li>Returning values explicitly with <code>pada</code> (no implicit returns)</li>
+            <li>Closures with <code>ese(args) { … }</code> — no arrow syntax</li>
+            <li>Capturing outer variables and returning closures</li>
+            <li>Default parameter values (positional arguments only)</li>
         </ul>
 
         <div class="nav-buttons">

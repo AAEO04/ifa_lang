@@ -469,25 +469,34 @@ fn check_expression_inner(
             ctx.effect_checker
                 .check_call(&callee_effects, file, span.line, span.column);
 
-            // H1: Enforce explicit actor-boundary moves (Osa domain requires explicit move).
+            // H1: Enforce explicit actor-boundary moves on actor spawn / message send payloads.
             if call.domain == ifa_types::domain::OduDomain::Osa {
-                for (idx, arg) in call.args.iter().enumerate() {
-                    let is_payload = if call.method == "ran" || call.method == "post" {
-                        idx == 1
-                    } else {
-                        true
-                    };
-                    if is_payload
-                        && let ExprKind::Identifier(_) = &arg.kind
-                        && !crate::movement::is_copy_eligible(arg)
-                    {
-                        baba.error(
-                                    "EXPLICIT_MOVE_REQUIRED",
-                                    "Cannot pass non-scalar variable to actor boundary. Use 'yanda' (or 'move') to explicitly transfer ownership.",
-                                    file,
-                                    call.span.line,
-                                    call.span.column,
-                                );
+                let is_send = matches!(call.method.as_str(), "ran" | "send");
+                let is_spawn = matches!(call.method.as_str(), "ise" | "spawn" | "sa" | "bẹrẹ");
+                if is_send || is_spawn {
+                    for (idx, arg) in call.args.iter().enumerate() {
+                        let is_payload = if is_send { idx == 1 } else { true };
+                        let scalar_inferred = matches!(
+                            crate::checks::types::infer_expression_type(arg, ctx),
+                            Some(
+                                ifa_types::ast::TypeHint::Int
+                                    | ifa_types::ast::TypeHint::Float
+                                    | ifa_types::ast::TypeHint::Bool
+                            )
+                        );
+                        if is_payload
+                            && let ExprKind::Identifier(_) = &arg.kind
+                            && !crate::movement::is_copy_eligible(arg)
+                            && !scalar_inferred
+                        {
+                            baba.error(
+                                "EXPLICIT_MOVE_REQUIRED",
+                                "Cannot pass non-scalar variable to actor boundary. Use 'yanda' (or 'free') to explicitly transfer ownership.",
+                                file,
+                                call.span.line,
+                                call.span.column,
+                            );
+                        }
                     }
                 }
             }

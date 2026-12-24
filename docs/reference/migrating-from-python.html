@@ -192,7 +192,7 @@ nigba (x < 10) {
 }
 
 // No list comprehensions -- use Ogunda.yi_pada
-ayanmo squares = Ogunda.yi_pada(numbers, { n -> n * n });</code></pre>
+ayanmo squares = Ogunda.yi_pada(numbers, ese(n) { pada n * n; });</code></pre>
                 </div>
             </div>
 
@@ -254,16 +254,16 @@ print(add5(3))</code></pre>
                     <div class="code-header">
                         <span class="code-title">Ifa-Lang</span>
                     </div>
-                    <pre><code>// Closure syntax: { args -> expr }
-ayanmo add = { x, y -> x + y };
-ayanmo result = add(5, 3);
+                    <pre><code>// Closure syntax: ese(args) { … } (also fn(args) { … })
+ayanmo add = ese(x, y) { pada x + y; };
+ayanmo result = add(5, 3);   // 8
 
 // Closure with captured environment
 ese make_adder(x) {
-    pada { y -> x + y };
+    pada ese(y) { pada x + y; };
 }
 ayanmo add5 = make_adder(5);
-Irosu.fo(add5(3));</code></pre>
+Irosu.fo(add5(3));   // 8</code></pre>
                 </div>
             </div>
         </div>
@@ -311,13 +311,13 @@ Ogunda.fi(numbers, 6);       // push/append
 ayanmo popped = Ogunda.mu(numbers);  // pop
 
 // Map over list (Ogunda.yi_pada / map)
-ayanmo squares = Ogunda.yi_pada(numbers, { n -> n * n });
+ayanmo squares = Ogunda.yi_pada(numbers, ese(n) { pada n * n; });
 
 // Filter list (Ogunda.yan / filter)
-ayanmo evens = Ogunda.yan(numbers, { n -> n % 2 == 0 });
+ayanmo evens = Ogunda.yan(numbers, ese(n) { pada n % 2 == 0; });
 
-// Reduce list (Ogunda.seku / reduce)
-ayanmo sum = Ogunda.seku(numbers, { acc, n -> acc + n }, 0);
+// Reduce list (Ogunda.seku / reduce): seku(list, initial, closure)
+ayanmo sum = Ogunda.seku(numbers, 0, ese(acc, n) { pada acc + n; });
 
 // Maps
 ayanmo person = {
@@ -596,23 +596,29 @@ Irosu.fo("Hello");</code></pre>
 ayanmo result = numbers.map(fn).filter(fn);
 
 // CORRECT - use domain functions
-ayanmo result = Ogunda.yan(Ogunda.yi_pada(numbers, { x -> x * 2 }), { x -> x > 5 });</code></pre>
+ayanmo result = Ogunda.yan(Ogunda.yi_pada(numbers, ese(x) { pada x * 2; }), ese(x) { pada x &gt; 5; });</code></pre>
             </div>
 
-            <h3>No Match Expressions</h3>
+            <h3>Match Statement Syntax</h3>
             <div class="code-example">
-                <pre><code>// WRONG - match not implemented
-match (value) { ... }
+                <pre><code># Python - match statement
+match code:
+    case 200:
+        print("OK")
+    case _:
+        print("Unknown")
 
-// CORRECT - use if/else chains
-ti (value == 1) {
-    // case 1
-} bibẹkọ ti (value == 2) {
-    // case 2
-} bibẹkọ {
-    // default
+# Ifá-Lang - yàn / match (every arm ends with ;)
+yan (code) {
+    200 => Irosu.fo("OK");
+    _   => Irosu.fo("Unknown");
 }</code></pre>
             </div>
+            <p style="color: var(--text-dim); font-size: 0.9rem;">Both are statements. Ifá-Lang supports literal,
+                range (<code>90..100</code>), and wildcard (<code>_</code>) patterns, plus list and variant patterns
+                with optional <code>ti</code> guards — see <a href="../tutorials/tour/17-matching.html">Lesson 17</a>.
+                The <code>yàn</code>, <code>yán</code>, <code>yan</code>, and <code>match</code> spellings are
+                interchangeable.</p>
         </div>
 
         <div class="step">

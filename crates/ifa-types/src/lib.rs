@@ -19,50 +19,74 @@ extern crate alloc;
 
 // Unused imports from std/alloc removed (re-exports handling types internally)
 
+pub mod slab;
+#[cfg(feature = "std")]
+pub mod token;
+
+#[cfg(feature = "std")]
+pub mod ast;
+#[cfg(feature = "std")]
 pub mod binary_ops;
+#[cfg(feature = "std")]
 pub mod compact_str;
+#[cfg(feature = "std")]
 pub mod domain;
+#[cfg(feature = "std")]
 pub mod error;
+#[cfg(feature = "std")]
 #[allow(unsafe_code)]
 pub mod gc;
+#[cfg(feature = "std")]
 pub mod methods;
+#[cfg(feature = "std")]
 pub mod odu_metadata;
+#[cfg(feature = "std")]
 pub mod registry;
+#[cfg(feature = "std")]
 pub mod shared;
-pub mod slab;
+#[cfg(feature = "std")]
 pub mod target;
-pub mod token;
+#[cfg(feature = "std")]
 pub mod traits;
+#[cfg(feature = "std")]
 pub mod value_union; // Unified Type System (Internal)
 
-pub mod ast;
-
-#[cfg(feature = "vm")]
+#[cfg(all(feature = "std", feature = "vm"))]
 pub mod bytecode;
 
 #[cfg(all(feature = "std", feature = "serde"))]
 pub mod pack;
 
 // Re-exports for convenience
+#[cfg(feature = "std")]
 pub use compact_str::CompactString;
+#[cfg(feature = "std")]
 pub use domain::OduDomain;
+#[cfg(feature = "std")]
 pub use error::{IfaError, IfaResult, SpannedError, format_error};
+#[cfg(feature = "std")]
 pub use gc::{Color, CycleHeader, CycleNode, IfaGc};
+#[cfg(feature = "std")]
 pub use registry::{ResourceRegistry, get_current_actor_id, set_current_actor_id};
+#[cfg(feature = "std")]
 pub use shared::IfaShared;
+#[cfg(feature = "std")]
 pub use token::ResourceToken;
+#[cfg(feature = "std")]
 pub use traits::*;
+#[cfg(feature = "std")]
 pub use value_union::IfaValue; // New Tagged Union
 
-#[cfg(feature = "vm")]
+#[cfg(all(feature = "std", feature = "vm"))]
 pub use value_union::ActorData;
 
+#[cfg(feature = "std")]
 pub use ast::Statement;
 
 // Re-export OpCode from the micro-crate
 pub use ifa_bytecode::{ErrorCode, InvalidOpCode, OpCode};
 
-#[cfg(feature = "vm")]
+#[cfg(all(feature = "std", feature = "vm"))]
 pub use bytecode::Bytecode;
 // std-only Extensions for OpCode
 #[cfg(feature = "std")]

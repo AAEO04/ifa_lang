@@ -20,7 +20,7 @@ thiserror.workspace = true
 clap.workspace = true
 
 # Extraction
-zip = "0.6"
+zip = "9.0.5"
 tar = "0.4"
 flate2 = "1.0"
 

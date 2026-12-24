@@ -410,6 +410,13 @@ async fn actor_loop(
         vm.registry = registry.map(Arc::from);
         vm.resource_registry = resource_registry;
         vm.fuel = child_fuel;
+        // The child VM starts with an empty constant pool, but handler code is
+        // compiled into the parent's bytecode. Load its strings so PushStr in
+        // the handler resolves — otherwise every string literal fails with
+        // "Invalid string constant index in Ikin".
+        if let Err(e) = vm.ikin.load_from_bytecode(&bytecode) {
+            eprintln!("[ifa actor {}] failed to load constant pool: {}", id, e);
+        }
         vm
     });
 

@@ -1313,8 +1313,16 @@ impl Compiler {
             }
 
             Statement::Yield { duration, .. } => {
-                self.compile_expression(duration)?;
-                self.emit(OpCode::Pop);
+                if !matches!(duration.kind, ExprKind::Int(0)) {
+                    self.compile_expression(duration)?;
+                    // Oyeku.sun_ms (domain 1, method_id 0x0107) sleeps for `duration` ms.
+                    self.emit(OpCode::CallOduFast);
+                    self.emit_byte(1);
+                    self.emit_byte(0x01);
+                    self.emit_byte(0x07);
+                    self.emit_byte(1);
+                    self.emit(OpCode::Pop);
+                }
                 self.emit(OpCode::Yield);
             }
 

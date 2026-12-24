@@ -12,7 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 # Core definitions
-ifa-bytecode = { path = "../ifa-bytecode" }
+ifa-bytecode = { path = "../ifa-bytecode", default-features = false }
 
 # Error handling
 thiserror = { workspace = true, optional = true }

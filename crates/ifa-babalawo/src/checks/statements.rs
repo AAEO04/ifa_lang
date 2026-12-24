@@ -3,6 +3,36 @@ use ifa_types::ast::*;
 
 const MAX_CHECK_STMT_DEPTH: usize = 128;
 
+fn warn_if_unused_future(
+    call: &ifa_types::ast::OduCall,
+    baba: &mut Babalawo,
+    file: &str,
+    span: &Span,
+) {
+    let returns_must_use_future = matches!(
+        (call.domain, call.method.as_str()),
+        (
+            ifa_types::OduDomain::Osa,
+            "sun" | "sleep" | "agogo" | "interval"
+        ) | (
+            ifa_types::OduDomain::Otura,
+            "gba_async" | "get_async" | "post_async" | "request_async"
+        )
+    );
+    if returns_must_use_future {
+        baba.warning(
+            "UNUSED_FUTURE",
+            &format!(
+                "Future returned by {:?}.{} is discarded and will not await; wrap in Osa.duro(...) (or 'reti' inside a 'daro ese' function)",
+                call.domain, call.method
+            ),
+            file,
+            span.line,
+            span.column,
+        );
+    }
+}
+
 /// Check a statement for issues
 pub(crate) fn check_statement(
     stmt: &Statement,
@@ -307,6 +337,7 @@ fn check_statement_inner(stmt: &Statement, ctx: &mut LintContext, baba: &mut Bab
             let tmp =
                 ifa_types::ast::Expression::new(ExprKind::OduCall(call.clone()), span.clone());
             check_expression(&tmp, ctx, baba, file, span);
+            warn_if_unused_future(call, baba, file, span);
         }
 
         Statement::EseDef {
@@ -832,6 +863,9 @@ fn check_statement_inner(stmt: &Statement, ctx: &mut LintContext, baba: &mut Bab
         Statement::Expr { expr, span } => {
             check_expression(expr, ctx, baba, file, span);
             check_view_expr(expr, None, ctx, baba, file, span);
+            if let ExprKind::OduCall(call) = &expr.kind {
+                warn_if_unused_future(call, baba, file, span);
+            }
         }
 
         Statement::Throw { value, span } => {

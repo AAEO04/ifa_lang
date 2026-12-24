@@ -51,7 +51,11 @@ ayanmo numbers = [1, 2, 3, 4, 5];
 ayanmo mixed = [1, "hello", otito, 3.14];
 
 // Nested lists
-ayanmo matrix = [[1, 2], [3, 4], [5, 6]];</code></pre>
+ayanmo matrix = [[1, 2], [3, 4], [5, 6]];
+
+Irosu.fo(Ogunda.iwon(empty));   // 0
+Irosu.fo(Ogunda.iwon(mixed));   // 4
+Irosu.fo(matrix[1][0]);         // 3</code></pre>
             <pre class="code-english"><code>// Empty list
 let empty = [];
 
@@ -62,11 +66,16 @@ let numbers = [1, 2, 3, 4, 5];
 let mixed = [1, "hello", true, 3.14];
 
 // Nested lists
-let matrix = [[1, 2], [3, 4], [5, 6]];</code></pre>
+let matrix = [[1, 2], [3, 4], [5, 6]];
+
+Irosu.println(Ogunda.len(empty));   // 0
+Irosu.println(Ogunda.len(mixed));   // 4
+Irosu.println(matrix[1][0]);        // 3</code></pre>
         </div>
 
-        <h2>Direct Index Syntax</h2>
-        <p>Access elements directly with bracket notation:</p>
+        <h2>Indexing</h2>
+        <p>Access elements with bracket notation; assign with <code>list[i] = value</code>.
+            Length comes from <code>Ogunda.iwon()</code> (English alias <code>len</code>).</p>
 
         <div class="code-example">
             <div class="code-header">
@@ -74,33 +83,31 @@ let matrix = [[1, 2], [3, 4], [5, 6]];</code></pre>
             </div>
             <pre class="code-yoruba"><code>ayanmo fruits = ["apple", "banana", "cherry"];
 
-ayanmo first = fruits[0];    // "apple"
-ayanmo last = fruits[2];     // "cherry"
+Irosu.fo(fruits[0]);    // apple
+Irosu.fo(fruits[2]);    // cherry
 
 // Modify by index
 fruits[1] = "blueberry";
-Irosu.fo(fruits);  // ["apple", "blueberry", "cherry"]</code></pre>
+Irosu.fo(fruits[1]);    // blueberry
+
+// Length and last element
+Irosu.fo(Ogunda.iwon(fruits));                    // 3
+Irosu.fo(fruits[Ogunda.iwon(fruits) - 1]);        // cherry
+Irosu.fo(Ogunda.iwon([]));                        // 0</code></pre>
         </div>
 
-        <h2>Accessing Elements</h2>
-        <p>Index directly with <code>list[i]</code>; length comes from <code>Ogunda.iwon()</code>
-            (English alias <code>len</code>):</p>
-
-        <div class="code-example">
-            <div class="code-header">
-                <span class="code-title">Reading from Lists</span>
+        <div class="info-box"
+            style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">
+            <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">Printing Lists
             </div>
-            <pre class="code-yoruba"><code>ayanmo fruits = ["apple", "banana", "cherry"];
-
-fruits[0];                   // "apple"
-fruits[2];                   // "cherry"
-Ogunda.iwon(fruits);         // 3
-fruits[0];                   // first element
-fruits[Ogunda.iwon(fruits) - 1];  // last element ("cherry")</code></pre>
+            <p style="margin: 0;"><code>Irosu.fo</code> prints the <em>type name</em> for lists and maps
+                (<code>[List]</code>), not their contents. Inspect values with <code>list[i]</code> and
+                <code>Ogunda.iwon(list)</code> as shown above.</p>
         </div>
 
-        <h2>Manipulating Lists: Ogunda</h2>
-        <p>Use <code>Ogunda</code> for push, pop, and mutations:</p>
+        <h2>Push and Pop: Ogunda</h2>
+        <p><code>Ogunda.fi</code> appends; <code>Ogunda.mu</code> pops the <strong>last</strong>
+            element (LIFO):</p>
 
         <div class="code-example">
             <div class="code-header">
@@ -108,28 +115,86 @@ fruits[Ogunda.iwon(fruits) - 1];  // last element ("cherry")</code></pre>
             </div>
             <pre class="code-yoruba"><code>ayanmo stack = [1, 2, 3];
 
-Ogunda.fi(stack, 4);        // push -> [1, 2, 3, 4]
-Ogunda.fi(stack, 5);        // push -> [1, 2, 3, 4, 5]
+Ogunda.fi(stack, 4);        // push
+Ogunda.fi(stack, 5);        // push
+Irosu.fo(Ogunda.iwon(stack));  // 5
 
-ayanmo last = Ogunda.mu(stack);  // pop -> 5, stack is [1, 2, 3, 4]
-
-Ogunda.ge(stack, 1);        // get index 1 -> 2
-Ogunda.wa(stack, 3);        // contains 3? -> otito
-Ogunda.yo(stack, 0);        // remove at index 0 -> stack is [2, 3, 4]</code></pre>
+ayanmo last = Ogunda.mu(stack);  // pop last element
+Irosu.fo(last);                  // 5
+Irosu.fo(Ogunda.iwon(stack));    // 4
+Irosu.fo(stack[Ogunda.iwon(stack) - 1]);  // 4</code></pre>
         </div>
 
+        <h2>Slicing: Ogunda.ge</h2>
+        <p><code>Ogunda.ge(list, start, end)</code> returns a <strong>new list</strong> — an
+            end-exclusive slice (like Python's <code>list[start:end]</code>). With only
+            <code>start</code>, it slices to the end:</p>
+
+        <div class="code-example">
+            <div class="code-header">
+                <span class="code-title">Slicing</span>
+            </div>
+            <pre class="code-yoruba"><code>ayanmo stack = [1, 2, 3, 4];
+
+ayanmo slice = Ogunda.ge(stack, 1, 3);
+Irosu.fo(Ogunda.iwon(slice));  // 2
+Irosu.fo(slice[0]);            // 2  (elements 2, 3)
+
+ayanmo tail = Ogunda.ge(stack, 1);
+Irosu.fo(Ogunda.iwon(tail));   // 3
+Irosu.fo(tail[0]);             // 2</code></pre>
+        </div>
+
+        <h2>Finding: Ogunda.wa</h2>
+        <p><code>Ogunda.wa(list, predicate)</code> returns the <strong>first element</strong> for
+            which the predicate returns true (it takes a function, not a value):</p>
+
+        <div class="code-example">
+            <div class="code-header">
+                <span class="code-title">Find</span>
+            </div>
+            <pre class="code-yoruba"><code>ayanmo stack = [1, 2, 3, 4];
+
+ayanmo found = Ogunda.wa(stack, ese(x) { pada x &gt; 3; });
+Irosu.fo(found);  // 4</code></pre>
+        </div>
+
+        <h2>Removing Elements</h2>
+        <p>There is no remove-at-index operation — filter with <code>Ogunda.yan</code> instead:</p>
+
+        <div class="code-example">
+            <div class="code-header">
+                <span class="code-title">Filter out</span>
+            </div>
+            <pre class="code-yoruba"><code>ayanmo numbers = [1, 2, 3, 4];
+
+ayanmo kept = Ogunda.yan(numbers, ese(x) { pada x != 2; });
+Irosu.fo(Ogunda.iwon(kept));  // 3
+Irosu.fo(kept[0]);            // 1</code></pre>
+        </div>
+
+        <p style="color: var(--text-dim); font-size: 0.9rem;"><code>Ogunda.yo</code> is not a list
+            operation — it removes a <em>map key</em> (<code>Ogunda.yo(map, "key")</code>) and is
+            rejected on lists.</p>
+
         <h2>Sorting and Reversing: Ogunda</h2>
+        <p><code>Ogunda.to</code> and <code>Ogunda.pada</code> return <strong>new lists</strong>;
+            the original is unchanged:</p>
+
         <div class="code-example">
             <div class="code-header">
                 <span class="code-title">Sorting</span>
             </div>
             <pre class="code-yoruba"><code>ayanmo scores = [42, 7, 99, 13, 55];
-Ogunda.to(scores);
-Irosu.fo(scores);  // [7, 13, 42, 55, 99]
 
-// Reverse in place
-Ogunda.pada(scores);
-Irosu.fo(scores);  // [99, 55, 42, 13, 7]</code></pre>
+ayanmo sorted = Ogunda.to(scores);
+Irosu.fo(sorted[0]);   // 7
+Irosu.fo(sorted[4]);   // 99
+Irosu.fo(scores[0]);   // 42 (unchanged)
+
+ayanmo reversed = Ogunda.pada(sorted);
+Irosu.fo(reversed[0]); // 99
+Irosu.fo(reversed[4]); // 7</code></pre>
         </div>
 
         <h2>Map, Filter, Any, All: Ogunda</h2>
@@ -144,37 +209,41 @@ Irosu.fo(scores);  // [99, 55, 42, 13, 7]</code></pre>
             <pre class="code-yoruba"><code>ayanmo numbers = [1, 2, 3, 4, 5];
 
 // Map: transform each element
-ayanmo doubled = Ogunda.yi_pada(numbers, { x -> x * 2 });
-Irosu.fo(doubled);  // [2, 4, 6, 8, 10]
+ayanmo doubled = Ogunda.yi_pada(numbers, ese(x) { pada x * 2; });
+Irosu.fo(doubled[0]);   // 2
+Irosu.fo(doubled[4]);   // 10
 
 // Filter: keep matching elements
-ayanmo evens = Ogunda.yan(numbers, { x -> x % 2 == 0 });
-Irosu.fo(evens);  // [2, 4]
+ayanmo evens = Ogunda.yan(numbers, ese(x) { pada x % 2 == 0; });
+Irosu.fo(evens[0]);              // 2
+Irosu.fo(Ogunda.iwon(evens));    // 2
 
 // Any: does any element match?
-ayanmo has_big = Ogunda.eyikeji(numbers, { x -> x > 4 });
-Irosu.fo(has_big);  // otito (true)
+ayanmo has_big = Ogunda.eyikeyi(numbers, ese(x) { pada x &gt; 4; });
+Irosu.fo(has_big);   // true
 
 // All: do all elements match?
-ayanmo all_small = Ogunda.gbogbo(numbers, { x -> x < 10 });
-Irosu.fo(all_small);  // otito (true)</code></pre>
+ayanmo all_small = Ogunda.gbogbo(numbers, ese(x) { pada x &lt; 10; });
+Irosu.fo(all_small); // true</code></pre>
             <pre class="code-english"><code>let numbers = [1, 2, 3, 4, 5];
 
 // Map: transform each element
-let doubled = Ogunda.yi_pada(numbers, { x -> x * 2 });
-Irosu.println(doubled);  // [2, 4, 6, 8, 10]
+let doubled = Ogunda.yi_pada(numbers, fn(x) { pada x * 2; });
+Irosu.println(doubled[0]);   // 2
+Irosu.println(doubled[4]);   // 10
 
 // Filter: keep matching elements
-let evens = Ogunda.yan(numbers, { x -> x % 2 == 0 });
-Irosu.println(evens);  // [2, 4]
+let evens = Ogunda.yan(numbers, fn(x) { pada x % 2 == 0; });
+Irosu.println(evens[0]);           // 2
+Irosu.println(Ogunda.len(evens));  // 2
 
 // Any: does any element match?
-let has_big = Ogunda.eyikeji(numbers, { x -> x > 4 });
-Irosu.println(has_big);  // true
+let has_big = Ogunda.eyikeyi(numbers, fn(x) { pada x > 4; });
+Irosu.println(has_big);   // true
 
 // All: do all elements match?
-let all_small = Ogunda.gbogbo(numbers, { x -> x < 10 });
-Irosu.println(all_small);  // true</code></pre>
+let all_small = Ogunda.gbogbo(numbers, fn(x) { pada x < 10; });
+Irosu.println(all_small); // true</code></pre>
         </div>
 
         <h2>Aggregation: Obara</h2>
@@ -186,9 +255,9 @@ Irosu.println(all_small);  // true</code></pre>
             </div>
             <pre class="code-yoruba"><code>ayanmo values = [10, 20, 30, 40, 50];
 
-Obara.apapo(values);         // sum -> 150
-Obara.kere_julo(values);    // min -> 10
-Obara.nla_julo(values);     // max -> 50</code></pre>
+Irosu.fo(Obara.apapo(values));      // 150
+Irosu.fo(Obara.kere_julo(values));  // 10
+Irosu.fo(Obara.nla_julo(values));   // 50</code></pre>
         </div>
 
         <h2>Iterating Lists</h2>
@@ -208,8 +277,8 @@ fun city ninu cities {
 
 // Walking the list by index
 ayanmo i = 0;
-nigbati i < Ogunda.iwon(cities) {
-    Irosu.fo(i + ": " + cities[i]);
+nigbati i &lt; Ogunda.iwon(cities) {
+    Irosu.fo(cities[i]);
     i += 1;
 }</code></pre>
             <pre class="code-english"><code>let cities = ["Ile-Ifẹ", "Ọyọ", "Abeokuta"];
@@ -220,21 +289,24 @@ for city in cities {
 
 // Walking the list by index
 let i = 0;
-while i < Ogunda.len(cities) {
-    Irosu.println(i + ": " + cities[i]);
+while i &lt; Ogunda.len(cities) {
+    Irosu.println(cities[i]);
     i += 1;
 }</code></pre>
         </div>
 
         <h2>What You Learned</h2>
         <ul style="margin-left: 2rem; color: var(--text-dim);">
-            <li>Creating lists with <code>[]</code> syntax</li>
-            <li>Direct index access and assignment with <code>list[i]</code></li>
+            <li>Creating lists with <code>[]</code> syntax (including nested lists)</li>
+            <li>Index access and assignment with <code>list[i]</code></li>
             <li>Length via <code>Ogunda.iwon()</code> / <code>Ogunda.len()</code></li>
-            <li>Mutation via <code>Ogunda.fi/mu/yo</code></li>
-            <li>Sorting and reversing via <code>Ogunda.to/pada</code></li>
-            <li>Functional transforms: <code>Ogunda.yi_pada/yan/eyikeji/gbogbo</code></li>
-            <li>Aggregation via <code>Obara.apapo/kere_julo/nla_julo</code></li>
+            <li>Push/pop via <code>Ogunda.fi</code> / <code>Ogunda.mu</code> (LIFO)</li>
+            <li>Slicing via <code>Ogunda.ge(list, start[, end])</code> — returns a new list</li>
+            <li>Finding via <code>Ogunda.wa(list, predicate)</code></li>
+            <li>Filtering via <code>Ogunda.yan</code> (there is no remove-at-index)</li>
+            <li><code>Ogunda.to</code> / <code>Ogunda.pada</code> return new lists</li>
+            <li>Transforms with <code>ese(x) { … }</code> closures: <code>yi_pada</code>/<code>yan</code>/<code>eyikeyi</code>/<code>gbogbo</code></li>
+            <li>Aggregation via <code>Obara.apapo</code>/<code>kere_julo</code>/<code>nla_julo</code></li>
             <li>Iterating with <code>fun</code>/<code>for</code> loops and index access</li>
         </ul>
 
