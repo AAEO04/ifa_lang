@@ -79,7 +79,7 @@ Okanran.ko_si(value, msg);     // assert null/nil</code></pre>
                 <span class="code-title">Inline Assertions</span>
             </div>
             <pre class="code-yoruba"><code>ewo balance >= 0, "Balance must be positive";
-ewo user != ofifo;
+ewo user != ofo;
 
 // Without message
 ewo x > 0;</code></pre>
@@ -125,11 +125,11 @@ ewo x > 0;</code></pre>
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>isodale divide(a, b) {
+            <pre class="code-yoruba"><code>ese divide(a, b) {
     ti (b == 0) {
         ta "Cannot divide by zero";
     }
-    a / b
+    pada a / b;
 }
 
 gbiyanju {
@@ -141,7 +141,7 @@ gbiyanju {
     if (b == 0) {
         throw "Cannot divide by zero";
     }
-    a / b
+    return a / b;
 }
 
 try {
@@ -185,7 +185,7 @@ Irosu.println("Doing work...");
             </div>
             <pre class="code-yoruba"><code>// Try an operation, use fallback on failure
 ayanmo result = Okanran.gbiyanju(
-    { -> Odi.ka("maybe_exists.txt") },
+    ese() { pada Odi.ka("maybe_exists.txt"); },
     "default content"
 );
 Irosu.fo(result);  // file content or "default content"</code></pre>

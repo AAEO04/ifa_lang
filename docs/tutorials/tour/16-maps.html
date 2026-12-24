@@ -165,12 +165,17 @@ for key in Ogunda.awon_kokoro(inventory) {
         </div>
 
         <h2>Map Size</h2>
-        <div class="code-example">
-            <div class="code-header">
-                <span class="code-title">Map Length</span>
-            </div>
-            <pre class="code-yoruba"><code>ayanmo data = { "a": 1, "b": 2, "c": 3 };
-Ogbe.iye_ohun(data);  // 3</code></pre>
+        <div class="info-box"
+            style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">
+            <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">Map Size in 1.3.1</div>
+            <p style="margin: 0;">
+                No method returns a Map's entry count directly: <code>Ogbe.iye_ohun</code> does not exist, and
+                <code>Ogunda.len</code> is List-only — passing a Map silently returns <code>0</code>.
+                Compose the idiom above instead:
+                <code>Ogunda.len(Ogunda.awon_kokoro(m))</code> counts entries
+                (<code>awon_kokoro</code>/<code>keys</code>, <code>awon_iye</code>/<code>values</code>, and
+                <code>awon_nkan</code>/<code>items</code> all take a Map and return a List).
+            </p>
         </div>
 
         <h2>Practical Example: Configuration</h2>
@@ -182,7 +187,7 @@ Ogbe.iye_ohun(data);  // 3</code></pre>
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>isodale load_config(path) {
+            <pre class="code-yoruba"><code>ese load_config(path) -> effects(Impure) {
     // Parse config from file
     ayanmo raw = Odi.ka(path);
     
@@ -196,14 +201,14 @@ Ogbe.iye_ohun(data);  // 3</code></pre>
         }
     };
     
-    cfg
+    pada cfg;
 }
 
 ayanmo config = load_config("app.ifa.json");
 ti (config["features"]["logging"]) {
     Irosu.fo("Logging enabled");
 }</code></pre>
-            <pre class="code-english"><code>fn load_config(path) {
+            <pre class="code-english"><code>fn load_config(path) -> effects(Impure) {
     // Parse config from file
     let raw = Odi.ka(path);
     
@@ -217,7 +222,7 @@ ti (config["features"]["logging"]) {
         }
     };
     
-    cfg
+    return cfg;
 }
 
 let config = load_config("app.ifa.json");

@@ -23,7 +23,9 @@
         </header>
 
         <div class="note">
-            <strong>Source of truth note:</strong> Verified against <code>crates/ifa-types/src/odu_metadata.rs</code>. Requires <code>tui</code> feature.
+            <strong>Source of truth note:</strong> Method names verified against <code>crates/ifa-types/src/odu_metadata.rs</code>;
+            signatures and behavior against <code>crates/ifa-std/src/odu/ose.rs</code> and
+            <code>crates/ifa-std/src/vm_registry.rs</code>. Requires <code>tui</code> feature.
         </div>
 
         <h2>Methods</h2>
@@ -49,21 +51,25 @@
         </div>
 
         <div class="method">
-            <h3>apoti / box</h3>
-            <div class="sig">Ose.apoti(tty: Resource, title: Str, content: Str)</div>
-            <p>Draw a box with border and title.</p>
+            <h3>apoti / box (widget type)</h3>
+            <div class="sig">{"type": "apoti", "title": Str, "text": Str, "style": Map} — a widget map passed to Ose.ya</div>
+            <p>Bordered box widget. Called as a standalone method it is a no-op (returns null); it takes
+                effect as a <code>"type"</code> value inside a widget map.</p>
         </div>
 
         <div class="method">
-            <h3>ipinro / section</h3>
-            <div class="sig">Ose.ipinro(tty: Resource, title: Str, items: List(Str))</div>
-            <p>Draw a section with items.</p>
+            <h3>ipinro / section (widget type)</h3>
+            <div class="sig">{"type": "ipinro", "text": Str, "align": "left"|"center"|"right"} — a widget map passed to Ose.ya</div>
+            <p>Text/section widget. Called as a standalone method it is a no-op (returns null); it takes
+                effect as a <code>"type"</code> value inside a widget map.</p>
         </div>
 
         <div class="method">
             <h3>ya / draw</h3>
-            <div class="sig">Ose.ya(tty: Resource, ui_map: Map)</div>
-            <p>Draw UI from a declarative map.</p>
+            <div class="sig">Ose.ya(tty: Resource, ui_map: Map, area?: Map)</div>
+            <p>Draw a widget map to the screen. Widget maps need a <code>"type"</code> key (box, section,
+                table, gauge, chart, sparkline, scrollbar ...); the optional <code>area</code> map
+                <code>{x, y, width, height}</code> (e.g. from <code>Ose.ipile</code>) limits the region.</p>
         </div>
 
         <div class="method">
@@ -74,16 +80,17 @@
 
         <div class="method">
             <h3>wo / debug</h3>
-            <div class="sig">Ose.wo(label: Str, value: Any)</div>
-            <p>Debug-print a value to stderr.</p>
+            <div class="sig">Ose.wo(value: Any) → Any</div>
+            <p>Inspection helper: returns its first argument unchanged without printing to stdout.</p>
         </div>
 
         <h2>Input & Events</h2>
 
         <div class="method">
             <h3>gboran / listen</h3>
-            <div class="sig">Ose.gboran(tty: Resource) → Str</div>
-            <p>Listen for a single key press event. Returns key name.</p>
+            <div class="sig">Ose.gboran() → Str | Map | null</div>
+            <p>Non-blocking listen (10&nbsp;ms poll): a key name as <code>Str</code>, a mouse/resize event
+                map, or <code>null</code> when nothing arrived.</p>
         </div>
 
         <div class="method">
@@ -102,20 +109,25 @@
 
         <div class="method">
             <h3>ipile / layout</h3>
-            <div class="sig">Ose.ipile(tty: Resource, layout_map: Map)</div>
-            <p>Calculate and apply a layout from a declarative map.</p>
+            <div class="sig">Ose.ipile(tty: Resource, layout_map: Map) → List(Map)</div>
+            <p>Split the terminal into regions. <code>layout_map</code> keys: <code>direction</code>
+                (<code>"vertical"</code>/<code>"inaro"</code> or default horizontal), <code>gap</code>,
+                <code>constraints</code> (e.g. <code>[{"ipin": 30}, {"ipin": 70}]</code>). Returns a list
+                of area maps <code>{x, y, width, height}</code>.</p>
         </div>
 
         <div class="method">
             <h3>iwon / iwọn / size</h3>
             <div class="sig">Ose.iwon() → Map</div>
-            <p>Get terminal size. Returns {width: Int, height: Int}.</p>
+            <p>Get terminal size. Returns {cols: Int, rows: Int}.</p>
         </div>
 
         <div class="method">
             <h3>duro / wait</h3>
-            <div class="sig">Ose.duro(millis: Int)</div>
-            <p>Non-blocking wait for specified milliseconds.</p>
+            <div class="sig">Ose.duro(timeout_ms?: Int) → Map</div>
+            <p>Blocking wait for the next terminal event with timeout (default 100&nbsp;ms). Returns
+                <code>{"type": "key", "key": ...}</code>, a mouse/resize map, or
+                <code>{"type": "timeout"}</code>.</p>
         </div>
 
         <footer>

@@ -33,9 +33,9 @@ ese eval_expression(expr) {
 }
 
 ese safe_eval(expr) {
-    ti (expr == ofifo || Ika.gigun(expr) == 0) {
+    ti (expr == ofo || Ika.gigun(expr) == 0) {
         Irosu.kigbe("Empty expression");
-        pada ofifo;
+        pada ofo;
     }
     pada Ofun.le(expr);
 }

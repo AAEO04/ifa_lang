@@ -144,32 +144,32 @@ Irosu.fo(recip);  // 0.25</code></pre>
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>isodale average(list) {
-    Oturupon.pin(Obara.apapo(list), Ogbe.iye_ohun(list))
+            <pre class="code-yoruba"><code>ese average(list) {
+    pada Oturupon.pin(Obara.apapo(list), Ogunda.len(list));
 }
 
-isodale variance(list) {
+ese variance(list) {
     ayanmo avg = average(list);
-    ayanmo squared_diffs = Ogunda.yi_pada(list, { x -> (x - avg) * (x - avg) });
-    Oturupon.pin(Obara.apapo(squared_diffs), Ogbe.iye_ohun(list))
+    ayanmo squared_diffs = Ogunda.yi_pada(list, ese(x) { pada (x - avg) * (x - avg); });
+    pada Oturupon.pin(Obara.apapo(squared_diffs), Ogunda.len(list));
 }
 
 ayanmo data = [10, 20, 30, 40, 50];
-Irosu.fo("Mean: " + average(data));
-Irosu.fo("Variance: " + variance(data));</code></pre>
+Irosu.fo("Mean: " + average(data));    // 30
+Irosu.fo("Variance: " + variance(data)); // 200</code></pre>
             <pre class="code-english"><code>fn average(list) {
-    Oturupon.div(Obara.apapo(list), Ogbe.iye_ohun(list))
+    pada Oturupon.div(Obara.apapo(list), Ogunda.len(list));
 }
 
 fn variance(list) {
     let avg = average(list);
-    let squared_diffs = Ogunda.yi_pada(list, { x -> (x - avg) * (x - avg) });
-    Oturupon.div(Obara.apapo(squared_diffs), Ogbe.iye_ohun(list))
+    let squared_diffs = Ogunda.yi_pada(list, ese(x) { pada (x - avg) * (x - avg); });
+    pada Oturupon.div(Obara.apapo(squared_diffs), Ogunda.len(list));
 }
 
 let data = [10, 20, 30, 40, 50];
-Irosu.println("Mean: " + average(data));
-Irosu.println("Variance: " + variance(data));</code></pre>
+Irosu.println("Mean: " + average(data));     // 30
+Irosu.println("Variance: " + variance(data)); // 200</code></pre>
         </div>
 
         <h2>Operator Summary</h2>

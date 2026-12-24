@@ -54,7 +54,7 @@ ti (verify_password("my_secret", salt, stored)) {
 ese hash_file(path) {
     ti (!Odi.wa(path)) {
         Irosu.kigbe("File not found");
-        pada ofifo;
+        pada ofo;
     }
     ayanmo content = Odi.ka(path);
     pada Irete.sha256(content);
@@ -62,7 +62,7 @@ ese hash_file(path) {
 
 ese verify_file(path, expected_hash) {
     ayanmo actual = hash_file(path);
-    ti (actual == ofifo) {
+    ti (actual == ofo) {
         pada iro;
     }
     ayanmo match = actual == expected_hash;

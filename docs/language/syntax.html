@@ -402,15 +402,15 @@ Okanran.kigbe("error!");            // throw/panic
 Ofun.le("1 + 2");                   // eval
 Ofun.dbg(value);                    // debug print
 
-// Concurrency (Osa, needs 'sync' feature)
-Osa.sun(100);                       // sleep
-Osa.gbogbo(tasks);                  // all/join
+// Concurrency (Osa — async_runtime feature; included in the ifa CLI)
+Osa.duro(Osa.sun(100));      // sleep ~100ms (bare Osa.sun warns UNUSED_FUTURE)
+Osa.gbogbo(tasks);           // all/join
 
-// Networking (Otura, needs 'backend' feature)
+// Networking (Otura — network feature, on by default)
 Otura.gba("https://example.com");   // HTTP GET
 Otura.ran("https://api.com", body); // HTTP POST
 
-// Graphics/TUI (Ose, needs 'game' feature)
+// Graphics/TUI (Ose — tui feature)
 Ose.bere();                         // init
 Ose.ya(x, y, "text");              // draw
 Ose.pari();                         // end

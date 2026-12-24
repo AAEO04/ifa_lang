@@ -25,17 +25,17 @@
 
         <h2>Profiling</h2>
         <p>Measure before optimizing:</p>
-        <pre><code>ese benchmark(name, func) {
+        <pre><code>ese benchmark(name, func) -> effects(Impure) {
     ayanmo start = Iwori.akoko_ms();
     ayanmo result = func();
     ayanmo elapsed = Iwori.akoko_ms() - start;
     Irosu.fo(name + ": " + elapsed + " ms");
-    padapo result;
+    pada result;
 }
 
 // Usage
-benchmark("Process data", {
-    -> process_large_dataset(data)
+benchmark("Process data", ese() {
+    pada process_large_dataset(data);
 });</code></pre>
 
         <h2>CPU Parallelism</h2>
@@ -65,11 +65,10 @@ ayanmo max = Cpu.par_reduce(buf, "max");
 ayanmo product = Cpu.par_reduce(buf, "product");</code></pre>
 
         <h3>Thread Pool Configuration</h3>
-        <pre><code>// Use all cores (default)
-Cpu.configure(Cpu.threads());
-
-// Or limit to specific count
-Cpu.configure(4);  // Use 4 threads</code></pre>
+        <pre><code>// The pool uses all cores by default on first use.
+// To limit it, call configure(n) BEFORE any other Cpu call:
+Cpu.configure(4);  // 4 threads — must run first: Cpu.threads()
+                   // or any par_* call already initializes the pool</code></pre>
 
         <h2>GPU Acceleration</h2>
         <p>For heavy numerical work, use GPU compute (requires <code>gpu</code> feature):</p>
@@ -94,15 +93,15 @@ ayanmo c = GPU.read_buffer(buf_c);</code></pre>
         <h3>List vs. Map Lookup</h3>
         <pre><code>// Slow: O(n) lookup
 ayanmo users = [{"id": 1, "name": "Alice"}, ...];
-ayanmo user = Ogunda.wa(users, { u -> u["id"] == 5 });  // Scans entire list
+ayanmo user = Ogunda.wa(users, ese(u) { pada u["id"] == 5; });  // Scans entire list
 
-// Fast: O(1) lookup
+// Fast: O(1) lookup — map keys must be Str
 ayanmo user_map = {};
 fun u ninu users {
-    // maps are key-value stores
-    user_map[u["id"]] = u;
+    // maps are key-value stores (Str keys only)
+    user_map[u["name"]] = u;
 }
-ayanmo user = user_map[5];  // Direct access</code></pre>
+ayanmo user = user_map["Alice"];  // Direct access</code></pre>
 
         <h3>Lazy Processing</h3>
         <pre><code>// Single pass with early exit
@@ -115,13 +114,12 @@ fun item ninu data {
     }
 }</code></pre>
 
-        <h2>Resource Cleanup with Ebo</h2>
-        <pre><code>ese process_file(path) {
+        <h2>Resource Cleanup</h2>
+        <pre><code>ese process_file(path) -> effects(Impure) {
     ayanmo content = Odi.ka(path);
-    ebo "file_cleanup";  // Auto cleanup marker
     
-    padapo process(content);
-}  // Resources released when scope ends</code></pre>
+    pada process(content);
+}  // resources are released when the scope exits</code></pre>
 
         <h2>Common Bottlenecks</h2>
         <ul style="margin-left: 1.5rem;">

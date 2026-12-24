@@ -72,7 +72,7 @@ iba std.obara;
 
 // Now all three domains are available
 ayanmo items = [10, 20, 30];
-Irosu.fo("Count: " + Ogbe.iye_ohun(items));
+Irosu.fo("Count: " + Ogunda.len(items));
 Ogunda.fi(items, 40);
 Obara.apapo(items);</code></pre>
         </div>
@@ -85,7 +85,7 @@ Obara.apapo(items);</code></pre>
                 <span class="code-title">Local Modules</span>
             </div>
             <pre class="code-yoruba"><code>// In helpers.ifa:
-isodale greet(name) {
+fi ese greet(name) -> effects(Impure) {
     Irosu.fo("Hello, " + name + "!");
 }
 
@@ -104,17 +104,19 @@ greet("World");  // "Hello, World!"</code></pre>
         </ol>
 
         <h2>Exporting from Modules</h2>
-        <p>Functions defined at the top level are automatically exported. Use <code>const</code> for shared constants:</p>
+        <p>Prefix each export with <code>fi</code> (aliases: <code>public</code>, <code>gbangba</code>,
+            <code>export</code>) — a name imported without it binds <code>Null</code>. Use <code>fi const</code>
+            for shared constants:</p>
 
         <div class="code-example">
             <div class="code-header">
                 <span class="code-title">Exports</span>
             </div>
             <pre class="code-yoruba"><code>// In math.ifa:
-const PI = 3.14159;
+fi const PI = 3.14159;
 
-isodale circle_area(radius) {
-    PI * radius * radius
+fi ese circle_area(radius) {
+    pada PI * radius * radius;
 }
 
 // In app.ifa:

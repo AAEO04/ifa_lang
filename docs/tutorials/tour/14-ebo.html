@@ -39,8 +39,9 @@
             </div>
             <p style="margin: 0;">
                 In Yoruba tradition, Ebo (ritual sacrifice) is a structured ceremony for transformation.
-                In Ifá-Lang, an Ebo is a scoped block of code that runs and can be dismissed.
-                The keyword <code>ebo</code> creates a ritual scope.
+                In Ifá-Lang, an Ebo is a scoped block: its body compiles to a memory epoch
+                (<code>EpochBegin</code>/<code>EpochEnd</code>) that ends when the block exits.
+                The keyword <code>ebo</code> creates that scope.
             </p>
         </div>
 
@@ -50,30 +51,27 @@
                 <span class="code-title">Simple Ritual</span>
             </div>
             <pre class="code-yoruba"><code>// Ebo scopes group code with lifecycle management
+ayanmo result = 42;
 ebo "my-ritual" {
     Irosu.fo("Performing ritual...");
-    ayanmo result = 42;
     Irosu.fo("Result: " + result);
 }
-// Ebo auto-dismisses at end of scope</code></pre>
+// The epoch ends here, at the closing brace</code></pre>
         </div>
 
-        <h2>Ebo with Explicit Lifecycle</h2>
-        <p>Create and dismiss an Ebo explicitly using the Oyeku domain:</p>
+        <h2>Ebo Without a Body</h2>
+        <p>An <code>ebo</code> statement with just a name is a semantic directive: it parses and passes
+            Babalawo, but emits no bytecode — only the body form creates a real scope.</p>
 
         <div class="code-example">
             <div class="code-header">
-                <span class="code-title">Ebo Lifecycle</span>
+                <span class="code-title">Directive vs Scope</span>
             </div>
-            <pre class="code-yoruba"><code>// Oyeku (the Odù of spirits) manages Ebo
-ayanmo ritual = Oyeku.ebo("init-ritual");
+            <pre class="code-yoruba"><code>ebo "marker";   // directive only — no runtime effect
 
-// Work inside the ritual
-Irosu.fo("Initializing...");
-
-// Dismiss the ritual explicitly
-ritual.dismiss();
-Irosu.fo("Ritual complete");</code></pre>
+ebo "stage" {   // real scope: epoch begins and ends here
+    Irosu.fo("inside the epoch");
+}</code></pre>
         </div>
 
         <h2>Ebo with State</h2>
@@ -93,25 +91,26 @@ ebo "counter-ritual" {
     Irosu.fo("Total: " + count);  // 15
 }</code></pre>
         </div>
-        <p style="color: var(--text-dim); font-size: 0.85rem;">Declare the state <em>outside</em> the
-            <code>ebo</code> block: Babalawo currently rejects variables declared inside an
-            <code>ebo</code> body ("used before declaration"). Verified on 1.3.1 — outer state mutated
-            from inside the block runs clean.</p>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">State may live <em>outside</em> the
+            <code>ebo</code> block as here — outer state mutated from inside the block runs clean.
+            Variables declared directly inside the <code>ebo</code> body are accepted too (verified on
+            1.3.1).</p>
 
         <div class="info-box"
             style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">
             <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">Note</div>
             <p style="margin: 0;">
-                Ebo scopes ensure cleanup of resources. The <code>dismiss()</code> method releases any resources
-                associated with the ritual. The <code>ebo</code> keyword version auto-dismisses at scope exit.
+                The <code>ebo</code> body form ends automatically at its closing brace. For cleanup tied to
+                <em>function</em> exit (including early returns), use <code>defer</code> — see
+                <a href="34-defer-yield.html">Lesson 34</a>.
             </p>
         </div>
 
         <h2>What You Learned</h2>
         <ul style="margin-left: 2rem; color: var(--text-dim);">
-            <li>Ebo scopes with <code>ebo "name" { ... }</code></li>
-            <li>Explicit lifecycle with <code>Oyeku.ebo()</code> and <code>dismiss()</code></li>
-            <li>Automatic cleanup at scope exit</li>
+            <li>Ebo scopes with <code>ebo "name" { ... }</code> — body compiles to a memory epoch</li>
+            <li>Bare <code>ebo "name";</code> is a semantic directive (no bytecode)</li>
+            <li>Automatic epoch end at scope exit; <code>defer</code> for function-level cleanup</li>
         </ul>
 
         <div class="nav-buttons">

@@ -50,7 +50,7 @@
                 <span class="code-title">GET Request</span>
             </div>
             <pre class="code-yoruba"><code>// Simple GET request
-ayanmo response = daro Otura.gba("https://api.example.com/data");
+ayanmo response = Otura.gba("https://api.example.com/data");
 Irosu.fo(response);</code></pre>
         </div>
 
@@ -63,7 +63,7 @@ Irosu.fo(response);</code></pre>
             </div>
             <pre class="code-yoruba"><code>// POST with JSON body
 ayanmo body = "{\"name\": \"Ifá\", \"type\": \"language\"}";
-ayanmo response = daro Otura.ran("https://api.example.com/submit", body);
+ayanmo response = Otura.ran("https://api.example.com/submit", body);
 Irosu.fo(response);</code></pre>
         </div>
 
@@ -72,9 +72,9 @@ Irosu.fo(response);</code></pre>
             <div class="code-header">
                 <span class="code-title">API Client</span>
             </div>
-            <pre class="code-yoruba"><code>isọdẹlẹ fetch_user(id) {
+            <pre class="code-yoruba"><code>ese fetch_user(id) -> effects(Network, Impure) {
     ayanmo url = "https://api.example.com/users/" + id;
-    ayanmo response = daro Otura.gba(url);
+    ayanmo response = Otura.gba(url);
     Irosu.fo("Response: " + response);
 }
 

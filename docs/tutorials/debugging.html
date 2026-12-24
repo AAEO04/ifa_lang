@@ -36,23 +36,27 @@ ifa check main.ifa
 
         <h2>Print Debugging</h2>
         <p>Use <code>Irosu</code> for debug output:</p>
-        <pre><code>ese process_data(data) {
+        <pre><code>ese transform(data) {
+    pada data;
+}
+
+ese process_data(data) -> effects(Impure) {
     Irosu.fo("[DEBUG] Input received");
     
     ayanmo result = transform(data);
     Irosu.fo("[DEBUG] After transform: " + result);
     
     // Use kigbe for errors (writes to stderr)
-    ti (result == ofifo) {
+    ti (result == ofo) {
         Irosu.kigbe("[ERROR] Transform returned nil!");
     }
     
-    padapo result;
+    pada result;
 }</code></pre>
 
         <h2>Tracing Execution</h2>
         <p>Track function calls and timing:</p>
-        <pre><code>ese trace(name, func) {
+        <pre><code>ese trace(name, func) -> effects(Impure) {
     ayanmo start = Iwori.akoko_ms();
     Irosu.fo("[TRACE] Entering " + name);
     
@@ -61,12 +65,12 @@ ifa check main.ifa
     ayanmo elapsed = Iwori.akoko_ms() - start;
     Irosu.fo("[TRACE] Exiting " + name + " (" + elapsed + "ms)");
     
-    padapo result;
+    pada result;
 }
 
-// Usage
-ayanmo result = trace("processOrder", {
-    -> trace("validateOrder", { -> validate(order) })
+// Usage (closure syntax: ese(args) { ... } — no arrow form)
+ayanmo result = trace("processOrder", ese() {
+    pada trace("validateOrder", ese() { pada validate(order); });
 });</code></pre>
 
         <h2>REPL for Interactive Debugging</h2>
@@ -75,8 +79,7 @@ ifa repl
 
 # Test expressions interactively
 >>> ayanmo data = [1, 2, 3, 4, 5]
->>> Ogunda.yan(data, { x -> x > 3 })
-[4, 5]</code></pre>
+>>> Ogunda.yan(data, ese(x) { pada x > 3; })</code></pre>
 
         <h2>Babalawo Diagnostic Levels</h2>
         <pre><code>// Severity levels:

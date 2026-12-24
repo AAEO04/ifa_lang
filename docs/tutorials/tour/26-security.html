@@ -243,7 +243,7 @@ Ofun.ju("network");
 Ofun.ju("write");
 
 // Spawn a child actor — it inherits the sacrifice
-ayanmo worker = Osa.egbe({ ->
+ayanmo worker = Osa.egbe(ese() {
     // Odi.ko("log.txt", data) would fail here too
     Irosu.fo("Child has no write permission");
 });

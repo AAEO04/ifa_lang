@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="../../js/common.css">
     <script src="../../js/nav.js"></script>
     <script src="../../js/common.js"></script>
-    
+
 </head>
 
 <body>
@@ -28,133 +28,95 @@
             <div class="lesson-num">15</div>
             <div>
                 <h1>Reactivity</h1>
-                <p style="color: var(--text-dim); margin: 0;">Signals, computed values, and effects</p>
+                <p style="color: var(--text-dim); margin: 0;">Signals, computed values, and effects — status: Rust-only API</p>
             </div>
         </div>
 
         <div class="info-box"
-            style="border: 1px solid #4ade80; background: rgba(74, 222, 128, 0.1); padding: 1rem; border-radius: 8px;">
-            <div class="info-box-title" style="color: #4ade80; font-weight: bold; margin-bottom: 0.5rem;">
-                Àjọṣe: Reactive Relationships
+            style="border: 1px solid #f87171; background: rgba(248, 113, 113, 0.1); padding: 1rem; border-radius: 8px;">
+            <div class="info-box-title" style="color: #f87171; font-weight: bold; margin-bottom: 0.5rem;">
+                Not available from Ifá source (verified on 1.3.1)
             </div>
             <p style="margin: 0;">
-                Ifá-Lang includes a built-in reactive framework called <strong>Àjọṣe</strong> (Yoruba: "interaction").
-                It provides signals, computed values, and effects — similar to Solid.js or MobX.
-                Use it to create reactive data flows in your programs.
+                <code>Signal</code>, <code>Computed</code>, and <code>effect</code> are <strong>not defined in the
+                Ifá language</strong>. Writing <code>Signal(0)</code> in a <code>.ifa</code> file fails at runtime
+                with <code>Undefined variable: Signal</code>. This lesson previously showed a reactive framework
+                that does not exist in the language; it has been rewritten to describe what is actually there.
             </p>
         </div>
 
-        <h2>Signals</h2>
-        <p>Create a reactive signal with an initial value:</p>
+        <h2>What Exists: the Rust Embedder API</h2>
+        <p>Reactivity lives in the VM as a <strong>Rust API</strong> for embedders —
+            <code>Ìdáhùn</code>, the reactive relationship engine in
+            <code>crates/ifa-vm/src/idahun.rs</code>, re-exported from the <code>ifa-vm</code> crate root
+            (<code>crates/ifa-vm/src/lib.rs:46</code>). It provides push-based observables with proper
+            dependency tracking:</p>
 
         <div class="code-example">
             <div class="code-header">
-                <span class="code-title">Signal</span>
-                <div class="lang-toggle">
-                    <button class="toggle-yoruba active" onclick="setLang('yoruba')">Yoruba</button>
-                    <button class="toggle-english" onclick="setLang('english')">English</button>
-                </div>
+                <span class="code-title">Rust API (ifa-vm)</span>
             </div>
-            <pre class="code-yoruba"><code>// Create a signal
-ayanmo count = Signal(0);
+            <pre><code>use ifa_vm::{Signal, Computed, effect};
 
-// Read the current value
-Irosu.fo("Count: " + count.peek());
+let count = Signal::new(0);                              // idahun.rs:90
+let doubled = Computed::new(move || count.get() * 2);    // idahun.rs:207
 
-// Update the signal
-count.update(5);
-Irosu.fo("Count: " + count.peek());  // 5</code></pre>
-            <pre class="code-english"><code>// Create a signal
-let count = Signal(0);
-
-// Read the current value
-Irosu.println("Count: " + count.peek());
-
-// Update the signal
-count.update(5);
-Irosu.println("Count: " + count.peek());  // 5</code></pre>
-        </div>
-
-        <h2>Computed Values</h2>
-        <p>Derive values from signals that update automatically:</p>
-
-        <div class="code-example">
-            <div class="code-header">
-                <span class="code-title">Computed</span>
-            </div>
-            <pre class="code-yoruba"><code>ayanmo count = Signal(10);
-ayanmo doubled = Computed({ -> count.peek() * 2 });
-
-Irosu.fo("Doubled: " + doubled.peek());  // 20
-
-count.update(25);
-Irosu.fo("Doubled: " + doubled.peek());  // 50</code></pre>
-        </div>
-
-        <h2>Effects</h2>
-        <p>Run side effects that re-run when their dependencies change:</p>
-
-        <div class="code-example">
-            <div class="code-header">
-                <span class="code-title">Effect</span>
-            </div>
-            <pre class="code-yoruba"><code>ayanmo name = Signal("Ifá");
-ayanmo age = Signal(1000);
-
-effect({
-    -> Irosu.fo(name.peek() + " is " + age.peek() + " years old")
+let _guard = effect(move || {                            // idahun.rs:248
+    println!("doubled = {}", doubled.get());
 });
 
-// Changing a signal re-runs the effect
-name.update("Ọba");  // prints "Ọba is 1000 years old"</code></pre>
+count.set(5);   // subscribers re-run (idahun.rs:140)
+count.update(|n| *n += 1);                               // idahun.rs:146</code></pre>
         </div>
 
-        <h2>Ajose Bindings</h2>
-        <p>Use direct reactive bindings with the <code>ajose</code> keyword:</p>
+        <p>Key facts from the source: <code>Signal::new/get/set/update</code> and <code>Computed::new/get</code>
+            with dynamic dependency tracking through an active-observer context; <code>effect(f)</code> returns an
+            <code>EffectGuard</code>; and subscriptions unregister through <strong>Ebo epoch cleanups</strong>
+            (<code>idahun.rs:124</code>) — reactive lifetimes are tied to the epoch system from
+            <a href="14-ebo.html">Lesson 14</a>.</p>
+
+        <h2>What to Use in Ifá Today</h2>
+        <p>From <code>.ifa</code> source, derive values on demand and drive event loops with the tools that
+            do exist:</p>
 
         <div class="code-example">
             <div class="code-header">
-                <span class="code-title">Ajose</span>
-                <div class="lang-toggle">
-                    <button class="toggle-yoruba active" onclick="setLang('yoruba')">Yoruba</button>
-                    <button class="toggle-english" onclick="setLang('english')">English</button>
-                </div>
+                <span class="code-title">Derived values, the plain way</span>
             </div>
-            <pre class="code-yoruba"><code>ayanmo a = Signal(5);
-ayanmo b = Signal(3);
+            <pre class="code-yoruba"><code>ayanmo count = 10;
+ayanmo doubled = count * 2;   // compute when you need it
+Irosu.fo("Doubled: " + doubled);  // 20
 
-// Reactive binding: c auto-updates when a or b change
-ayanmo c = Computed({ -> a.peek() + b.peek() });
-
-Irosu.fo("c = " + c.peek());  // 8
-a.update(10);
-Irosu.fo("c = " + c.peek());  // 13</code></pre>
-            <pre class="code-english"><code>let a = Signal(5);
-let b = Signal(3);
-
-// Reactive binding: c auto-updates when a or b change
-let c = Computed({ -> a.peek() + b.peek() });
-
-Irosu.println("c = " + c.peek());  // 8
-a.update(10);
-Irosu.println("c = " + c.peek());  // 13</code></pre>
+count = 25;
+doubled = count * 2;
+Irosu.fo("Doubled: " + doubled);  // 50</code></pre>
         </div>
+
+        <ul style="margin-left: 2rem; color: var(--text-dim);">
+            <li>Timers, actors, and event loops → the <strong>Osa</strong> domain
+                (<a href="24-concurrency.html">Lesson 24: Concurrency</a>)</li>
+            <li>Polling a file or socket → <code>Osa.duro</code>/<code>Osa.sun</code> + <code>Odi</code>/
+                <code>Otura</code></li>
+            <li>Cleanup when a scope ends → <code>ebo</code> epochs and <code>defer</code>
+                (<a href="14-ebo.html">Lesson 14</a>, <a href="34-defer-yield.html">Lesson 34</a>)</li>
+        </ul>
 
         <div class="info-box"
             style="border: 1px solid #facc15; background: rgba(250, 204, 21, 0.1); padding: 1rem; border-radius: 8px;">
-            <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">Reactive Domains</div>
+            <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">About the name Àjọṣe</div>
             <p style="margin: 0;">
-                For async patterns like polling, event loops, and file watching, combine Àjọṣe reactivity
-                with the Osa domain (async concurrency). See lesson 25 for the full Osa concurrency guide.
+                <code>ajose</code> / <code>Àjọṣe</code> is a <strong>reserved domain name</strong> — an alias of
+                the <strong>Coop</strong> domain for cooperative FFI (<code>grammar.pest:397</code>). It is not a
+                reactive-binding keyword; earlier drafts of this lesson misread it as one.
             </p>
         </div>
 
         <h2>What You Learned</h2>
         <ul style="margin-left: 2rem; color: var(--text-dim);">
-            <li>Creating signals with <code>Signal(value)</code></li>
-            <li>Computed values: <code>Computed({ -> expr })</code></li>
-            <li>Side effects: <code>effect({ -> ... })</code></li>
-            <li>Àjọṣe reactive bindings auto-update on dependency changes</li>
+            <li><code>Signal</code>/<code>Computed</code>/<code>effect</code> exist only as a Rust API in
+                <code>ifa-vm/src/idahun.rs</code> — not in <code>.ifa</code> source</li>
+            <li>In Ifá, compute derived values on demand and use <strong>Osa</strong> for event-driven flows</li>
+            <li><code>Àjọṣe</code> names the Coop domain, not a binding syntax</li>
         </ul>
 
         <div class="nav-buttons">

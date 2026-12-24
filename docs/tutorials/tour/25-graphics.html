@@ -53,19 +53,19 @@
                 </div>
             </div>
             <pre class="code-yoruba"><code>// Initialize terminal (alternate screen, raw mode)
-Ose.bere();
+ayanmo term = Ose.bere();  // returns a terminal handle
 
 // ... draw UI ...
 
 // Restore terminal to normal mode
-Ose.pari();</code></pre>
+Ose.pari(term);</code></pre>
             <pre class="code-english"><code>// Initialize terminal (alternate screen, raw mode)
-Ose.init();
+let term = Ose.init();  // returns a terminal handle
 
 // ... draw UI ...
 
 // Restore terminal to normal mode
-Ose.end();</code></pre>
+Ose.end(term);</code></pre>
         </div>
 
         <h2>Drawing</h2>
@@ -73,11 +73,12 @@ Ose.end();</code></pre>
             <div class="code-header">
                 <span class="code-title">Draw</span>
             </div>
-            <pre class="code-yoruba"><code>// Draw a widget map to the screen
-Ose.ya(widgets);
+            <pre class="code-yoruba"><code>// Draw a widget map to the screen (term from Ose.bere());
+// every widget map needs a "type" key — see Styling below
+Ose.ya(term, widgets);
 
-// Print at a specific position
-Ose.ko_si(10, 5, "Hello at position");</code></pre>
+// Ose.ipile(term, layout) returns area maps — pass one as the third
+// argument to place a widget in that region: Ose.ya(term, widget, area)</code></pre>
         </div>
 
         <h2>Layout</h2>
@@ -85,14 +86,17 @@ Ose.ko_si(10, 5, "Hello at position");</code></pre>
             <div class="code-header">
                 <span class="code-title">Layout</span>
             </div>
-            <pre class="code-yoruba"><code>// Create layout splits
-ayanmo layout = Ose.ipile(
-    { direction: "horizontal", parts: [30, 70] }
-);
+            <pre class="code-yoruba"><code>// Create layout splits — returns a list of area maps
+// (term from Ose.bere()); constraint keys: ipin(%), gigun(length), kun(fill)
+ayanmo layout = Ose.ipile(term, {
+    "direction": "horizontal",
+    "constraints": [{"ipin": 30}, {"ipin": 70}]
+});
+// layout[0] = {"x": 0, "y": 0, "width": ..., "height": ...}
 
 // Get terminal size
 ayanmo size = Ose.iwon();
-Irosu.fo("Size: " + size);  // { "width": 80, "height": 24 }</code></pre>
+Irosu.fo(size["cols"]);  // 80 — iwon returns { "cols": ..., "rows": ... }</code></pre>
         </div>
 
         <h2>Styling</h2>
@@ -100,15 +104,18 @@ Irosu.fo("Size: " + size);  // { "width": 80, "height": 24 }</code></pre>
             <div class="code-header">
                 <span class="code-title">Colors & Boxes</span>
             </div>
-            <pre class="code-yoruba"><code>// Create a bordered box
-ayanmo box = Ose.apoti("Title", "Content here");
-
-// Set color
-ayanmo red = Ose.awo(255, 0, 0);
-Ose.ko_si(0, 0, "Colored text");
-
-// Hide cursor
-Ose.fia_kasota(iro);  // false = show, otito = hide</code></pre>
+            <pre class="code-yoruba"><code>// Boxes and colors are widget-map values passed to Ose.ya.
+// "type" selects the widget: "apoti" (box), "ipinro" (section),
+// "tabili" (table), "sipaki" (sparkline), "yiyipo" (scrollbar) ...
+// Colors are names in a nested "style" map: "pupa" (red), "dudu" (black),
+// "ewe" (green), "funfun" (white) ... — not RGB triples.
+ayanmo box = {
+    "type": "apoti",
+    "title": "Title",
+    "text": "Content here",
+    "style": { "fg": "pupa", "bg": "dudu", "bold": otito }
+};
+// Ose.ya(term, box);  — the cursor stays hidden while the screen is active</code></pre>
         </div>
 
         <h2>Key Input</h2>
@@ -133,10 +140,10 @@ Irosu.fo("You pressed: " + ch);</code></pre>
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>isodale counter_app() {
-    Ose.bere();
+            <pre class="code-yoruba"><code>ese counter_app() -> effects(Impure) {
+    ayanmo term = Ose.bere();
     defer {
-        Ose.pari();  // cleanup on exit
+        Ose.pari(term);  // cleanup on exit
     }
     
     ayanmo count = 0;
@@ -144,7 +151,7 @@ Irosu.fo("You pressed: " + ch);</code></pre>
     
     nigba (running) {
         // Draw
-        Ose.ya({ "text": "Count: " + count });
+        Ose.ya(term, { "type": "ipinro", "text": "Count: " + count });
         
         // Handle input
         ayanmo key = Ose.gbile();
@@ -157,10 +164,10 @@ Irosu.fo("You pressed: " + ch);</code></pre>
 }
 
 counter_app();</code></pre>
-            <pre class="code-english"><code>fn counter_app() {
-    Ose.init();
+            <pre class="code-english"><code>fn counter_app() -> effects(Impure) {
+    let term = Ose.init();
     defer {
-        Ose.end();  // cleanup on exit
+        Ose.end(term);  // cleanup on exit
     }
     
     let count = 0;
@@ -168,7 +175,7 @@ counter_app();</code></pre>
     
     while (running) {
         // Draw
-        Ose.draw({ "text": "Count: " + count });
+        Ose.draw(term, { "type": "ipinro", "text": "Count: " + count });
         
         // Handle input
         let key = Ose.read_key();

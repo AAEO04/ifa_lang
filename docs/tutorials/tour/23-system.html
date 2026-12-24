@@ -170,10 +170,15 @@ Irosu.fo("Waiting...");
 Oyeku.sun(2);                // 2 seconds
 Irosu.fo("Done waiting");
 
+// Millisecond sleep — Oyeku.sun_ms (alias: sleep_ms), blocks for N ms
+Oyeku.sun_ms(250);           // 250 ms
+
 // Oyeku.duro() returns immediately in 1.3.1 — it does not pause execution
 Oyeku.duro();</code></pre>
-        <p style="color: var(--text-dim); font-size: 0.85rem;">There is no millisecond sleep:
-            <code>Oyeku.sun_ms()</code> and <code>Oyeku.abort()</code> are rejected by Babalawo.
+        <p style="color: var(--text-dim); font-size: 0.85rem;">
+            <code>Oyeku.sun_ms(n)</code> / <code>Oyeku.sleep_ms(n)</code> is the synchronous
+            millisecond sleep (verified: <code>sun_ms(2500)</code> blocks ~2.5&nbsp;s).
+            <code>Oyeku.abort()</code> is still rejected by Babalawo.
             Sleeping requires the <code>Time</code> capability (<code>time = true</code> in
             <code>ifa.toml</code> when a manifest exists).</p>
         </div>

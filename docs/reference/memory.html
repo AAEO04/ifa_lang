@@ -76,12 +76,13 @@
             <p>Scoped allocation regions. All allocations within an epoch are released together when the epoch ends. This provides deterministic memory management without garbage collection.</p>
 
             <div class="code-example">
-                <pre><code>// Ebo field declaration (resource with automatic cleanup)
-ebo file = Odi.ka("data.txt");
-// File handle released when scope ends
+                <pre><code>// Ebo block: all allocations inside are released together at scope exit
+ebo "file" {
+    ayanmo data = Odi.ka("data.txt");
+}
 
-// In the parser/VM, ebo with a body creates a scoped memory epoch:
-// All allocations within the epoch are released at scope exit</code></pre>
+// ebo with a body creates a scoped memory epoch:
+// all allocations within the epoch are released at the closing brace</code></pre>
             </div>
 
             <h3>Epoch Properties</h3>

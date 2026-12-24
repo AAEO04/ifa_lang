@@ -31,9 +31,9 @@
                     timer and returns a future; without <code>Osa.duro</code> nothing waits.</li>
                 <li><code>yanda</code> — explicit move. Babalawo requires it when a bare variable (not a literal or
                     call) is passed to an Osa method: <code>Osa.sun(yanda time_ms)</code>.</li>
-                <li><strong>Known issue (1.3.1):</strong> spawned tasks report completion in reverse spawn order
-                    regardless of their sleep durations (wall-clock time is still parallel — 4 × 1000&nbsp;ms finishes
-                    in ~1&nbsp;s). Outputs below show this behavior as observed.</li>
+                <li>Tasks complete in shortest-sleep-first order: a 300&nbsp;ms task finishes before a
+                    900&nbsp;ms one (wall-clock time is still parallel — 4 × 1000&nbsp;ms finishes
+                    in ~1&nbsp;s). Outputs below show tasks finishing in that order.</li>
             </ul>
         </div>
 
@@ -130,8 +130,8 @@ ayanmo all_results = Osa.gbogbo([fast, medium, slow]);
 fun r ninu all_results {
     Irosu.fo(r);
 }</code></pre>
-        <p style="color: var(--text-dim); font-size: 0.9rem;">In 1.3.1 the "finished" lines print in reverse spawn
-            order (Slow, Medium, Fast) — see the known issue above — but <code>gbogbo([fast])</code> still resolves as
+        <p style="color: var(--text-dim); font-size: 0.9rem;">The "finished" lines print in completion order —
+            shortest sleep first (Fast, Medium, Slow) — and <code>gbogbo([fast])</code> still resolves as
             soon as the <code>Fast</code> future is ready.</p>
 
         <footer class="doc-footer">

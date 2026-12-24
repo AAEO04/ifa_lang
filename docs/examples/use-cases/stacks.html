@@ -72,7 +72,7 @@ Irosu.fo("Verified: " + verify_message(signed));</code></pre>
 
 ese fetch_and_cache(url, cache_file) {
     ayanmo data = Otura.gba(url);
-    ti (data == ofifo) {
+    ti (data == ofo) {
         Irosu.kigbe("Fetch failed");
         pada;
     }
@@ -84,13 +84,13 @@ ese load_cached(cache_file) {
     ti (Odi.wa(cache_file)) {
         pada Odi.ka(cache_file);
     }
-    pada ofifo;
+    pada ofo;
 }
 
 // Usage
 fetch_and_cache("https://api.example.com/data", "cache.json");
 ayanmo cached = load_cached("cache.json");
-ti (cached != ofifo) {
+ti (cached != ofo) {
     Irosu.fo("Loaded from cache");
 }</code></pre>
         </div>
@@ -103,7 +103,7 @@ ti (cached != ofifo) {
 
 ese extract_title(path) {
     ti (!Odi.wa(path)) {
-        pada ofifo;
+        pada ofo;
     }
     ayanmo html = Odi.ka(path);
     pada Ika.oruko_html(html);
@@ -111,7 +111,7 @@ ese extract_title(path) {
 
 ese strip_html_tags(path) {
     ti (!Odi.wa(path)) {
-        pada ofifo;
+        pada ofo;
     }
     ayanmo html = Odi.ka(path);
     pada Ika.tumo_html(html);
@@ -119,7 +119,7 @@ ese strip_html_tags(path) {
 
 // Usage
 ayanmo title = extract_title("page.html");
-ti (title != ofifo) {
+ti (title != ofo) {
     Irosu.fo("Page title: " + title);
 }
 
@@ -225,7 +225,7 @@ ese run_pipeline(url, output_file) {
     // Fetch
     Irosu.fo("Fetching: " + url);
     ayanmo raw = Otura.gba(url);
-    ti (raw == ofifo) {
+    ti (raw == ofo) {
         Irosu.kigbe("Fetch failed");
         pada iro;
     }

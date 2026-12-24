@@ -52,7 +52,7 @@ save_config("theme=light\nlang=en\nauto_save=true");</code></pre>
 ese read_log(path) {
     ti (!Odi.wa(path)) {
         Irosu.kigbe("File not found: " + path);
-        pada ofifo;
+        pada ofo;
     }
 
     ayanmo content = Odi.ka(path);
@@ -74,7 +74,7 @@ ese read_log(path) {
 
 // Usage
 ayanmo data = read_log("server.log");
-ti (data != ofifo) {
+ti (data != ofo) {
     Irosu.fo("First 60 chars: " + Ika.ge(data, 0, 60));
 }</code></pre>
 

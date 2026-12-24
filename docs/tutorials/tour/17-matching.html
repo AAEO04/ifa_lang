@@ -129,12 +129,12 @@ yàn (x) {
                     <button class="toggle-english" onclick="setLang('english')">English</button>
                 </div>
             </div>
-            <pre class="code-yoruba"><code>isodale describe(n) {
+            <pre class="code-yoruba"><code>ese describe(n) {
     yàn (n) {
-        1 => "one";
-        2 => "two";
-        3..10 => "between 3 and 10";
-        _ => "more than 10";
+        1 => pada "one";
+        2 => pada "two";
+        3..10 => pada "between 3 and 10";
+        _ => pada "more than 10";
     }
 }
 
@@ -143,10 +143,10 @@ Irosu.fo(describe(1));   // "one"
 Irosu.fo(describe(99));  // "more than 10"</code></pre>
             <pre class="code-english"><code>fn describe(n) {
     match (n) {
-        1 => "one";
-        2 => "two";
-        3..10 => "between 3 and 10";
-        _ => "more than 10";
+        1 => return "one";
+        2 => return "two";
+        3..10 => return "between 3 and 10";
+        _ => return "more than 10";
     }
 }
 

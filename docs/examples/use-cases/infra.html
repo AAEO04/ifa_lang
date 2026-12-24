@@ -37,7 +37,7 @@
                 </div>
                 <pre><code>// sys_info.ifa - Display system information
 
-ese show_system_info() {
+ese show_system_info() -> effects(Impure) {
     Irosu.fo("=== System Information ===");
     Irosu.fo("CPU cores: " + Sys.cores());
     Irosu.fo("Total memory: " + Sys.mem_total() + " bytes");
@@ -45,8 +45,7 @@ ese show_system_info() {
     Irosu.fo("Uptime: " + Sys.uptime() + " seconds");
 }
 
-ese show_cpu_info() {
-    Cpu.configure("info");
+ese show_cpu_info() -> effects(Impure) {
     ayanmo threads = Cpu.threads();
     Irosu.fo("CPU threads: " + threads);
 }

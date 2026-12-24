@@ -67,14 +67,13 @@ ifa test --verbose tests/</code></pre>
 
         <h2>Testing Errors</h2>
         <p>Test that code properly handles errors:</p>
-        <pre><code>ese test_error_handling() {
-    // Use Okanran.gbiyanju to catch errors
-    ayanmo result = Okanran.gbiyanju({
-        -> 10 / 0  // This would be a division error
-    }, ofifo);
+        <pre><code>ese test_error_handling() -> effects(Impure) {
+    // Use Okanran.gbiyanju to catch errors — first arg is a function
+    ayanmo zero = 0;
+    ayanmo result = Okanran.gbiyanju(ese() { pada 10 / zero; }, ofo);
 
     // Test error message
-    ayanmo is_err = Okanran.beeni(result == ofifo, "Division by zero should return default");
+    ayanmo is_err = Okanran.beeni(result == ofo, "Division by zero should return default");
     
     Irosu.fo("test_error_handling passed");
 }</code></pre>
@@ -82,7 +81,7 @@ ifa test --verbose tests/</code></pre>
         <h2>Test Fixtures</h2>
         <p>Set up test data before tests:</p>
         <pre><code>ese setup_test_data() {
-    padapo {
+    pada {
         "users": [
             {"id": 1, "name": "Alice"},
             {"id": 2, "name": "Bob"}
@@ -93,11 +92,11 @@ ifa test --verbose tests/</code></pre>
     };
 }
 
-ese test_user_lookup() {
+ese test_user_lookup() -> effects(Impure) {
     ayanmo data = setup_test_data();
-    ayanmo users = Ogunda.wa(data["users"], { u -> u["id"] == 1 });
+    ayanmo users = Ogunda.wa(data["users"], ese(u) { pada u["id"] == 1; });
     
-    ayanmo r1 = Okanran.beeni(users != ofifo, "User found");
+    ayanmo r1 = Okanran.beeni(users != ofo, "User found");
     Irosu.fo("test_user_lookup passed");
 }</code></pre>
 

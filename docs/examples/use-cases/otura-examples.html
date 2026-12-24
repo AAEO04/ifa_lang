@@ -56,7 +56,7 @@ ese create_user(name, email) {
 
 ese send_log(entry) {
     ayanmo response = Otura.ran("https://api.example.com/logs", entry);
-    ti (response != ofifo) {
+    ti (response != ofo) {
         Irosu.fo("Log sent");
     } bibẹkọ {
         Irosu.kigbe("Failed to send log");

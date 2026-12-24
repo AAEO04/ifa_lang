@@ -42,8 +42,13 @@
 
         <div class="method">
             <h3>sun / sleep</h3>
-            <div class="sig">Osa.sun(ms: Int)</div>
-            <p>Async sleep for milliseconds (non-blocking).</p>
+            <div class="sig">Osa.sun(ms: Int) → Future</div>
+            <p>Schedules an async sleep for milliseconds and returns a <strong>Future</strong>.
+                It does not wait by itself: a bare <code>Osa.sun(ms);</code> statement discards
+                the future and Babalawo warns <code>UNUSED_FUTURE</code>. Wrap it —
+                <code>Osa.duro(Osa.sun(ms));</code> — or <code>reti</code> it inside a
+                <code>daro ese</code> function.</p>
+            <pre class="code-yoruba"><code>Osa.duro(Osa.sun(100));  // sleep ~100ms</code></pre>
         </div>
 
         <div class="method">

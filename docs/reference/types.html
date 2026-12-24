@@ -81,7 +81,7 @@ ayanmo lies = iro;</code></pre>
                     <h4>Null</h4>
                     <p>Null/empty value</p>
                     <div class="code-example">
-                        <pre><code>ayanmo empty = ofifo;
+                        <pre><code>ayanmo empty = ofo;
 ayanmo nothing = null;</code></pre>
                     </div>
                     <ul>
@@ -173,10 +173,10 @@ ayanmo result = func(5, 3);</code></pre>
                     <p>Function with captured environment</p>
                     <div class="code-example">
                         <pre><code>ese make_adder(x) {
-    pada { y -> x + y };
+    pada ese(y) { pada x + y; };
 }
 ayanmo add5 = make_adder(5);
-ayanmo result = add5(3);</code></pre>
+ayanmo result = add5(3);   // 8</code></pre>
                     </div>
                     <ul>
                         <li>Bytecode closures: function template + captured upvalues</li>

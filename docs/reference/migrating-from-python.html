@@ -428,10 +428,9 @@ if os.path.exists("data.txt"):
                         <span class="code-title">Ifa-Lang</span>
                     </div>
                     <pre><code>// File operations (Odi domain)
-ebo file = Odi.ka("data.txt");  // read (auto-cleanup)
+ayanmo data = Odi.ka("data.txt");  // read file contents
 
-ebo output = Odi.ko("output.txt");  // write
-output.write("Hello, World!");
+Odi.ko("output.txt", "Hello, World!");  // write file
 
 // File existence
 ayanmo exists = Odi.wa("data.txt");  // exists</code></pre>
@@ -546,7 +545,7 @@ ayanmo decoded = Irete.decode(encoded); // base64_decode</code></pre>
                     <tr><td><code>break</code></td><td><code>da</code></td><td><code>break</code></td></tr>
                     <tr><td><code>continue</code></td><td><code>tesiwaju</code></td><td><code>continue</code></td></tr>
                     <tr><td><code>True/False</code></td><td><code>otito/iro</code></td><td><code>true/false</code></td></tr>
-                    <tr><td><code>None</code></td><td><code>ofifo</code></td><td><code>null</code></td></tr>
+                    <tr><td><code>None</code></td><td><code>ofo</code></td><td><code>null</code></td></tr>
                     <tr><td><code>let x = 5</code></td><td><code>ayanmo x = 5</code></td><td><code>let x = 5</code></td></tr>
                     <tr><td><code>const</code></td><td><code>ayànfẹ</code></td><td><code>const</code></td></tr>
                     <tr><td><code>try/except/finally</code></td><td><code>gbiyanju/gba/nipari</code></td><td><code>try/catch/finally</code></td></tr>
