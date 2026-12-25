@@ -1,0 +1,24 @@
+# expect: greet=Hello, Ada
+# expect: custom=Hi, Kofi
+# expect: fact5=120
+# expect: logged
+# Book: Vol I, Ch 13 — ese declarations, default parameters, recursion, and effects(Impure).
+ese greet(name, prefix = "Hello") {
+    pada prefix + ", " + name;
+}
+
+ese factorial(n: Int) -> Int {
+    ti (n <= 1) {
+        pada 1;
+    }
+    pada n * factorial(n - 1);
+}
+
+ese log_step(msg) -> effects(Impure) {
+    Irosu.fo(msg);
+}
+
+Irosu.fo("greet=" + greet("Ada"));
+Irosu.fo("custom=" + greet("Kofi", "Hi"));
+Irosu.fo("fact5=" + factorial(5));
+log_step("logged");

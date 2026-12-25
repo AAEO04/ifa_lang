@@ -1,0 +1,20 @@
+# expect: count=2
+# expect: apple=2
+# expect: updated=5
+# expect: after_del=1
+# Book: Vol I, Ch 15 — Map literals, key lookup/mutation, Ogunda.len(Map), awon_kokoro, and yo.
+ayanmo inv = {"apple": 2, "banana": 3};
+Irosu.fo("count=" + Ogunda.len(inv));
+
+ayanmo keys = Ogunda.awon_kokoro(inv);
+Irosu.fo("apple=" + inv["apple"]);
+
+inv["apple"] = 5;
+Irosu.fo("updated=" + inv["apple"]);
+
+Ogunda.yo(inv, "banana");
+Irosu.fo("after_del=" + Ogunda.len(inv));
+# Keep keys referenced so Babalawo stays clean
+ti (Ogunda.len(keys) == 0) {
+    Irosu.fo("empty");
+}

@@ -1,0 +1,15 @@
+# expect: warm
+# expect: truthy-ok
+# Book: Vol I, Ch 12 — ti / bibẹkọ branching and truthiness.
+ayanmo temp = 28;
+ti (temp >= 30) {
+    Irosu.fo("hot");
+} bibẹkọ ti (temp >= 20) {
+    Irosu.fo("warm");
+} bibẹkọ {
+    Irosu.fo("cool");
+}
+
+ti ("non-empty") {
+    Irosu.fo("truthy-ok");
+}

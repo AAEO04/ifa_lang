@@ -1,0 +1,23 @@
+# expect: small
+# expect: big=15
+# expect: fallback
+# expect: pair=3+4
+# Book: Vol I, Ch 12 — match / yan with literal, range, guard, list destructuring, and _ wildcard.
+ese classify(n) {
+    match (n) {
+        0 => { pada "zero"; }
+        1..5 => { pada "small"; }
+        _ ti n > 10 => { pada "big=" + n; }
+        _ => { pada "fallback"; }
+    }
+}
+
+Irosu.fo(classify(3));
+Irosu.fo(classify(15));
+Irosu.fo(classify(7));
+
+ayanmo pair = [3, 4];
+yan (pair) {
+    [a, b] => { Irosu.fo("pair=" + a + "+" + b); }
+    _ => { Irosu.fo("other"); }
+}

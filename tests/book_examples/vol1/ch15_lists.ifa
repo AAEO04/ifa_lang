@@ -1,0 +1,19 @@
+# expect: len=4
+# expect: popped=40
+# expect: len_after=3
+# expect: second=99
+# expect: evens=2
+# Book: Vol I, Ch 15 — List indexing, in-place mutation (fi, mu, xs[i] = v), and higher-order Ogunda helpers.
+ayanmo xs = [10, 20, 30];
+Ogunda.fi(xs, 40);
+Irosu.fo("len=" + Ogunda.len(xs));
+
+ayanmo last = Ogunda.mu(xs);
+Irosu.fo("popped=" + last);
+Irosu.fo("len_after=" + Ogunda.len(xs));
+
+xs[1] = 99;
+Irosu.fo("second=" + xs[1]);
+
+ayanmo evens = Ogunda.yan(xs, ese(x) { pada x % 2 == 0; });
+Irosu.fo("evens=" + Ogunda.len(evens));

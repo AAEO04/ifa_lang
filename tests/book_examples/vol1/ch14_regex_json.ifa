@@ -1,0 +1,12 @@
+# expect: match=true
+# expect: first=42
+# expect: masked=id=#
+# expect: json_name=Ifa
+# Book: Vol I, Ch 14 — regex and JSON helpers in Ika.
+Irosu.fo("match=" + Ika.ba_mu("^[0-9]+$", "420"));
+Irosu.fo("first=" + Ika.wa_akoko("[0-9]+", "item 42 ready"));
+Irosu.fo("masked=" + Ika.ropo("[0-9]+", "id=42", "#"));
+
+ayanmo raw = Ika.yi_si_json({"name": "Ifa", "ver": 1});
+ayanmo obj = Ika.yi_pada_json(raw);
+Irosu.fo("json_name=" + obj["name"]);

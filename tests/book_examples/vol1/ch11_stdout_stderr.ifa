@@ -1,0 +1,22 @@
+# expect: line 1
+# expect: ab
+# expect: count=3
+# expect: list=[List]
+# expect: map={Map}
+# Book: Vol I, Ch 11 — stdout (fo, so, san), stderr (fo_asise, kigbe), and collection display.
+Irosu.fo("line 1");
+Irosu.so("a");
+Irosu.so("b");
+Irosu.fo("");
+Irosu.san();
+
+ayanmo n = 3;
+Irosu.fo("count=" + n);
+
+ayanmo xs = [10, 20, 30];
+ayanmo mp = {"k": 1};
+Irosu.fo("list=" + xs);
+Irosu.fo("map=" + mp);
+
+Irosu.fo_asise("diagnostic on stderr");
+Irosu.kigbe("fatal-style stderr prefix");

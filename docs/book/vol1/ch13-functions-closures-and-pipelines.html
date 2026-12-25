@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>13. Functions, closures and pipelines — The Ifá-Lang Book</title>
+    <meta name="description" content="Defining functions (ese), default parameters, effect annotations (-> effects(Impure)), closures and upvalue capture, and pipeline desugaring (|>) in Ifá-Lang 1.3.1.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">functions.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>13. Functions, closures and pipelines</h1>
+                <p class="subtitle">Named functions with <code>ese</code>, default arguments, effect declarations (<code>-&gt; effects(...)</code>), lexical closures, and the <code>|&gt;</code> pipeline operator</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All four listings are
+                fixtures under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>
+                (<code>ch13_effect_error.ifa</code> verifies <code># expect-exit: 1</code>). Grammar rules are cited
+                from <code>crates/ifa-parser/src/grammar.pest</code>.
+            </div>
+
+            <h2 class="section-header">13.1 Defining functions with <code>ese</code></h2>
+            <p>Functions are declared with <code>ese</code> (also spelled <code>ẹsẹ</code>, <code>fn</code>,
+                <code>function</code>, or <code>def</code>; <span class="source">grammar.pest:134-139,355</span>).
+                Parameters may carry optional type annotations (<code>n: Int</code>) and default values
+                (<code>prefix = "Hello"</code>). Use <code>pada expr;</code> (<code>return</code>) to return a value.</p>
+            <p>By default, a function is pure. Calling an effectful domain such as <code>Irosu.fo</code> inside
+                <code>ese</code> requires an explicit effect clause such as <code>-&gt; effects(Impure)</code>.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch13_functions.ifa</span></div>
+                <pre><code># expect: greet=Hello, Ada
+# expect: custom=Hi, Kofi
+# expect: fact5=120
+# expect: logged
+# Book: Vol I, Ch 13 — ese declarations, default parameters, recursion, and effects(Impure).
+ese greet(name, prefix = "Hello") {
+    pada prefix + ", " + name;
+}
+
+ese factorial(n: Int) -&gt; Int {
+    ti (n &lt;= 1) {
+        pada 1;
+    }
+    pada n * factorial(n - 1);
+}
+
+ese log_step(msg) -&gt; effects(Impure) {
+    Irosu.fo(msg);
+}
+
+Irosu.fo("greet=" + greet("Ada"));
+Irosu.fo("custom=" + greet("Kofi", "Hi"));
+Irosu.fo("fact5=" + factorial(5));
+log_step("logged");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch13_functions.ifa
+greet=Hello, Ada
+custom=Hi, Kofi
+fact5=120
+logged</code>
+            </div>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch13_effect_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 13 — effectful calls inside ese require -&gt; effects(Impure).
+ese bad_log(msg) {
+    Irosu.fo(msg);
+}
+
+bad_log("blocked");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (Babalawo rejection, exit 1):</div>
+                <code>$ ifa run tests/book_examples/vol1/ch13_effect_error.ifa
+error (Ibi)[Ọ̀kànràn] tests/book_examples/vol1/ch13_effect_error.ifa:3:1
+  Function is missing effect declaration Impure for call at tests/book_examples/vol1/ch13_effect_error.ifa:4:5</code>
+            </div>
+
+            <h2 class="section-header">13.2 Closures and higher-order calls</h2>
+            <p>Anonymous functions use the same <code>ese(params) { ... }</code> syntax as expressions and capture
+                enclosing bindings as upvalues. Higher-order collection helpers such as <code>Ogunda.yan</code>
+                (<code>filter</code>), <code>Ogunda.yi_pada</code> (<code>map</code>), and <code>Ogunda.reduce</code>
+                take <code>ese(...) { ... }</code> closures (note that <code>{ x -&gt; ... }</code> is not closure
+                syntax—braces without <code>ese</code> parse as a map).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch13_closures.ifa</span></div>
+                <pre><code># expect: made=15
+# expect: evens=2
+# expect: doubled=6
+# expect: sum=10
+# Book: Vol I, Ch 13 — closures, upvalue capture, and Ogunda higher-order calls.
+ese make_adder(base) {
+    pada ese(x) { pada base + x; };
+}
+
+ayanmo add10 = make_adder(10);
+Irosu.fo("made=" + add10(5));
+
+ayanmo nums = [1, 2, 3, 4];
+ayanmo evens = Ogunda.yan(nums, ese(x) { pada x % 2 == 0; });
+Irosu.fo("evens=" + Ogunda.len(evens));
+
+ayanmo doubled = Ogunda.yi_pada(nums, ese(x) { pada x * 2; });
+Irosu.fo("doubled=" + doubled[2]);
+
+ayanmo total = Ogunda.reduce(nums, 0, ese(acc, x) { pada acc + x; });
+Irosu.fo("sum=" + total);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch13_closures.ifa
+made=15
+evens=2
+doubled=6
+sum=10</code>
+            </div>
+
+            <h2 class="section-header">13.3 Pipelines with <code>|&gt;</code></h2>
+            <p>The pipeline operator <code>|&gt;</code> (<span class="source">grammar.pest:241-242</span>) has the
+                lowest precedence and injects the left-hand expression as the first argument of the right-hand call:
+                <code>2 |&gt; add(3) |&gt; square()</code> lowers directly to <code>square(add(2, 3))</code>.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch13_pipelines.ifa</span></div>
+                <pre><code># expect: piped=25
+# Book: Vol I, Ch 13 — left-to-right pipeline operator (|&gt;).
+ese add(a, b) {
+    pada a + b;
+}
+
+ese square(x) {
+    pada x * x;
+}
+
+ayanmo out = 2 |&gt; add(3) |&gt; square();
+Irosu.fo("piped=" + out);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch13_pipelines.ifa
+piped=25</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch12-control-flow-and-matching.html">← 12. Control flow and pattern matching</a>
+                <a href="ch14-strings-and-text-processing.html">14. Strings and text processing →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

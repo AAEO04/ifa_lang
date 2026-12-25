@@ -1,0 +1,21 @@
+# expect: made=15
+# expect: evens=2
+# expect: doubled=6
+# expect: sum=10
+# Book: Vol I, Ch 13 — closures, upvalue capture, and Ogunda higher-order calls.
+ese make_adder(base) {
+    pada ese(x) { pada base + x; };
+}
+
+ayanmo add10 = make_adder(10);
+Irosu.fo("made=" + add10(5));
+
+ayanmo nums = [1, 2, 3, 4];
+ayanmo evens = Ogunda.yan(nums, ese(x) { pada x % 2 == 0; });
+Irosu.fo("evens=" + Ogunda.len(evens));
+
+ayanmo doubled = Ogunda.yi_pada(nums, ese(x) { pada x * 2; });
+Irosu.fo("doubled=" + doubled[2]);
+
+ayanmo total = Ogunda.reduce(nums, 0, ese(acc, x) { pada acc + x; });
+Irosu.fo("sum=" + total);

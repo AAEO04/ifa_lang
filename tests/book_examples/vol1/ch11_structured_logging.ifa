@@ -1,0 +1,7 @@
+# expect: logged
+# Book: Vol I, Ch 11 — structured JSON logging on stderr via Irosu.
+Irosu.iroyin("server started");
+Irosu.ikilo("high latency", {"ms": 420});
+Irosu.asise("disk full", 99);
+Irosu.ayesi("cache hit");
+Irosu.fo("logged");

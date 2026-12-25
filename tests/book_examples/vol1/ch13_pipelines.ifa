@@ -1,0 +1,12 @@
+# expect: piped=25
+# Book: Vol I, Ch 13 — left-to-right pipeline operator (|>).
+ese add(a, b) {
+    pada a + b;
+}
+
+ese square(x) {
+    pada x * x;
+}
+
+ayanmo out = 2 |> add(3) |> square();
+Irosu.fo("piped=" + out);

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>11. Input and output — The Ifá-Lang Book</title>
+    <meta name="description" content="Console I/O in Ifá-Lang 1.3.1 through the Ìrosù domain: stdout, stderr, stdin, structured JSON logging, Display formatting for collections, and the Ofun::Stdio capability gate.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">io.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>11. Input and output</h1>
+                <p class="subtitle">Console streams through <code>Irosu</code> (Ìrosù): <code>fo</code> and <code>so</code> on stdout, <code>fo_asise</code> and <code>kigbe</code> on stderr, <code>gbo</code> and <code>gbo_nomba</code> on stdin, structured JSON logging, and the <code>Ofun::Stdio</code> gate</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All three listings are
+                fixtures under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>. The
+                implementation details are cited from <code>crates/ifa-std/src/odu/irosu.rs</code>,
+                <code>crates/ifa-std/src/vm_registry.rs</code>, <code>crates/ifa-types/src/odu_metadata.rs</code>, and
+                <code>crates/ifa-types/src/value_union.rs</code>.
+            </div>
+
+            <h2 class="section-header">11.1 The Ìrosù domain and the <code>Ofun::Stdio</code> gate</h2>
+            <p>All terminal I/O in Ifá-Lang lives in the <code>Irosu</code> domain (binary <code>1100</code>,
+                <span class="source">irosu.rs:26</span>). Every call enters <code>dispatch_irosu</code> and checks
+                <code>Ofun::Stdio</code> before touching a stream (<span class="source">vm_registry.rs:1705</span>).
+                In interactive <code>ifa run</code>, <code>Stdio</code> is granted by default unless attenuated by an
+                <code>ifa.toml</code> ceiling or a bundle policy. Every output call (<code>fo</code>, <code>so</code>,
+                <code>fo_asise</code>, <code>kigbe</code>) also records an entry in the VM's <code>Opon</code> flight
+                recorder (<span class="source">vm_registry.rs:1709,1716,1723,1744</span>).</p>
+
+            <table class="field-table">
+                <tr><th>Method (Yorùbá / English)</th><th>Stream &amp; behaviour</th><th>Source</th></tr>
+                <tr><td><code>Irosu.fo(v)</code> / <code>println</code></td><td>Writes <code>Display</code> of <code>v</code> + newline to stdout; no-op if called with 0 arguments</td><td class="source">irosu.rs:42-46 · vm_registry.rs:1707-1712</td></tr>
+                <tr><td><code>Irosu.so(v)</code> / <code>print</code></td><td>Writes <code>Display</code> of <code>v</code> to stdout without newline and flushes</td><td class="source">irosu.rs:49-54 · vm_registry.rs:1714-1719</td></tr>
+                <tr><td><code>Irosu.san()</code> / <code>flush</code></td><td>Flushes both stdout and stderr</td><td class="source">irosu.rs:146-151 · vm_registry.rs:1738-1741</td></tr>
+                <tr><td><code>Irosu.fo_asise(v)</code> / <code>stderr</code> / <code>eprintln</code></td><td>Writes <code>Display</code> of <code>v</code> + newline to stderr</td><td class="source">irosu.rs:57-61 · vm_registry.rs:1721-1726</td></tr>
+                <tr><td><code>Irosu.kigbe(s)</code> / <code>error</code></td><td>Writes <code>[ERROR] &lt;s&gt;</code> + newline to stderr</td><td class="source">irosu.rs:154-158 · vm_registry.rs:1742-1749</td></tr>
+                <tr><td><code>Irosu.gbo(prompt)</code> / <code>listen</code> / <code>ka</code></td><td>Prints <code>prompt</code> (flushing stdout), reads one line from stdin, returns trimmed <code>Str</code></td><td class="source">irosu.rs:64-76 · vm_registry.rs:1728-1731,1751-1754</td></tr>
+                <tr><td><code>Irosu.gbo_nomba(prompt)</code></td><td>Reads a trimmed line and parses <code>i64</code>; returns <code>0</code> if parsing fails</td><td class="source">irosu.rs:79-81 · vm_registry.rs:1732-1735</td></tr>
+                <tr><td><code>Irosu.mo()</code> / <code>clear</code></td><td>Clears the terminal screen (ANSI via <code>crossterm</code> under <code>tui</code>, newlines otherwise)</td><td class="source">irosu.rs:125-143 · vm_registry.rs:1736-1739</td></tr>
+            </table>
+
+            <h2 class="section-header">11.2 Standard output, standard error and collection display</h2>
+            <p><code>Irosu.fo</code> and <code>Irosu.so</code> format values using Rust's <code>Display</code> trait on
+                <code>IfaValue</code> (<span class="source">value_union.rs:657-687</span>). Scalars print directly,
+                while <code>List</code> and <code>Map</code> print as <code>[List]</code> and <code>{Map}</code> so
+                cyclic references can never stack-overflow string formatting. To print collection contents, iterate
+                elements or serialize with <code>Ika</code>.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch11_stdout_stderr.ifa</span></div>
+                <pre><code># expect: line 1
+# expect: ab
+# expect: count=3
+# expect: list=[List]
+# expect: map={Map}
+# Book: Vol I, Ch 11 — stdout (fo, so, san), stderr (fo_asise, kigbe), and collection display.
+Irosu.fo("line 1");
+Irosu.so("a");
+Irosu.so("b");
+Irosu.fo("");
+Irosu.san();
+
+ayanmo n = 3;
+Irosu.fo("count=" + n);
+
+ayanmo xs = [10, 20, 30];
+ayanmo mp = {"k": 1};
+Irosu.fo("list=" + xs);
+Irosu.fo("map=" + mp);
+
+Irosu.fo_asise("diagnostic on stderr");
+Irosu.kigbe("fatal-style stderr prefix");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (stdout + stderr):</div>
+                <code>$ ifa run tests/book_examples/vol1/ch11_stdout_stderr.ifa
+line 1
+ab
+count=3
+list=[List]
+map={Map}
+diagnostic on stderr
+[ERROR] fatal-style stderr prefix</code>
+            </div>
+
+            <h2 class="section-header">11.3 Structured JSON logging</h2>
+            <p>For services and scripts that need machine-readable logs, <code>Irosu</code> provides four structured
+                logging methods (<span class="source">vm_registry.rs:1755-1766</span>,
+                <span class="source">irosu.rs:163-185</span>): <code>iroyin</code> (<code>log_info</code>),
+                <code>ikilo</code> (<code>log_warn</code>), <code>asise</code> (<code>log_error</code>), and
+                <code>ayesi</code> (<code>log_debug</code>). Each emits a single JSON object to <code>stderr</code> with
+                <code>ts</code> (Unix seconds), <code>level</code>, and <code>msg</code>. Passing a <code>Map</code> as
+                the second argument attaches a <code>fields</code> object; any other value attaches <code>data</code>.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch11_structured_logging.ifa</span></div>
+                <pre><code># expect: logged
+# Book: Vol I, Ch 11 — structured JSON logging on stderr via Irosu.
+Irosu.iroyin("server started");
+Irosu.ikilo("high latency", {"ms": 420});
+Irosu.asise("disk full", 99);
+Irosu.ayesi("cache hit");
+Irosu.fo("logged");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (stderr JSON + stdout):</div>
+                <code>$ ifa run tests/book_examples/vol1/ch11_structured_logging.ifa
+{"level":"INFO","msg":"server started","ts":1798233938}
+{"fields":{"ms":"420"},"level":"WARN","msg":"high latency","ts":1798233938}
+{"data":"99","level":"ERROR","msg":"disk full","ts":1798233938}
+{"level":"DEBUG","msg":"cache hit","ts":1798233938}
+logged</code>
+            </div>
+
+            <h2 class="section-header">11.4 Reading from standard input</h2>
+            <p><code>Irosu.gbo(prompt)</code> (and its alias <code>Irosu.ka(prompt)</code>) prints the prompt, flushes
+                stdout, reads one line from stdin, and returns it with leading and trailing whitespace trimmed
+                (<span class="source">irosu.rs:64-76</span>). <code>Irosu.gbo_nomba(prompt)</code> parses that trimmed
+                line as a 64-bit integer and falls back to <code>0</code> if the input is empty or non-numeric
+                (<span class="source">irosu.rs:79-81</span>).</p>
+
+            <div class="code-example" data-env="native">
+                <div class="code-header"><span class="code-title">ch11_stdin_echo.ifa</span></div>
+                <pre><code># expect: Hello,
+# expect: Next year:
+# Book: Vol I, Ch 11 — reading trimmed lines (gbo) and integers (gbo_nomba) from stdin.
+ayanmo name = Irosu.gbo("Name: ");
+ayanmo age = Irosu.gbo_nomba("Age: ");
+Irosu.fo("Hello, " + name + "!");
+Irosu.fo("Next year: " + (age + 1));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (piped stdin: "Ada\n42"):</div>
+                <code>$ printf "Ada\n42\n" | ifa run tests/book_examples/vol1/ch11_stdin_echo.ifa
+Name: Age: Hello, Ada!
+Next year: 43</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch10-operators-and-expressions.html">← 10. Operators and expressions</a>
+                <a href="ch12-control-flow-and-matching.html">12. Control flow and pattern matching →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

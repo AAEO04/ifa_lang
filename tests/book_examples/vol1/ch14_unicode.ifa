@@ -1,0 +1,12 @@
+# expect: codepoints=3
+# expect: graphemes=3
+# expect: upper=ỌṢẸ
+# expect: nfc_eq=true
+# Book: Vol I, Ch 14 — Unicode-safe length, grapheme count, and NFC normalization.
+ayanmo word = "ọṣẹ";
+Irosu.fo("codepoints=" + Ika.gigun(word));
+Irosu.fo("graphemes=" + Ika.iwon_ami(word));
+Irosu.fo("upper=" + Ika.nla(word));
+
+ayanmo norm = Ika.se_deede(word);
+Irosu.fo("nfc_eq=" + Ika.dogba_ami(word, norm));

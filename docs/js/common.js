@@ -4,11 +4,13 @@
  * Language switching lives in language-switcher.js (single source of truth).
  */
 
-// Add copy and run buttons to all pre/code blocks
+// Add copy and inline-terminal runner wrappers to pre/code blocks
 function initCodeActions() {
     document.querySelectorAll('pre').forEach(pre => {
-        // Skip if already has buttons
-        if (pre.querySelector('.action-btn')) return;
+        // Skip book .code-example blocks (handled directly by runner.js) and already-wrapped blocks
+        if (pre.closest('.code-example') || pre.closest('.code-container') || pre.querySelector('.action-btn')) {
+            return;
+        }
 
         // Create wrapper
         const wrapper = document.createElement('div');
@@ -20,6 +22,7 @@ function initCodeActions() {
         btnContainer.className = 'code-action-header';
         btnContainer.style.display = 'flex';
         btnContainer.style.justifyContent = 'flex-end';
+        btnContainer.style.alignItems = 'center';
         btnContainer.style.gap = '0.5rem';
         btnContainer.style.padding = '0.5rem';
         btnContainer.style.background = 'rgba(0, 0, 0, 0.2)';
@@ -27,8 +30,7 @@ function initCodeActions() {
         btnContainer.style.borderTopRightRadius = '8px';
         btnContainer.style.borderBottom = '1px solid rgba(233, 69, 96, 0.2)';
 
-        // Remove absolute positioning from wrapper/buttons logic
-        // Wrapper now needs to accommodate the header
+        // Wrapper handles outer border/radius
         wrapper.style.display = 'flex';
         wrapper.style.flexDirection = 'column';
         wrapper.style.borderRadius = '8px';
@@ -44,8 +46,16 @@ function initCodeActions() {
 
         // --- Copy Button ---
         const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
         copyBtn.className = 'action-btn copy-btn';
         copyBtn.textContent = 'Copy';
+        copyBtn.style.padding = '4px 12px';
+        copyBtn.style.borderRadius = '4px';
+        copyBtn.style.cursor = 'pointer';
+        copyBtn.style.fontSize = '0.8rem';
+        copyBtn.style.background = 'rgba(255,255,255,0.1)';
+        copyBtn.style.color = 'var(--text)';
+        copyBtn.style.border = '1px solid transparent';
         copyBtn.onclick = async () => {
             const code = pre.querySelector('code') || pre;
             try {
@@ -61,45 +71,6 @@ function initCodeActions() {
             }
         };
 
-        // --- Run Button ---
-        const runBtn = document.createElement('button');
-        runBtn.className = 'action-btn run-btn';
-        runBtn.textContent = '▶ Run';
-        runBtn.style.background = 'var(--bg-card)';
-        runBtn.style.color = '#4af626';
-        runBtn.style.border = '1px solid #4af626';
-
-        runBtn.onclick = () => {
-            const code = pre.querySelector('code') || pre;
-            try {
-                // Unicode-safe Base64 encoding
-                const encoded = btoa(unescape(encodeURIComponent(code.textContent)));
-
-                // Use nav.js's dynamic pathing system
-                const basePath = window.getBasePath ? window.getBasePath() : 
-                                 (window.IFA_DOCS && window.IFA_DOCS.getBasePath ? window.IFA_DOCS.getBasePath() : './');
-                const playgroundPath = `${basePath}playground.html`;
-
-                window.open(`${playgroundPath}?code=${encoded}`, '_blank');
-            } catch (err) {
-                console.error('Failed to encode code:', err);
-            }
-        };
-
-        // styling for buttons
-        [copyBtn, runBtn].forEach(btn => {
-            btn.style.padding = '4px 12px';
-            btn.style.borderRadius = '4px';
-            btn.style.cursor = 'pointer';
-            btn.style.fontSize = '0.8rem';
-            if (btn === copyBtn) {
-                btn.style.background = 'rgba(255,255,255,0.1)';
-                btn.style.color = 'var(--text)';
-                btn.style.border = '1px solid transparent';
-            }
-        });
-
-        btnContainer.appendChild(runBtn);
         btnContainer.appendChild(copyBtn);
 
         // Wrap and insert: Wrapper -> [Header, Pre]
@@ -107,6 +78,19 @@ function initCodeActions() {
         wrapper.appendChild(btnContainer);
         wrapper.appendChild(pre);
     });
+
+    if (window.IFA_RUNNER) {
+        window.IFA_RUNNER.enhance();
+    } else if (!document.querySelector('script[data-ifa-runner]')) {
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.dataset.ifaRunner = '1';
+        const basePath = window.getBasePath
+            ? window.getBasePath()
+            : (window.IFA_DOCS && window.IFA_DOCS.getBasePath ? window.IFA_DOCS.getBasePath() : './');
+        script.src = `${basePath}js/runner.js`;
+        document.head.appendChild(script);
+    }
 }
 
 // Add version footer

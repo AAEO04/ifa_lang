@@ -1,0 +1,31 @@
+# expect: 1
+# expect: 2
+# expect: 4
+# expect: 5
+# expect: item=10
+# expect: item=20
+# expect: ch=ọ
+# expect: ch=ṣ
+# expect: ch=ẹ
+# Book: Vol I, Ch 12 — nigba/nigbati, da (break), tesiwaju (continue), and fun...ninu over List and Str.
+ayanmo i = 0;
+nigba (i < 10) {
+    i = i + 1;
+    ti (i == 3) {
+        tesiwaju;
+    }
+    ti (i == 6) {
+        da;
+    }
+    Irosu.fo(i);
+}
+
+ayanmo xs = [10, 20];
+fun x ninu xs {
+    Irosu.fo("item=" + x);
+}
+
+ayanmo s = "ọṣẹ";
+fun ch ninu s {
+    Irosu.fo("ch=" + ch);
+}

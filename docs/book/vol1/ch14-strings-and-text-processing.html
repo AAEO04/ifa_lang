@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>14. Strings and text processing — The Ifá-Lang Book</title>
+    <meta name="description" content="Unicode-safe string manipulation, grapheme counting, NFC normalization, regex matching, and JSON encoding/decoding through the Ìká domain in Ifá-Lang 1.3.1.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">strings.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>14. Strings and text processing</h1>
+                <p class="subtitle">The <code>Ika</code> (Ìká) domain: character-indexed slicing, Unicode and Yorùbá diacritic helpers, splitting and joining, regular expressions, and JSON conversion</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All three listings are
+                fixtures under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>. Method
+                dispatch is cited from <code>crates/ifa-std/src/vm_registry.rs</code>.
+            </div>
+
+            <h2 class="section-header">14.1 Core string operations</h2>
+            <p>Strings in Ifá-Lang are UTF-8, and <code>Ika</code> measures indices in Unicode scalar values rather than
+                raw UTF-8 bytes (<span class="source">vm_registry.rs:2006-2029</span>).</p>
+
+            <table class="field-table">
+                <tr><th>Method (Yorùbá / English)</th><th>Behaviour</th><th>Source</th></tr>
+                <tr><td><code>Ika.gigun(s)</code> / <code>len</code></td><td>Unicode scalar count</td><td class="source">vm_registry.rs:2006-2013</td></tr>
+                <tr><td><code>Ika.ge(s, start, end)</code> / <code>slice</code></td><td>Character-indexed slice <code>[start..end)</code></td><td class="source">vm_registry.rs:2014-2028</td></tr>
+                <tr><td><code>Ika.ni(s, sub)</code> / <code>has</code></td><td>Substring containment (<code>Bool</code>)</td><td class="source">vm_registry.rs:2075-2079</td></tr>
+                <tr><td><code>Ika.wa(s, sub)</code> / <code>find</code></td><td>First character index or <code>null</code></td><td class="source">vm_registry.rs:2067-2074</td></tr>
+                <tr><td><code>Ika.pin(s, delim)</code> / <code>split</code></td><td>Splits into a <code>List</code> of strings</td><td class="source">vm_registry.rs:2080-2087</td></tr>
+                <tr><td><code>Ika.dapo(list, sep)</code> / <code>join</code></td><td>Joins list elements with separator</td><td class="source">vm_registry.rs:2088-2100</td></tr>
+                <tr><td><code>Ika.yi_pada(s, from, to)</code> / <code>replace</code></td><td>Replaces occurrences of <code>from</code> with <code>to</code></td><td class="source">vm_registry.rs:2101-2106</td></tr>
+            </table>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch14_strings.ifa</span></div>
+                <pre><code># expect: len=8
+# expect: slice=Lagos
+# expect: has=true
+# expect: joined=ada|kofi|tunde
+# expect: replaced=hello Ifa
+# Book: Vol I, Ch 14 — core string operations via Ika.
+ayanmo city = "  Lagos ";
+Irosu.fo("len=" + Ika.gigun(city));
+Irosu.fo("slice=" + Ika.ge(city, 2, 7));
+Irosu.fo("has=" + Ika.ni(city, "Lag"));
+
+ayanmo parts = Ika.pin("ada,kofi,tunde", ",");
+Irosu.fo("joined=" + Ika.dapo(parts, "|"));
+Irosu.fo("replaced=" + Ika.yi_pada("hello world", "world", "Ifa"));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch14_strings.ifa
+len=8
+slice=Lagos
+has=true
+joined=ada|kofi|tunde
+replaced=hello Ifa</code>
+            </div>
+
+            <h2 class="section-header">14.2 Yorùbá-safe Unicode, case and NFC</h2>
+            <p><code>Ika.iwon_ami</code> (<code>grapheme_len</code>) counts extended grapheme clusters,
+                <code>Ika.se_deede</code> (<code>normalize_nfc</code>) normalizes to Unicode NFC, and
+                <code>Ika.dogba_ami</code> (<code>unicode_eq</code>) compares normalized strings
+                (<span class="source">vm_registry.rs:2051-2066</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch14_unicode.ifa</span></div>
+                <pre><code># expect: codepoints=3
+# expect: graphemes=3
+# expect: upper=ỌṢẸ
+# expect: nfc_eq=true
+# Book: Vol I, Ch 14 — Unicode-safe length, grapheme count, and NFC normalization.
+ayanmo word = "ọṣẹ";
+Irosu.fo("codepoints=" + Ika.gigun(word));
+Irosu.fo("graphemes=" + Ika.iwon_ami(word));
+Irosu.fo("upper=" + Ika.nla(word));
+
+ayanmo norm = Ika.se_deede(word);
+Irosu.fo("nfc_eq=" + Ika.dogba_ami(word, norm));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch14_unicode.ifa
+codepoints=3
+graphemes=3
+upper=ỌṢẸ
+nfc_eq=true</code>
+            </div>
+
+            <h2 class="section-header">14.3 Regular expressions and JSON</h2>
+            <p>Regex helpers (<code>ba_mu</code>, <code>wa_akoko</code>, <code>wa_gbogbo</code>, <code>ropo</code>) and
+                JSON serialization (<code>yi_si_json</code> / <code>to_json</code>, <code>yi_pada_json</code> /
+                <code>from_json</code>) also live in <code>Ika</code> (<span class="source">vm_registry.rs:2143-2180</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch14_regex_json.ifa</span></div>
+                <pre><code># expect: match=true
+# expect: first=42
+# expect: masked=id=#
+# expect: json_name=Ifa
+# Book: Vol I, Ch 14 — regex and JSON helpers in Ika.
+Irosu.fo("match=" + Ika.ba_mu("^[0-9]+$", "420"));
+Irosu.fo("first=" + Ika.wa_akoko("[0-9]+", "item 42 ready"));
+Irosu.fo("masked=" + Ika.ropo("[0-9]+", "id=42", "#"));
+
+ayanmo raw = Ika.yi_si_json({"name": "Ifa", "ver": 1});
+ayanmo obj = Ika.yi_pada_json(raw);
+Irosu.fo("json_name=" + obj["name"]);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch14_regex_json.ifa
+match=true
+first=42
+masked=id=#
+json_name=Ifa</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch13-functions-closures-and-pipelines.html">← 13. Functions, closures and pipelines</a>
+                <a href="ch15-collections.html">15. Collections →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,14 @@
+# expect: len=8
+# expect: slice=Lagos
+# expect: has=true
+# expect: joined=ada|kofi|tunde
+# expect: replaced=hello Ifa
+# Book: Vol I, Ch 14 — core string operations via Ika.
+ayanmo city = "  Lagos ";
+Irosu.fo("len=" + Ika.gigun(city));
+Irosu.fo("slice=" + Ika.ge(city, 2, 7));
+Irosu.fo("has=" + Ika.ni(city, "Lag"));
+
+ayanmo parts = Ika.pin("ada,kofi,tunde", ",");
+Irosu.fo("joined=" + Ika.dapo(parts, "|"));
+Irosu.fo("replaced=" + Ika.yi_pada("hello world", "world", "Ifa"));

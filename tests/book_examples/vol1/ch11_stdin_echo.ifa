@@ -1,0 +1,7 @@
+# expect: Hello,
+# expect: Next year:
+# Book: Vol I, Ch 11 — reading trimmed lines (gbo) and integers (gbo_nomba) from stdin.
+ayanmo name = Irosu.gbo("Name: ");
+ayanmo age = Irosu.gbo_nomba("Age: ");
+Irosu.fo("Hello, " + name + "!");
+Irosu.fo("Next year: " + (age + 1));
