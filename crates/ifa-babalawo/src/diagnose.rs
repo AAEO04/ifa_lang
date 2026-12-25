@@ -579,8 +579,8 @@ const RULE_DOCS: &[RuleDoc] = &[
         title: "Actor boundary requires explicit ownership transfer",
         summary: "Passing a non-scalar identifier to Osa.ran/send or Osa.ise/spawn requires an explicit 'yanda' (or 'free') move.",
         remedy: "Wrap the argument in 'yanda <var>' (or annotate scalar parameters with ': Int' / ': Float' / ': Bool').",
-        example_bad: "Osa.send(worker, payload);",
-        example_good: "Osa.send(worker, yanda payload);",
+        example_bad: "ayanmo actor = \"w\";\nayanmo payload = [1];\nOsa.send(actor, payload);",
+        example_good: "ayanmo actor = \"w\";\nayanmo payload = [1];\nOsa.send(actor, yanda payload);",
     },
     RuleDoc {
         code: "UNUSED_FUTURE",
@@ -603,24 +603,24 @@ const RULE_DOCS: &[RuleDoc] = &[
         title: "Match expression/statement does not cover all variants",
         summary: "A 'match'/'yàn' block over Ire/Ibi or an enum omits one or more variants and has no '_' wildcard arm.",
         remedy: "Handle every variant explicitly or add a '_' wildcard fallback arm.",
-        example_bad: "match (res) {\n    Ire(v) => { Irosu.fo(v); }\n}",
-        example_good: "match (res) {\n    Ire(v) => { Irosu.fo(v); }\n    Ibi(e) => { Irosu.fo(e); }\n}",
+        example_bad: "ayanmo res = ire(1);\nmatch (res) {\n    Ire(v) => { Irosu.fo(v); }\n}",
+        example_good: "ayanmo res = ire(1);\nmatch (res) {\n    Ire(v) => { Irosu.fo(v); }\n    Ibi(e) => { Irosu.fo(e); }\n}",
     },
     RuleDoc {
         code: "NON_ITERABLE",
         title: "'fun ... ninu' requires an iterable value",
         summary: "For-in loops only iterate over List and Str values.",
         remedy: "Iterate over a List/Str directly, or use Ogunda.awon_kokoro(map) for Map keys.",
-        example_bad: "fun k ninu my_map { Irosu.fo(k); }",
-        example_good: "fun k ninu Ogunda.awon_kokoro(my_map) { Irosu.fo(k); }",
+        example_bad: "ayanmo my_map: Map = {\"a\": 1};\nfun k ninu my_map { Irosu.fo(k); }",
+        example_good: "ayanmo my_map: Map = {\"a\": 1};\nfun k ninu Ogunda.awon_kokoro(my_map) { Irosu.fo(k); }",
     },
     RuleDoc {
         code: "USE_AFTER_MOVE",
         title: "Variable used after explicit move",
         summary: "A binding transferred via 'yanda' or 'free' cannot be read again along that control-flow path.",
         remedy: "Consume the value once at its final use, or re-bind a new value before reusing the name.",
-        example_bad: "Osa.send(w, yanda msg);\nIrosu.fo(msg);",
-        example_good: "Osa.send(w, yanda msg);",
+        example_bad: "ayanmo w = \"w\";\nayanmo msg = [1];\nOsa.send(w, yanda msg);\nIrosu.fo(msg);",
+        example_good: "ayanmo w = \"w\";\nayanmo msg = [1];\nOsa.send(w, yanda msg);",
     },
     RuleDoc {
         code: "BORROW_CONFLICT",
@@ -659,7 +659,7 @@ const RULE_DOCS: &[RuleDoc] = &[
         title: "Forbidden Odù call sequence (Èèwọ̀)",
         summary: "Control flow crossed a sequence forbidden by a 'taboo: A -> B;' / 'èèwọ̀:' directive.",
         remedy: "Separate the conflicting domains or obtain explicit review/mitigation.",
-        example_bad: "taboo: Ose -> Odi;\nOse.ya();\nOdi.ka(\"x\");",
+        example_bad: "taboo: Ose -> Odi;\nOse.ya(1, 1);\nOdi.ka(\"x\");",
         example_good: "// Keep taboo-separated domains in distinct audited steps",
     },
     RuleDoc {
@@ -886,9 +886,14 @@ mod tests {
                 code,
                 "UNDEFINED_VARIABLE"
                     | "UNUSED_VARIABLE"
+                    | "EXPLICIT_MOVE_REQUIRED"
                     | "UNUSED_FUTURE"
                     | "AWAIT_OUTSIDE_ASYNC"
+                    | "NON_EXHAUSTIVE_MATCH"
+                    | "NON_ITERABLE"
+                    | "USE_AFTER_MOVE"
                     | "UNSAFE_OUTSIDE_AILEWU"
+                    | "TABOO_VIOLATION"
                     | "EMBEDDED_FEATURE"
                     | "TAINTED_SINK"
             ) {

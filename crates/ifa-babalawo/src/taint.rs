@@ -14,6 +14,7 @@ use std::collections::HashMap;
 pub enum TaintState {
     Clean,
     Unverified(&'static str),
+    Param(usize),
 }
 
 impl TaintState {
@@ -21,10 +22,15 @@ impl TaintState {
         match (self, other) {
             (TaintState::Unverified(src), _) => TaintState::Unverified(src),
             (_, TaintState::Unverified(src)) => TaintState::Unverified(src),
+            (TaintState::Param(i), _) => TaintState::Param(i),
+            (_, TaintState::Param(i)) => TaintState::Param(i),
             (TaintState::Clean, TaintState::Clean) => TaintState::Clean,
         }
     }
 }
+
+/// Per-function summary: parameter indices that reach a sensitive sink without sanitization.
+type FnSinkSummaries = HashMap<String, Vec<usize>>;
 
 fn source_label(domain: OduDomain, method: &str) -> Option<&'static str> {
     match (domain, method) {
@@ -71,26 +77,34 @@ fn sink_arg_indices(domain: OduDomain, method: &str) -> &'static [usize] {
 fn check_odu_call(
     call: &OduCall,
     env: &HashMap<String, TaintState>,
+    summaries: &FnSinkSummaries,
+    param_sinks: &mut Vec<usize>,
     baba: &mut Babalawo,
     filename: &str,
 ) -> TaintState {
     let mut arg_states = Vec::with_capacity(call.args.len());
     for arg in &call.args {
-        arg_states.push(eval_expr(arg, env, baba, filename));
+        arg_states.push(eval_expr(arg, env, summaries, param_sinks, baba, filename));
     }
 
     for &idx in sink_arg_indices(call.domain, &call.method) {
-        if let Some(TaintState::Unverified(src)) = arg_states.get(idx).copied() {
-            baba.warning(
-                "TAINTED_SINK",
-                &format!(
-                    "Unverified data from {} flows into sensitive sink {:?}.{}. Validate or sanitize it first.",
-                    src, call.domain, call.method
-                ),
-                filename,
-                call.span.line,
-                call.span.column,
-            );
+        match arg_states.get(idx).copied() {
+            Some(TaintState::Unverified(src)) => {
+                baba.warning(
+                    "TAINTED_SINK",
+                    &format!(
+                        "Unverified data from {} flows into sensitive sink {:?}.{}. Validate or sanitize it first.",
+                        src, call.domain, call.method
+                    ),
+                    filename,
+                    call.span.line,
+                    call.span.column,
+                );
+            }
+            Some(TaintState::Param(p_idx)) if !param_sinks.contains(&p_idx) => {
+                param_sinks.push(p_idx);
+            }
+            _ => {}
         }
     }
 
@@ -109,71 +123,107 @@ fn check_odu_call(
 fn eval_expr(
     expr: &Expression,
     env: &HashMap<String, TaintState>,
+    summaries: &FnSinkSummaries,
+    param_sinks: &mut Vec<usize>,
     baba: &mut Babalawo,
     filename: &str,
 ) -> TaintState {
     match &expr.kind {
         ExprKind::Identifier(name) => env.get(name).copied().unwrap_or(TaintState::Clean),
-        ExprKind::OduCall(call) => check_odu_call(call, env, baba, filename),
+        ExprKind::OduCall(call) => {
+            check_odu_call(call, env, summaries, param_sinks, baba, filename)
+        }
         ExprKind::BinaryOp { left, right, .. } => {
-            let l = eval_expr(left, env, baba, filename);
-            let r = eval_expr(right, env, baba, filename);
+            let l = eval_expr(left, env, summaries, param_sinks, baba, filename);
+            let r = eval_expr(right, env, summaries, param_sinks, baba, filename);
             l.join(r)
         }
         ExprKind::UnaryOp { expr: inner, .. }
         | ExprKind::Await(inner)
         | ExprKind::MoveExpr(inner)
-        | ExprKind::Iso(inner) => eval_expr(inner, env, baba, filename),
+        | ExprKind::Iso(inner) => eval_expr(inner, env, summaries, param_sinks, baba, filename),
         ExprKind::Call { name, args } => {
+            let mut arg_states = Vec::with_capacity(args.len());
             let mut joined = TaintState::Clean;
             for arg in args {
-                joined = joined.join(eval_expr(arg, env, baba, filename));
+                let s = eval_expr(arg, env, summaries, param_sinks, baba, filename);
+                joined = joined.join(s);
+                arg_states.push(s);
             }
             if is_sanitizer_fn(name) {
-                TaintState::Clean
-            } else {
-                joined
+                return TaintState::Clean;
             }
+            if let Some(sink_params) = summaries.get(name) {
+                for &p_idx in sink_params {
+                    match arg_states.get(p_idx).copied() {
+                        Some(TaintState::Unverified(src)) => {
+                            baba.warning(
+                                "TAINTED_SINK",
+                                &format!(
+                                    "Unverified data from {} flows into helper '{}' which reaches a sensitive sink. Validate or sanitize it first.",
+                                    src, name
+                                ),
+                                filename,
+                                expr.span.line,
+                                expr.span.column,
+                            );
+                        }
+                        Some(TaintState::Param(outer_idx)) if !param_sinks.contains(&outer_idx) => {
+                            param_sinks.push(outer_idx);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            joined
         }
         ExprKind::MethodCall { object, args, .. } => {
-            let mut joined = eval_expr(object, env, baba, filename);
+            let mut joined = eval_expr(object, env, summaries, param_sinks, baba, filename);
             for arg in args {
-                joined = joined.join(eval_expr(arg, env, baba, filename));
+                joined = joined.join(eval_expr(arg, env, summaries, param_sinks, baba, filename));
             }
             joined
         }
         ExprKind::List(items) | ExprKind::Set(items) => {
             let mut joined = TaintState::Clean;
             for item in items {
-                joined = joined.join(eval_expr(item, env, baba, filename));
+                joined = joined.join(eval_expr(item, env, summaries, param_sinks, baba, filename));
             }
             joined
         }
         ExprKind::Map(pairs) => {
             let mut joined = TaintState::Clean;
             for (k, v) in pairs {
-                joined = joined.join(eval_expr(k, env, baba, filename));
-                joined = joined.join(eval_expr(v, env, baba, filename));
+                joined = joined.join(eval_expr(k, env, summaries, param_sinks, baba, filename));
+                joined = joined.join(eval_expr(v, env, summaries, param_sinks, baba, filename));
             }
             joined
         }
         ExprKind::Index { object, index, .. } => {
-            let o = eval_expr(object, env, baba, filename);
-            let i = eval_expr(index, env, baba, filename);
+            let o = eval_expr(object, env, summaries, param_sinks, baba, filename);
+            let i = eval_expr(index, env, summaries, param_sinks, baba, filename);
             o.join(i)
         }
         ExprKind::InterpolatedString { parts } => {
             let mut joined = TaintState::Clean;
             for part in parts {
                 if let ifa_types::ast::InterpolatedPart::Expression(e) = part {
-                    joined = joined.join(eval_expr(e, env, baba, filename));
+                    joined = joined.join(eval_expr(e, env, summaries, param_sinks, baba, filename));
                 }
             }
             joined
         }
         ExprKind::Lambda { body, .. } => {
             let mut fn_env = HashMap::new();
-            check_stmts(body, &mut fn_env, baba, filename);
+            let mut dummy_sinks = Vec::new();
+            check_stmts(
+                body,
+                &mut fn_env,
+                summaries,
+                &mut dummy_sinks,
+                baba,
+                filename,
+            );
             TaintState::Clean
         }
         _ => TaintState::Clean,
@@ -191,29 +241,31 @@ fn join_envs(dst: &mut HashMap<String, TaintState>, branch: HashMap<String, Tain
 fn check_stmts(
     stmts: &[Statement],
     env: &mut HashMap<String, TaintState>,
+    summaries: &FnSinkSummaries,
+    param_sinks: &mut Vec<usize>,
     baba: &mut Babalawo,
     filename: &str,
 ) {
     for stmt in stmts {
         match stmt {
             Statement::VarDecl { name, value, .. } | Statement::Const { name, value, .. } => {
-                let state = eval_expr(value, env, baba, filename);
+                let state = eval_expr(value, env, summaries, param_sinks, baba, filename);
                 env.insert(name.clone(), state);
             }
             Statement::Assignment { target, value, .. } => {
-                let state = eval_expr(value, env, baba, filename);
+                let state = eval_expr(value, env, summaries, param_sinks, baba, filename);
                 if let ifa_types::ast::AssignTarget::Variable(name) = target {
                     env.insert(name.clone(), state);
                 }
             }
             Statement::Instruction { call, .. } => {
-                let _ = check_odu_call(call, env, baba, filename);
+                let _ = check_odu_call(call, env, summaries, param_sinks, baba, filename);
             }
             Statement::Expr { expr, .. } => {
-                let _ = eval_expr(expr, env, baba, filename);
+                let _ = eval_expr(expr, env, summaries, param_sinks, baba, filename);
             }
             Statement::Return { value: Some(v), .. } => {
-                let _ = eval_expr(v, env, baba, filename);
+                let _ = eval_expr(v, env, summaries, param_sinks, baba, filename);
             }
             Statement::If {
                 condition,
@@ -221,13 +273,20 @@ fn check_stmts(
                 else_body,
                 ..
             } => {
-                let _ = eval_expr(condition, env, baba, filename);
+                let _ = eval_expr(condition, env, summaries, param_sinks, baba, filename);
                 let base = env.clone();
                 let mut then_env = base.clone();
-                check_stmts(then_body, &mut then_env, baba, filename);
+                check_stmts(
+                    then_body,
+                    &mut then_env,
+                    summaries,
+                    param_sinks,
+                    baba,
+                    filename,
+                );
                 let mut else_env = base;
                 if let Some(eb) = else_body {
-                    check_stmts(eb, &mut else_env, baba, filename);
+                    check_stmts(eb, &mut else_env, summaries, param_sinks, baba, filename);
                 }
                 join_envs(env, then_env);
                 join_envs(env, else_env);
@@ -235,8 +294,8 @@ fn check_stmts(
             Statement::While {
                 condition, body, ..
             } => {
-                let _ = eval_expr(condition, env, baba, filename);
-                check_stmts(body, env, baba, filename);
+                let _ = eval_expr(condition, env, summaries, param_sinks, baba, filename);
+                check_stmts(body, env, summaries, param_sinks, baba, filename);
             }
             Statement::For {
                 var,
@@ -244,22 +303,26 @@ fn check_stmts(
                 body,
                 ..
             } => {
-                let iter_state = eval_expr(iterable, env, baba, filename);
+                let iter_state = eval_expr(iterable, env, summaries, param_sinks, baba, filename);
                 env.insert(var.clone(), iter_state);
-                check_stmts(body, env, baba, filename);
+                check_stmts(body, env, summaries, param_sinks, baba, filename);
             }
-            Statement::EseDef { body, .. } => {
-                let mut fn_env = HashMap::new();
-                check_stmts(body, &mut fn_env, baba, filename);
-            }
+            Statement::EseDef { .. } => {}
             Statement::Match {
                 condition, arms, ..
             } => {
-                let _ = eval_expr(condition, env, baba, filename);
+                let _ = eval_expr(condition, env, summaries, param_sinks, baba, filename);
                 let base = env.clone();
                 for arm in arms {
                     let mut arm_env = base.clone();
-                    check_stmts(&arm.body, &mut arm_env, baba, filename);
+                    check_stmts(
+                        &arm.body,
+                        &mut arm_env,
+                        summaries,
+                        param_sinks,
+                        baba,
+                        filename,
+                    );
                     join_envs(env, arm_env);
                 }
             }
@@ -269,27 +332,60 @@ fn check_stmts(
                 finally_body,
                 ..
             } => {
-                check_stmts(try_body, env, baba, filename);
-                check_stmts(catch_body, env, baba, filename);
+                check_stmts(try_body, env, summaries, param_sinks, baba, filename);
+                check_stmts(catch_body, env, summaries, param_sinks, baba, filename);
                 if let Some(fb) = finally_body {
-                    check_stmts(fb, env, baba, filename);
+                    check_stmts(fb, env, summaries, param_sinks, baba, filename);
                 }
             }
             Statement::Defer { body, .. } | Statement::Ailewu { body, .. } => {
-                check_stmts(body, env, baba, filename);
+                check_stmts(body, env, summaries, param_sinks, baba, filename);
             }
             Statement::Ebo {
                 body: Some(body), ..
-            } => check_stmts(body, env, baba, filename),
+            } => check_stmts(body, env, summaries, param_sinks, baba, filename),
             _ => {}
         }
     }
 }
 
-/// Run intraprocedural source-to-sink taint checking over `program`.
+/// Run source-to-sink taint checking over `program` (with 1-pass function summaries).
 pub fn check_taint(program: &Program, baba: &mut Babalawo, filename: &str) {
+    let mut summaries = FnSinkSummaries::new();
+    for stmt in &program.statements {
+        if let Statement::EseDef {
+            name, params, body, ..
+        } = stmt
+        {
+            let mut fn_env = HashMap::new();
+            for (idx, param) in params.iter().enumerate() {
+                fn_env.insert(param.name.clone(), TaintState::Param(idx));
+            }
+            let mut fn_param_sinks = Vec::new();
+            check_stmts(
+                body,
+                &mut fn_env,
+                &summaries,
+                &mut fn_param_sinks,
+                baba,
+                filename,
+            );
+            if !fn_param_sinks.is_empty() {
+                summaries.insert(name.clone(), fn_param_sinks);
+            }
+        }
+    }
+
     let mut env = HashMap::new();
-    check_stmts(&program.statements, &mut env, baba, filename);
+    let mut top_sinks = Vec::new();
+    check_stmts(
+        &program.statements,
+        &mut env,
+        &summaries,
+        &mut top_sinks,
+        baba,
+        filename,
+    );
 }
 
 #[cfg(test)]
@@ -353,6 +449,28 @@ mod tests {
                 .iter()
                 .any(|d| d.error.code == "TAINTED_SINK"),
             "branch-tainted target should trigger TAINTED_SINK: {:?}",
+            baba.diagnostics
+        );
+    }
+
+    #[test]
+    fn taint_propagates_into_helper_function_sink() {
+        let src = ifa_parser::parse(
+            r#"
+            ese run_user(cmd) {
+                Ogunda.sise(cmd);
+            }
+            ayanmo user = Irosu.gbo("? ");
+            run_user(user);
+            "#,
+        )
+        .expect("parse helper");
+        let (baba, _) = analyze_program(&src, "taint_helper.ifa", BabalawoConfig::default());
+        assert!(
+            baba.diagnostics
+                .iter()
+                .any(|d| d.error.code == "TAINTED_SINK"),
+            "helper sink should trigger TAINTED_SINK: {:?}",
             baba.diagnostics
         );
     }
