@@ -1,0 +1,36 @@
+# expect: hits=16
+# expect: not0=true
+# expect: not1=false
+# expect: notstr_empty=true
+# expect: notstr=false
+# expect: notlist_empty=true
+# expect: notlist=false
+# expect: notmap_empty=true
+# expect: notset_empty=true
+# expect: notnil=true
+# Book: Vol I, Ch 9 — truthiness of values in branches and under unary not.
+ayanmo hits = 0;
+ti (0) { hits = hits + 1; }
+ti ("") { hits = hits + 1; }
+ti ([]) { hits = hits + 1; }
+ti ({}) { hits = hits + 1; }
+ti (Set {}) { hits = hits + 1; }
+ti (nil) { hits = hits + 1; }
+ti (1) { hits = hits + 1; }
+ti ("a") { hits = hits + 1; }
+ti ([0]) { hits = hits + 1; }
+ti ({"a": 1}) { hits = hits + 1; }
+ti (Set {0}) { hits = hits + 1; }
+ti (ire(0)) { hits = hits + 1; }
+ese noop() { pada 0; }
+ti (noop) { hits = hits + 10; }
+Irosu.fo("hits=" + hits);
+Irosu.fo("not0=" + (!0));
+Irosu.fo("not1=" + (!1));
+Irosu.fo("notstr_empty=" + (!""));
+Irosu.fo("notstr=" + (!"a"));
+Irosu.fo("notlist_empty=" + (![]));
+Irosu.fo("notlist=" + (![0]));
+Irosu.fo("notmap_empty=" + (!{}));
+Irosu.fo("notset_empty=" + (!(Set {})));
+Irosu.fo("notnil=" + (!nil));

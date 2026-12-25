@@ -1,0 +1,46 @@
+# expect: int=Int
+# expect: float=Float
+# expect: str=Str
+# expect: bool=Bool
+# expect: null=Null
+# expect: list=List
+# expect: map=Map
+# expect: set=Set
+# expect: result=Result
+# expect: fn=Fn
+# expect: lambda=Fn
+# expect: closure=Closure
+# expect: captured=1,2
+# expect: je_int=true
+# expect: je_float=false
+# expect: je_set=true
+# expect: typeof=Str
+# expect: type_of=List
+# expect: afiwe=List([Int(1), Str("a"), Bool(true)])
+# Book: Vol I, Ch 9 — runtime type tags via Ofun.iru/type_of/typeof and Ofun.je.
+Irosu.fo("int=" + Ofun.iru(1));
+Irosu.fo("float=" + Ofun.iru(1.5));
+Irosu.fo("str=" + Ofun.iru("hi"));
+Irosu.fo("bool=" + Ofun.iru(true));
+Irosu.fo("null=" + Ofun.iru(nil));
+Irosu.fo("list=" + Ofun.iru([1, 2]));
+Irosu.fo("map=" + Ofun.iru({"a": 1}));
+Irosu.fo("set=" + Ofun.iru(Set {1, 2}));
+Irosu.fo("result=" + Ofun.iru(ire(1)));
+ese add(a, b) { pada a + b; }
+ayanmo inc = ese(x) { pada x + 1; };
+ese make_counter() {
+    ayanmo n = 0;
+    pada ese() { n = n + 1; pada n; };
+}
+ayanmo counter = make_counter();
+Irosu.fo("fn=" + Ofun.iru(add));
+Irosu.fo("lambda=" + Ofun.iru(inc));
+Irosu.fo("closure=" + Ofun.iru(counter));
+Irosu.fo("captured=" + counter() + "," + counter());
+Irosu.fo("je_int=" + Ofun.je(1, "int"));
+Irosu.fo("je_float=" + Ofun.je(1, "Float"));
+Irosu.fo("je_set=" + Ofun.je(Set {1}, "SET"));
+Irosu.fo("typeof=" + Ofun.typeof("x"));
+Irosu.fo("type_of=" + Ofun.type_of([1]));
+Irosu.fo("afiwe=" + Ofun.afiwe([1, "a", true]));

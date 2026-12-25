@@ -1,0 +1,34 @@
+# expect: a=1/Int
+# expect: b=List
+# expect: c=Map
+# expect: d=2/Int
+# expect: e=anything/Str
+# expect: f=List/not-int/2
+# expect: g=Map/not-int
+# expect: h=300
+# expect: n=null/Null
+# expect: mixed=x1/Str
+# Book: Vol I, Ch 9 — optional hints accept aliases, promotions, generic
+# outer types and unknown expressions; hints do not convert at runtime.
+ayanmo a: Number = 1;
+ayanmo b: Array = [1];
+ayanmo c: Dict = {"k": 1};
+ayanmo d: Float = 1;
+d = 2;
+ayanmo e: Any = "anything";
+ayanmo f: List<Int> = ["not-int", 2];
+ayanmo g: Map<Str, Int> = {"k": "not-int"};
+ayanmo h: i8 = 300;
+ayanmo n: Int = 1;
+n = nil;
+ayanmo mixed: Int = "x" + 1;
+Irosu.fo("a=" + a + "/" + Ofun.iru(a));
+Irosu.fo("b=" + Ofun.iru(b));
+Irosu.fo("c=" + Ofun.iru(c));
+Irosu.fo("d=" + d + "/" + Ofun.iru(d));
+Irosu.fo("e=" + e + "/" + Ofun.iru(e));
+Irosu.fo("f=" + Ofun.iru(f) + "/" + f[0] + "/" + f[1]);
+Irosu.fo("g=" + Ofun.iru(g) + "/" + g["k"]);
+Irosu.fo("h=" + h);
+Irosu.fo("n=" + n + "/" + Ofun.iru(n));
+Irosu.fo("mixed=" + mixed + "/" + Ofun.iru(mixed));

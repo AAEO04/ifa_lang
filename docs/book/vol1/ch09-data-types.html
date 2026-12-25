@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>9. Data types — The Ifá-Lang Book</title>
+    <meta name="description" content="How Ifá-Lang 1.3.1 represents values at runtime and checks optional type hints: Ofun reflection, Int/Float and string literals, truthiness, List/Map/Set collections, Result values, enums, resources, type hints, and parser sharp edges.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+        .steps { counter-reset: step -1; list-style: none; padding-left: 0; }
+        .steps li { padding: 0.35rem 0 0.35rem 2.4rem; position: relative; border-bottom: 1px solid var(--border); }
+        .steps li::before { counter-increment: step; content: counter(step); position: absolute; left: 0; top: 0.35rem; color: var(--amber); font-weight: 600; min-width: 1.6rem; text-align: right; padding-right: 0.6rem; border-right: 1px solid var(--border); }
+        .steps .min { color: var(--text-dim); font-size: 0.75rem; float: right; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">types.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>9. Data types</h1>
+                <p class="subtitle">Runtime type tags with Ofun, primitive and collection values, truthiness, results, enums, resources, and what optional type hints do (and do not) check in 1.3.1</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All ten listings are
+                fixtures under <code>tests/book_examples/vol1/</code>; their stdout and exit codes are compared
+                byte-for-byte in CI, and every console block below is real <code>ifa run</code> output. The syntax and
+                semantics are quoted from <code>crates/ifa-parser/src/grammar.pest</code>,
+                <code>crates/ifa-types/src/value_union.rs</code>, <code>crates/ifa-compiler/src/lib.rs</code>,
+                <code>crates/ifa-babalawo/src/</code>, <code>crates/ifa-std/src/odu/ofun.rs</code> and
+                <code>crates/ifa-vm/src/vm.rs</code>. The <strong>▶ Run</strong> buttons are an extra browser (WASM)
+                affordance, not the verified expectation.
+            </div>
+
+            <h2 class="section-header">9.1 Runtime type tags and reflection</h2>
+            <p>Every value the VM manipulates is a single Rust enum, <code>IfaValue</code>
+                (<span class="source">value_union.rs:45-102</span>). Primitive variants hold their payload inline:
+                <code>Null</code>, <code>Bool(bool)</code>, <code>Int(i64)</code>, <code>Float(f64)</code>, and
+                <code>Ptr(EpochPtr)</code>. Heap and object variants use handles:
+                <code>Str(Box&lt;String&gt;)</code>, <code>List(IfaGc&lt;Vec&lt;IfaValue&gt;&gt;&gt;</code>,
+                <code>Map(IfaGc&lt;HashMap&lt;CompactString, IfaValue&gt;&gt;&gt;)</code>,
+                <code>Set(Arc&lt;HashSet&lt;IfaValue&gt;&gt;&gt;)</code>, <code>Fn</code>, <code>Closure</code>,
+                <code>Result</code>, <code>Resource</code>, and the VM-only variants.</p>
+
+            <p><code>IfaValue::type_name()</code> maps the variant to a stable tag string
+                (<span class="source">value_union.rs:363-391</span>): <code>Null</code>, <code>Bool</code>,
+                <code>Int</code>, <code>Float</code>, <code>Ptr</code>, <code>Str</code>, <code>List</code>,
+                <code>Map</code>, <code>Set</code>, <code>Fn</code> (both <code>Fn</code> and <code>AstFn</code>),
+                <code>Result</code>, <code>Upvalue</code>, <code>Closure</code>, <code>NativeFuture</code>,
+                <code>Actor</code>, <code>Moved</code>, and the fallback <code>Unknown</code>. The reflection
+                functions live on <code>Ofun</code>:</p>
+            <ul>
+                <li><code>Ofun.iru(value)</code>, <code>Ofun.type_of(value)</code>, and <code>Ofun.typeof(value)</code>
+                    return that type tag (<span class="source">vm_registry.rs:3672-3675 · ofun.rs:141-144</span>).</li>
+                <li><code>Ofun.je(value, name)</code> (alias <code>is_type</code>) compares the tag with
+                    <code>name</code> using <code>eq_ignore_ascii_case</code>, so <code>"int"</code> and
+                    <code>"SET"</code> match (<span class="source">vm_registry.rs:3765-3774 · ofun.rs:146-149</span>).</li>
+                <li><code>Ofun.afiwe(value)</code> (aliases <code>debug</code> and <code>inspect</code>) returns the
+                    Rust debug formatting, <code>format!("{:?}", value)</code>
+                    (<span class="source">vm_registry.rs:3775-3778 · ofun.rs:151-154</span>).</li>
+            </ul>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_runtime_types.ifa</span></div>
+                <pre><code># expect: int=Int
+# expect: float=Float
+# expect: str=Str
+# expect: bool=Bool
+# expect: null=Null
+# expect: list=List
+# expect: map=Map
+# expect: set=Set
+# expect: result=Result
+# expect: fn=Fn
+# expect: lambda=Fn
+# expect: closure=Closure
+# expect: captured=1,2
+# expect: je_int=true
+# expect: je_float=false
+# expect: je_set=true
+# expect: typeof=Str
+# expect: type_of=List
+# expect: afiwe=List([Int(1), Str("a"), Bool(true)])
+# Book: Vol I, Ch 9 — runtime type tags via Ofun.iru/type_of/typeof and Ofun.je.
+Irosu.fo("int=" + Ofun.iru(1));
+Irosu.fo("float=" + Ofun.iru(1.5));
+Irosu.fo("str=" + Ofun.iru("hi"));
+Irosu.fo("bool=" + Ofun.iru(true));
+Irosu.fo("null=" + Ofun.iru(nil));
+Irosu.fo("list=" + Ofun.iru([1, 2]));
+Irosu.fo("map=" + Ofun.iru({"a": 1}));
+Irosu.fo("set=" + Ofun.iru(Set {1, 2}));
+Irosu.fo("result=" + Ofun.iru(ire(1)));
+ese add(a, b) { pada a + b; }
+ayanmo inc = ese(x) { pada x + 1; };
+ese make_counter() {
+    ayanmo n = 0;
+    pada ese() { n = n + 1; pada n; };
+}
+ayanmo counter = make_counter();
+Irosu.fo("fn=" + Ofun.iru(add));
+Irosu.fo("lambda=" + Ofun.iru(inc));
+Irosu.fo("closure=" + Ofun.iru(counter));
+Irosu.fo("captured=" + counter() + "," + counter());
+Irosu.fo("je_int=" + Ofun.je(1, "int"));
+Irosu.fo("je_float=" + Ofun.je(1, "Float"));
+Irosu.fo("je_set=" + Ofun.je(Set {1}, "SET"));
+Irosu.fo("typeof=" + Ofun.typeof("x"));
+Irosu.fo("type_of=" + Ofun.type_of([1]));
+Irosu.fo("afiwe=" + Ofun.afiwe([1, "a", true]));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_runtime_types.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_runtime_types.ifa
+
+Parsed 23 statements
+---
+
+int=Int
+float=Float
+str=Str
+bool=Bool
+null=Null
+list=List
+map=Map
+set=Set
+result=Result
+fn=Fn
+lambda=Fn
+closure=Closure
+captured=1,2
+je_int=true
+je_float=false
+je_set=true
+typeof=Str
+type_of=List
+afiwe=List([Int(1), Str("a"), Bool(true)])
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_runtime_types.ifa — the primitive and collection tags
+                match the table above. A declared function and a lambda both report <code>Fn</code>; a lambda that
+                captures the local <code>n</code> is emitted with <code>MakeClosure</code>
+                (<span class="source">lib.rs:1557-1586,2297-2302</span>; <span class="source">vm.rs:2665-2735</span>)
+                and reports <code>Closure</code>, while still sharing the captured cell (<code>captured=1,2</code>).
+                <code>Ofun.je</code> matches case-insensitively, and <code>afiwe</code> shows the debug layout rather
+                than the printed value.</p>
+
+            <h2 class="section-header">9.2 Numbers, strings, booleans and nil</h2>
+            <p>The literal grammar is compact (<span class="source">grammar.pest:409-419</span>). A number is a
+                <code>0x</code> hexadecimal literal, a <code>0b</code> binary literal, or a decimal literal with
+                optional <code>_</code> separators and an optional fractional part; a string is double- or
+                single-quoted; booleans are <code>true</code>, <code>false</code>, <code>otito</code> (true), or
+                <code>iro</code> (false); nil is <code>ofo</code>, <code>null</code>, or <code>nil</code>. The parser
+                removes underscores, decodes hex and binary with <code>i64::from_str_radix</code>, chooses
+                <code>Float</code> when the text contains <code>.</code>, and otherwise builds an <code>Int</code>
+                (<span class="source">parser.rs:1253-1271</span>). Booleans become <code>true</code> only for
+                <code>"true"</code> or <code>"otito"</code> (<span class="source">parser.rs:1281-1287</span>), and
+                every nil spelling becomes <code>ExprKind::Nil</code> (<span class="source">parser.rs:1289</span>).</p>
+
+            <p>The compiler emits <code>PushInt</code>, <code>PushFloat</code>, <code>PushStr</code>,
+                <code>PushTrue</code>/<code>PushFalse</code>, and <code>PushNull</code> for these literal nodes
+                (<span class="source">lib.rs:1879-1904</span>). <code>Int</code> and <code>Float</code> remain distinct
+                runtime types even when a float's printed value looks integral: <code>1.0</code> displays as
+                <code>1</code> but <code>Ofun.iru(1.0)</code> is <code>Float</code>. Arithmetic promotes mixed
+                <code>Int</code>/<code>Float</code> operands to <code>Float</code> in <code>Add</code>,
+                <code>Sub</code>, <code>Mul</code>, and <code>Div</code>
+                (<span class="source">vm.rs:3570-3588,3661-3669,3700-3717,3748-3778</span>), while
+                <code>Int / Int</code> uses checked integer division (<span class="source">vm.rs:3748-3761</span>).
+                Equality and inequality compare an <code>Int</code> with a <code>Float</code> by converting the integer
+                to <code>f64</code> (<span class="source">vm.rs:3953-3972</span>). When either operand of <code>+</code>
+                is a <code>Str</code>, the other operand is rendered with its <code>Display</code> form and
+                concatenated (<span class="source">vm.rs:3589-3608</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_numbers.ifa</span></div>
+                <pre><code># expect: int=42
+# expect: hex=31
+# expect: bin=10
+# expect: under=1000000
+# expect: float=3.5
+# expect: float0=1
+# expect: type0=Float
+# expect: intdiv=2
+# expect: mixdiv=2.5
+# expect: mixadd=3.5
+# expect: mixsub=3.5
+# expect: mixmul=3
+# expect: eq=true
+# expect: ne=false
+# expect: pow=1024
+# expect: strnum=n4
+# expect: strbool=btrue
+# expect: strnil=nnull
+# Book: Vol I, Ch 9 — numeric literals, Int/Float mixing, equality and string coercion.
+Irosu.fo("int=" + 42);
+Irosu.fo("hex=" + 0x1F);
+Irosu.fo("bin=" + 0b1010);
+Irosu.fo("under=" + 1_000_000);
+Irosu.fo("float=" + 3.50);
+Irosu.fo("float0=" + 1.0);
+Irosu.fo("type0=" + Ofun.iru(1.0));
+Irosu.fo("intdiv=" + (5 / 2));
+Irosu.fo("mixdiv=" + (5.0 / 2));
+Irosu.fo("mixadd=" + (1 + 2.5));
+Irosu.fo("mixsub=" + (5 - 1.5));
+Irosu.fo("mixmul=" + (2 * 1.5));
+Irosu.fo("eq=" + (1 == 1.0));
+Irosu.fo("ne=" + (1 != 1.0));
+Irosu.fo("pow=" + (2 ** 10));
+Irosu.fo("strnum=" + "n" + 4);
+Irosu.fo("strbool=" + "b" + true);
+Irosu.fo("strnil=" + "n" + nil);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_numbers.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_numbers.ifa
+
+Parsed 18 statements
+---
+
+int=42
+hex=31
+bin=10
+under=1000000
+float=3.5
+float0=1
+type0=Float
+intdiv=2
+mixdiv=2.5
+mixadd=3.5
+mixsub=3.5
+mixmul=3
+eq=true
+ne=false
+pow=1024
+strnum=n4
+strbool=btrue
+strnil=nnull
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_numbers.ifa — hex, binary, and underscore-separated
+                integer literals; <code>3.50</code> normalizes to <code>3.5</code>; <code>1.0</code> prints as
+                <code>1</code> yet has type <code>Float</code>; <code>5 / 2</code> is integer division while
+                <code>5.0 / 2</code>, <code>1 + 2.5</code>, <code>5 - 1.5</code>, and <code>2 * 1.5</code> yield floats;
+                <code>1 == 1.0</code> is true and <code>1 != 1.0</code> is false; and string <code>+</code> coerces an
+                integer, a boolean, and nil through <code>Display</code>.</p>
+
+            <h2 class="section-header">9.3 Truthiness</h2>
+            <p>Conditionals do not require a <code>Bool</code>; they ask whether a value is truthy. The single
+                definition is <code>IfaValue::is_truthy()</code> (<span class="source">value_union.rs:393-426</span>):
+                <code>Null</code> is false; a <code>Bool</code> keeps its value; an <code>Int</code> is true when
+                non-zero; a <code>Float</code> is true when non-zero and not NaN; a <code>Ptr</code> is true; a
+                <code>Str</code>, <code>List</code>, <code>Map</code>, or <code>Set</code> is true when non-empty;
+                functions, lambdas, and closures are true; <code>Return(v)</code> defers to its inner value;
+                <code>Result</code>, <code>Future</code>, and <code>AstFn</code> are true; an <code>Upvalue</code>
+                defers to the cell's value; <code>Moved</code> is false; and the fallback is true.</p>
+
+            <p><code>ti</code> compiles to a conditional jump, and <code>JumpIfFalse</code> calls
+                <code>cond.is_truthy()</code> (<span class="source">vm.rs:2617-2629</span>). Unary <code>!</code> is
+                deliberately truthiness-based rather than <code>Bool</code>-only: the compiler emits
+                <code>ToBool</code> and then <code>Not</code> (<span class="source">lib.rs:2025-2029</span>), where
+                <code>ToBool</code> pushes <code>val.is_truthy()</code> (<span class="source">vm.rs:3806-3809</span>).
+                The <code>Not for IfaValue</code> operator is also defined as <code>!self.is_truthy()</code>
+                (<span class="source">value_union.rs:687-693</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_truthiness.ifa</span></div>
+                <pre><code># expect: hits=16
+# expect: not0=true
+# expect: not1=false
+# expect: notstr_empty=true
+# expect: notstr=false
+# expect: notlist_empty=true
+# expect: notlist=false
+# expect: notmap_empty=true
+# expect: notset_empty=true
+# expect: notnil=true
+# Book: Vol I, Ch 9 — truthiness of values in branches and under unary not.
+ayanmo hits = 0;
+ti (0) { hits = hits + 1; }
+ti ("") { hits = hits + 1; }
+ti ([]) { hits = hits + 1; }
+ti ({}) { hits = hits + 1; }
+ti (Set {}) { hits = hits + 1; }
+ti (nil) { hits = hits + 1; }
+ti (1) { hits = hits + 1; }
+ti ("a") { hits = hits + 1; }
+ti ([0]) { hits = hits + 1; }
+ti ({"a": 1}) { hits = hits + 1; }
+ti (Set {0}) { hits = hits + 1; }
+ti (ire(0)) { hits = hits + 1; }
+ese noop() { pada 0; }
+ti (noop) { hits = hits + 10; }
+Irosu.fo("hits=" + hits);
+Irosu.fo("not0=" + (!0));
+Irosu.fo("not1=" + (!1));
+Irosu.fo("notstr_empty=" + (!""));
+Irosu.fo("notstr=" + (!"a"));
+Irosu.fo("notlist_empty=" + (![]));
+Irosu.fo("notlist=" + (![0]));
+Irosu.fo("notmap_empty=" + (!{}));
+Irosu.fo("notset_empty=" + (!(Set {})));
+Irosu.fo("notnil=" + (!nil));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_truthiness.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_truthiness.ifa
+
+Parsed 25 statements
+---
+
+hits=16
+not0=true
+not1=false
+notstr_empty=true
+notstr=false
+notlist_empty=true
+notlist=false
+notmap_empty=true
+notset_empty=true
+notnil=true
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_truthiness.ifa — the six false-like values
+                (<code>0</code>, <code>""</code>, <code>[]</code>, <code>{}</code>, <code>Set {}</code>,
+                <code>nil</code>) skip their branches. The six truthy values <code>1</code>, <code>"a"</code>,
+                <code>[0]</code>, <code>{"a": 1}</code>, <code>Set {0}</code>, and <code>ire(0)</code> each add 1, and
+                the function <code>noop</code> adds 10, for <code>hits=16</code>. Notice that <code>ire(0)</code> is
+                truthy even though its payload is 0: every <code>Result</code> is truthy. Unary <code>!</code> inverts
+                the same rules for all listed values.</p>
+
+            <h2 class="section-header">9.4 Lists, maps and sets</h2>
+            <p>Collection literals are siblings in the grammar
+                (<span class="source">grammar.pest:300-309</span>): <code>[e, ...]</code> builds a list,
+                <code>{ key: value, ... }</code> builds a map whose entry key is a string or an identifier, and
+                <code>Set { e, ... }</code> builds a set (<code>set_kw</code> also accepts <code>set</code>,
+                <code>akojo</code>, and <code>àkójọ</code>, <span class="source">grammar.pest:309</span>). The parser turns them into <code>ExprKind::List</code>,
+                <code>ExprKind::Map</code>, and <code>ExprKind::Set</code>
+                (<span class="source">parser.rs:1422-1455</span>); the compiler evaluates items or key/value pairs in
+                order and emits <code>BuildList</code>, <code>BuildMap</code>, or <code>BuildSet</code>
+                (<span class="source">lib.rs:2056-2078</span>). At runtime those opcodes construct
+                <code>IfaValue::List(IfaGc&lt;Vec&lt;IfaValue&gt;&gt;&gt;</code>,
+                <code>IfaValue::Map(IfaGc&lt;HashMap&lt;CompactString, IfaValue&gt;&gt;&gt;</code>, and
+                <code>IfaValue::Set(Arc&lt;HashSet&lt;IfaValue&gt;&gt;&gt;)</code>
+                (<span class="source">value_union.rs:55-57 · vm.rs:3038-3069</span>). <code>BuildSet</code> inserts
+                elements into a <code>HashSet</code>, so duplicates collapse.</p>
+
+            <p>Two details drive the fixture. First, map keys are evaluated as expressions, but <code>BuildMap</code>
+                only stores an entry when the evaluated key is <code>IfaValue::Str</code>; any other key is dropped
+                silently (<span class="source">vm.rs:3048-3059</span>). A string variable as a key therefore works
+                (<code>k = "x"; {k: 1}</code>), while an integer variable key is discarded. Map indexing also requires a
+                string key: <code>GetIndex</code> rejects non-<code>Str</code> map indices and returns <code>null</code>
+                for a missing key (<span class="source">vm.rs:2915-2929</span>), and <code>SetIndex</code> requires a
+                <code>Str</code> key as well (<span class="source">vm.rs:3014-3023</span>). Second, equality compares
+                collection contents rather than handles: lists compare length and elements, sets compare length and
+                membership, and maps compare length, keys, and values
+                (<span class="source">value_union.rs:447-478</span>); <code>PartialEq</code> delegates to
+                <code>is_equal</code> (<span class="source">value_union.rs:629-635</span>), and the <code>Eq</code>
+                opcode compares with <code>a == b</code> after special-casing mixed <code>Int</code>/<code>Float</code>
+                pairs (<span class="source">vm.rs:3953-3972</span>).</p>
+
+            <p><code>Ogunda.len</code> accepts a <code>List</code> (element count), a <code>Map</code> (entry count), or a
+                <code>Str</code> (Unicode scalar count); its match has no <code>Set</code> arm
+                (<span class="source">vm_registry.rs:3271-3278</span>). That omission becomes a runtime error in the
+                sharp-edge fixture below. Meanwhile, the printed forms of collections come from
+                <code>Display for IfaValue</code>: a list prints as <code>[List]</code>, a map as <code>{Map}</code>,
+                and a set falls through the catch-all to <code>&lt;?&gt;</code>, because <code>Display</code> has no
+                arm for <code>Set</code> (<span class="source">value_union.rs:656-685</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_collections.ifa</span></div>
+                <pre><code># expect: lt=List
+# expect: mt=Map
+# expect: st=Set
+# expect: len_list=3
+# expect: len_map=1
+# expect: len_str=3
+# expect: first=1
+# expect: mapval=5
+# expect: strvar=1
+# expect: intkey=0
+# expect: intkey_read=null
+# expect: eq_list=true
+# expect: eq_map=true
+# expect: eq_set=true
+# expect: print_list=[List]
+# expect: print_map={Map}
+# expect: print_set=&lt;?&gt;
+# Book: Vol I, Ch 9 — List, Map and Set runtime types, lengths, equality,
+# map key evaluation, and their Display forms.
+ayanmo xs = [1, 2, 3];
+ayanmo m = {"answer": 5};
+ayanmo s = Set {1, 2, 2};
+Irosu.fo("lt=" + Ofun.iru(xs));
+Irosu.fo("mt=" + Ofun.iru(m));
+Irosu.fo("st=" + Ofun.iru(s));
+Irosu.fo("len_list=" + Ogunda.len(xs));
+Irosu.fo("len_map=" + Ogunda.len(m));
+Irosu.fo("len_str=" + Ogunda.len("abc"));
+Irosu.fo("first=" + xs[0]);
+Irosu.fo("mapval=" + m["answer"]);
+ayanmo k = "x";
+ayanmo m1 = {k: 1};
+Irosu.fo("strvar=" + m1["x"]);
+ayanmo n = 7;
+ayanmo m2 = {n: 2};
+Irosu.fo("intkey=" + Ogunda.len(m2));
+Irosu.fo("intkey_read=" + m2["x"]);
+Irosu.fo("eq_list=" + ([1, 2] == [1, 2]));
+Irosu.fo("eq_map=" + ({"a": 1} == {"a": 1}));
+Irosu.fo("eq_set=" + (Set {1, 2, 2} == Set {2, 1}));
+Irosu.fo("print_list=" + [1, 2]);
+Irosu.fo("print_map=" + {"a": 1});
+Irosu.fo("print_set=" + Set {1, 2});</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_collections.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_collections.ifa
+
+Parsed 24 statements
+---
+
+lt=List
+mt=Map
+st=Set
+len_list=3
+len_map=1
+len_str=3
+first=1
+mapval=5
+strvar=1
+intkey=0
+intkey_read=null
+eq_list=true
+eq_map=true
+eq_set=true
+print_list=[List]
+print_map={Map}
+print_set=&lt;?&gt;
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_collections.ifa — runtime tags are
+                <code>List</code>, <code>Map</code>, and <code>Set</code>; <code>Ogunda.len</code> counts list elements,
+                map entries, and string characters; <code>xs[0]</code> and <code>m["answer"]</code> read through the
+                index opcode; <code>m1 = {k: 1}</code> uses the string variable <code>k</code> as the key while
+                <code>m2 = {n: 2}</code> drops the integer key, leaving length 0 and <code>m2["x"]</code> null;
+                list/map/set equality compares contents; and <code>Display</code> prints <code>[List]</code>,
+                <code>{Map}</code>, and <code>&lt;?&gt;</code>.</p>
+
+            <h3>Sharp edge: <code>Set</code> is not accepted by <code>Ogunda.len</code></h3>
+            <p>A <code>Set</code> reports its own runtime tag, but <code>Ogunda.len</code>'s match handles only
+                <code>List</code>, <code>Map</code>, and <code>Str</code>; the catch-all raises
+                <code>TypeError { expected: "List, Map, or Str", got: "Set" }</code>
+                (<span class="source">vm_registry.rs:3271-3278</span>). The next fixture records that runtime failure
+                with <code># expect-exit: 1</code>.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_set_len_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 9 — Set values report type Set, but Ogunda.len accepts only
+# List, Map or Str and fails at runtime.
+ayanmo s = Set {1, 2};
+ayanmo n = Ogunda.len(s);
+Irosu.fo(n);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_set_len_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_set_len_error.ifa
+
+Parsed 3 statements
+---
+
+
+---
+Runtime error: Type mismatch: expected List, Map, or Str, got Set  [at ch09_set_len_error.ifa:5]
+Backtrace:
+  at &lt;main&gt; (ch09_set_len_error.ifa:5)</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_set_len_error.ifa — line 5 errors before
+                <code>Irosu.fo</code> runs; the process exits 1 with the runtime type error shown.</p>
+
+            <h2 class="section-header">9.5 Results, unit enums and resources</h2>
+            <p><strong>Results.</strong> Calls to <code>ire(expr)</code>/<code>Ire(expr)</code> and
+                <code>ibi(expr)</code>/<code>Ibi(expr)</code> are special-cased by the compiler: a one-argument call
+                evaluates the argument and emits <code>MakeIre</code> or <code>MakeIbi</code>
+                (<span class="source">lib.rs:2109-2118</span>). The VM pushes <code>IfaValue::ire(value)</code> or
+                <code>IfaValue::ibi(value)</code> (<span class="source">vm.rs:4025-4032</span>), whose type tag is
+                <code>Result</code> (<span class="source">value_union.rs:377</span>). Two results are equal only when
+                both are the same payload variant (<code>Ire</code> with <code>Ire</code> or <code>Ibi</code> with
+                <code>Ibi</code>) and their payloads are equal (<span class="source">value_union.rs:479-483</span>).
+                <code>Display</code> renders them as <code>Ire(...)</code> and <code>Ibi(...)</code>
+                (<span class="source">value_union.rs:670-673</span>). <code>IsIre</code>, <code>IsIbi</code>, and
+                unwrapping opcodes also exist in the VM (<span class="source">vm.rs:4227-4252</span>).</p>
+
+            <p><strong>Unit enums.</strong> The grammar declares enums with <code>iru</code>, <code>ìrú</code>, or
+                <code>enum</code>, brace-enclosed variants, and optional field type lists
+                (<span class="source">grammar.pest:124-126,353</span>); the parser builds
+                <code>Statement::EnumDef</code> with <code>EnumVariant { name, fields }</code>
+                (<span class="source">parser.rs:637-686 · ast.rs:124-130</span>). The compiler does not create a
+                dedicated enum runtime type. It stores the enum's unit variants in a global map whose entries encode
+                <code>__enum</code>, <code>__variant</code>, and <code>__fields</code>
+                (<span class="source">lib.rs:942-982</span>). Consequently, a unit variant such as
+                <code>Color.Red</code> is a <code>Map</code> value: <code>Ofun.iru(Color.Red)</code> is
+                <code>Map</code>, it prints as <code>{Map}</code>, and equality is map equality. The fixture checks
+                equal and unequal unit variants.</p>
+
+            <p><strong>Resources.</strong> <code>Ofun.da(name)</code> (alias <code>create</code>) registers a token in
+                the VM's resource registry and returns <code>IfaValue::Resource(Arc&lt;ResourceToken&gt;)</code>;
+                <code>Ofun.laaye(r)</code> (alias <code>is_alive</code>) checks whether that token is still registered,
+                while <code>Ofun.pa(r)</code> (alias <code>delete</code>) closes it and returns whether it was closed
+                (<span class="source">vm_registry.rs:3654-3686</span>). <code>Resource</code> is a variant of
+                <code>IfaValue</code> (<span class="source">value_union.rs:85</span>), but <code>type_name()</code> has
+                no arm for it, so it falls through to <code>"Unknown"</code>
+                (<span class="source">value_union.rs:363-391</span>), and <code>Display</code> has no arm either, so
+                it prints as <code>&lt;?&gt;</code> (<span class="source">value_union.rs:656-685</span>).
+                <code>Ofun.je(r, "Resource")</code> therefore returns false.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_special_types.ifa</span></div>
+                <pre><code># expect: re_type=Result
+# expect: re_print=Ire(1)
+# expect: ib_print=Ibi(boom)
+# expect: re_eq=true
+# expect: enum_print={Map}
+# expect: enum_type=Map
+# expect: enum_eq=true
+# expect: enum_ne=false
+# expect: res_type=Unknown
+# expect: res_je=false
+# expect: res_alive=true
+# expect: res_print=&lt;?&gt;
+# expect: res_deleted=true
+# expect: res_alive2=false
+# Book: Vol I, Ch 9 — Result values, enum variants, and resource handles
+# as seen through Ofun.iru, equality and Display.
+Irosu.fo("re_type=" + Ofun.iru(ire(1)));
+Irosu.fo("re_print=" + ire(1));
+Irosu.fo("ib_print=" + ibi("boom"));
+Irosu.fo("re_eq=" + (ire(1) == ire(1)));
+iru Color { Red, Green }
+Irosu.fo("enum_print=" + Color.Red);
+Irosu.fo("enum_type=" + Ofun.iru(Color.Red));
+Irosu.fo("enum_eq=" + (Color.Red == Color.Red));
+Irosu.fo("enum_ne=" + (Color.Red == Color.Green));
+ayanmo r = Ofun.da("ch09");
+Irosu.fo("res_type=" + Ofun.iru(r));
+Irosu.fo("res_je=" + Ofun.je(r, "Resource"));
+Irosu.fo("res_alive=" + Ofun.laaye(r));
+Irosu.fo("res_print=" + r);
+Irosu.fo("res_deleted=" + Ofun.pa(r));
+Irosu.fo("res_alive2=" + Ofun.laaye(r));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_special_types.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_special_types.ifa
+
+Parsed 16 statements
+---
+
+re_type=Result
+re_print=Ire(1)
+ib_print=Ibi(boom)
+re_eq=true
+enum_print={Map}
+enum_type=Map
+enum_eq=true
+enum_ne=false
+res_type=Unknown
+res_je=false
+res_alive=true
+res_print=&lt;?&gt;
+res_deleted=true
+res_alive2=false
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_special_types.ifa — <code>ire(1)</code> and
+                <code>ibi("boom")</code> report <code>Result</code> and print as <code>Ire(...)</code>/<code>Ibi(...)</code>;
+                the unit enum variant <code>Color.Red</code> reports <code>Map</code> and prints as <code>{Map}</code>
+                because the compiler encodes it as a map; and the resource handle reports <code>Unknown</code> while
+                <code>Ofun.laaye</code> tracks its live state until <code>Ofun.pa</code> closes it. The deleted token
+                remains a value (printing <code>&lt;?&gt;</code>) whose <code>laaye</code> check is false.</p>
+
+            <h2 class="section-header">9.6 Optional type hints and Babalawo</h2>
+            <p>A variable declaration may carry a <code>:</code> type hint after its name
+                (<span class="source">grammar.pest:77-78</span>). The grammar's <code>type_name</code> covers the
+                primitive names <code>Int</code>, <code>Float</code>, <code>Str</code>, <code>Bool</code>,
+                <code>List</code>, <code>Map</code>, <code>Any</code> with lowercase spellings, sized integers
+                <code>i8</code>–<code>i64</code> and <code>u8</code>–<code>u64</code>, <code>f32</code>/
+                <code>f64</code>, <code>void</code>, <code>Iwa&lt;Name&gt;</code>, and an identifier fallback
+                (<span class="source">grammar.pest:79-102</span>). It also composes generic types such as
+                <code>List&lt;Int&gt;</code>, references <code>&amp;T</code> and <code>&amp;mut T</code>, and pointers
+                <code>*T</code> (<span class="source">grammar.pest:78-89</span>). The parser maps spellings into the
+                <code>TypeHint</code> enum (<span class="source">parser.rs:1622-1716 · ast.rs:347-415</span>), including
+                three aliases that do not appear in the grammar's literal list but arrive through the identifier
+                fallback: <code>Number</code> → <code>Int</code>, <code>Array</code> → <code>List</code>, and
+                <code>Dict</code> → <code>Map</code> (<span class="source">parser.rs:1684-1689</span>).</p>
+
+            <p>The bytecode compiler ignores the hint when emitting a declaration: it evaluates the initializer and
+                stores the value unchanged (<span class="source">lib.rs:506-515</span>). Hints are static metadata for
+                Babalawo, the analyzer that <code>ifa run</code> executes alongside compilation; if Babalawo reports
+                errors, the CLI exits 1 before bytecode runs (<span class="source">main.rs:2148-2164</span>). For a
+                typed declaration, Babalawo records the hint, infers the initializer type, and rejects incompatible
+                pairs (an inferred <code>Int</code> is accepted for a <code>Float</code> hint); it repeats the check for plain
+                assignments to that variable (<span class="source">statements.rs:86-127,154-171</span>). Type
+                compatibility is implemented in <code>types_compatible</code>
+                (<span class="source">types.rs:158-232</span>), and inference in <code>infer_expression_type</code>
+                (<span class="source">types.rs:105-156</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_type_hints.ifa</span></div>
+                <pre><code># expect: a=1/Int
+# expect: b=List
+# expect: c=Map
+# expect: d=2/Int
+# expect: e=anything/Str
+# expect: f=List/not-int/2
+# expect: g=Map/not-int
+# expect: h=300
+# expect: n=null/Null
+# expect: mixed=x1/Str
+# Book: Vol I, Ch 9 — optional hints accept aliases, promotions, generic
+# outer types and unknown expressions; hints do not convert at runtime.
+ayanmo a: Number = 1;
+ayanmo b: Array = [1];
+ayanmo c: Dict = {"k": 1};
+ayanmo d: Float = 1;
+d = 2;
+ayanmo e: Any = "anything";
+ayanmo f: List&lt;Int&gt; = ["not-int", 2];
+ayanmo g: Map&lt;Str, Int&gt; = {"k": "not-int"};
+ayanmo h: i8 = 300;
+ayanmo n: Int = 1;
+n = nil;
+ayanmo mixed: Int = "x" + 1;
+Irosu.fo("a=" + a + "/" + Ofun.iru(a));
+Irosu.fo("b=" + Ofun.iru(b));
+Irosu.fo("c=" + Ofun.iru(c));
+Irosu.fo("d=" + d + "/" + Ofun.iru(d));
+Irosu.fo("e=" + e + "/" + Ofun.iru(e));
+Irosu.fo("f=" + Ofun.iru(f) + "/" + f[0] + "/" + f[1]);
+Irosu.fo("g=" + Ofun.iru(g) + "/" + g["k"]);
+Irosu.fo("h=" + h);
+Irosu.fo("n=" + n + "/" + Ofun.iru(n));
+Irosu.fo("mixed=" + mixed + "/" + Ofun.iru(mixed));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_type_hints.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_type_hints.ifa
+
+Parsed 22 statements
+---
+
+a=1/Int
+b=List
+c=Map
+d=2/Int
+e=anything/Str
+f=List/not-int/2
+g=Map/not-int
+h=300
+n=null/Null
+mixed=x1/Str
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_type_hints.ifa — the parser aliases
+                <code>Number</code>, <code>Array</code>, and <code>Dict</code>; <code>Float = 1</code> and the later
+                <code>d = 2</code> pass through the Int→Float compatibility rule, yet the runtime value is still
+                <code>Int</code> because the hint never inserts a conversion; <code>List&lt;Int&gt;</code> and
+                <code>Map&lt;Str, Int&gt;</code> only check the outer type against the literal's inferred
+                <code>List</code>/<code>Map</code>, so element/key/value types are not inspected here; <code>i8 = 300</code>
+                is accepted as <code>Int</code> with no narrowing; <code>n = nil</code> is accepted because
+                <code>Nil</code> inference returns <code>None</code>; and <code>"x" + 1</code> infers <code>None</code>
+                from incompatible binary operands, so the <code>Int</code> hint does not reject the string result
+                <code>x1</code>.</p>
+
+            <p>Those gaps follow directly from the inference and compatibility functions. <code>Nil</code> returns
+                <code>None</code> deliberately, and the checker only reports when inference yields <code>Some</code>
+                (<span class="source">types.rs:112 · statements.rs:111-112,157-158</span>). A <code>BinaryOp</code>
+                returns <code>Some</code> only when the operand types are compatible; otherwise it returns
+                <code>None</code>, which also skips the check
+                (<span class="source">types.rs:125-151</span>). <code>Generic { name: "List", .. }</code> is compatible with a literal inferred as
+                <code>List</code>, and <code>Generic { name: "Map", .. }</code> with <code>Map</code>, without
+                inspecting parameters (<span class="source">types.rs:194-204</span>). Sized integer targets such as
+                <code>I8</code> are compatible with an inferred <code>Int</code> (<span class="source">types.rs:212-218</span>),
+                and <code>Int</code> is compatible with a <code>Float</code> target
+                (<span class="source">types.rs:225-228</span>).</p>
+
+            <p>When a hint and an inferred value disagree, Babalawo prints a diagnostic and the CLI exits 1. The next
+                fixture has two mismatches at once: an <code>Int</code> declaration initialized with a float literal
+                and an <code>Int</code> variable later assigned a string.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_type_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 9 — two type-hint mismatches reported by Babalawo:
+# an Int declaration given a Float and an Int variable assigned a Str.
+ayanmo ratio: Int = 1.5;
+ayanmo count: Int = 1;
+count = "n";
+Irosu.fo(ratio);
+Irosu.fo(count);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_type_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_type_error.ifa
+
+Parsed 5 statements
+---
+
+babalawo:
+
+error (Ibi)[Ọ̀kànràn] ch09_type_error.ifa:4:1
+  Type mismatch: variable 'ratio' declared as 'Int' but assigned 'Float'
+  Wisdom: Handle your exceptions. Errors are teachers.
+
+error (Ibi)[Ọ̀kànràn] ch09_type_error.ifa:6:1
+  Type mismatch: variable 'count' is type 'Int' but assigned 'Str'
+  Wisdom: Handle your exceptions. Errors are teachers.
+
+2 errors, 0 warnings. Àṣẹ!
+
+❌ Babalawo rejected ch09_type_error.ifa: 2 error(s) found. Ìdájọ́ (Judgment) invoked. Àṣẹ!</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_type_error.ifa — the declaration check reports
+                <code>ratio</code> at <code>statements.rs:111-123</code>, the assignment check reports
+                <code>count</code> at <code>statements.rs:156-170</code>, and the CLI exits 1 before execution
+                (<span class="source">main.rs:2148-2164</span>).</p>
+
+            <h3>Sharp edge: the <code>String</code> hint spelling does not parse</h3>
+            <p><code>parse_type_hint</code> contains a match arm mapping <code>"String"</code> to
+                <code>TypeHint::Str</code> (<span class="source">parser.rs:1686</span>), but the grammar's primitive
+                type alternatives list <code>Str</code> rather than <code>String</code>
+                (<span class="source">grammar.pest:93-101</span>). Because the ordered alternative for <code>Str</code>
+                matches the prefix of <code>String</code>, the complete hint fails to parse; spellings such as
+                <code>Str</code> and <code>str</code> work. The next fixture records the parse failure and exit code 1.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_string_hint_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 9 — the String hint alias is unreachable in 1.3.1 because
+# the grammar matches the "Str" prefix first; use Str instead.
+ayanmo label: String = "x";</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_string_hint_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_string_hint_error.ifa
+
+Error: 
+   0: Parse error: Parse error:  --> 4:15
+        |
+      4 | ayanmo label: String = "x";
+        |               ^---
+        |
+        = expected generic_type, ref_mut_type, ref_type, or ptr_type
+
+Location:
+   crates\ifa-cli\src\main.rs:2142
+
+Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.
+Run with RUST_BACKTRACE=full to include source snippets.</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_string_hint_error.ifa — parsing fails at the type
+                hint before Babalawo or the compiler runs; use <code>Str</code> or <code>str</code> in hints.</p>
+
+            <h2 class="section-header">9.7 Sharp edge: <code>assert_type</code>/<code>daju_iru</code> is silently dropped</h2>
+            <p>The grammar has an <code>assert_type_stmt</code> rule and includes it in <code>statement</code>
+                (<span class="source">grammar.pest:40,171-173</span>), the AST has <code>Statement::AssertType</code>
+                (<span class="source">ast.rs:192-197</span>), the compiler emits an <code>AssertType</code> opcode with
+                a numeric type id (<span class="source">lib.rs:1470-1486</span>), Babalawo visits the expression
+                (<span class="source">statements.rs:908-914</span>), and the VM implements the type-id checks
+                (<span class="source">vm.rs:4253-4283</span>). The parser, however, has no match arm for
+                <code>Rule::assert_type_stmt</code>: its final catch-all returns <code>Ok(None)</code>
+                (<span class="source">parser.rs:914-917</span>), and <code>parse</code> only pushes statements when
+                <code>parse_statement</code> returns <code>Some</code> (<span class="source">parser.rs:51-59</span>).
+                The statement is therefore accepted by the grammar and then silently omitted from the program. In
+                1.3.1 it cannot enforce anything at runtime.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch09_assert_type_noop.ifa</span></div>
+                <pre><code># expect: ran=1
+# Book: Vol I, Ch 9 — assert_type/daju_iru statements are accepted by the
+# grammar but silently dropped by the parser in 1.3.1.
+assert_type(1, Str);
+daju_iru("x", Int);
+Irosu.fo("ran=" + 1);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch09_assert_type_noop.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch09_assert_type_noop.ifa
+
+Parsed 1 statements
+---
+
+ran=1
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch09_assert_type_noop.ifa — both assertions vanish
+                before execution; the remaining statement runs and the process exits 0.</p>
+
+            <h2 class="section-header">9.8 Sharp edges at a glance</h2>
+            <table class="field-table">
+                <tr><th>Watch out for</th><th>Observed 1.3.1 behaviour</th><th>Source / fixture</th></tr>
+                <tr><td>Type tag vs printed form</td><td><code>Ofun.iru</code> returns <code>List</code>, <code>Map</code>, <code>Set</code>, <code>Result</code>, but <code>Display</code> prints collections as <code>[List]</code>, <code>{Map}</code>, <code>&lt;?&gt;</code>; <code>Resource</code> reports <code>Unknown</code> and prints <code>&lt;?&gt;</code></td><td class="source">value_union.rs:363-391,656-685 · ch09_runtime_types.ifa, ch09_collections.ifa, ch09_special_types.ifa</td></tr>
+                <tr><td>Truthiness</td><td><code>ti</code> and unary <code>!</code> both use <code>is_truthy()</code>; every <code>Result</code> is truthy even <code>ire(0)</code>; a zero or NaN <code>Float</code> is falsy</td><td class="source">value_union.rs:393-426,687-693 · lib.rs:2025-2029 · vm.rs:2617-2629,3806-3809 · ch09_truthiness.ifa</td></tr>
+                <tr><td><code>Int</code> and <code>Float</code></td><td>Separate runtime types; mixed <code>+ - * /</code> promote to <code>Float</code>, integer <code>/</code> truncates, and mixed <code>==</code>/<code>!=</code> compare as <code>f64</code>; <code>1.0</code> prints as <code>1</code></td><td class="source">value_union.rs:656-685 · vm.rs:3570-3588,3748-3778,3953-3972 · ch09_numbers.ifa</td></tr>
+                <tr><td>Map keys</td><td>Identifiers in map literals are evaluated; <code>BuildMap</code> keeps only <code>Str</code> keys, so non-string keys are silently dropped; map read/write requires a string key</td><td class="source">vm.rs:2915-2929,3014-3023,3048-3059 · ch09_collections.ifa</td></tr>
+                <tr><td><code>Ogunda.len(Set)</code></td><td>Runtime <code>Type mismatch: expected List, Map, or Str, got Set</code>; process exits 1</td><td class="source">vm_registry.rs:3271-3278 · ch09_set_len_error.ifa</td></tr>
+                <tr><td>Unit enum variants</td><td>Compiled as map entries with <code>__enum</code>, <code>__variant</code>, <code>__fields</code>; report <code>Map</code> and print <code>{Map}</code></td><td class="source">lib.rs:942-982 · ch09_special_types.ifa</td></tr>
+                <tr><td>Type hints are static only</td><td>Babalawo checks some initializers/assignments, but the compiler never converts or narrows at runtime; <code>Float = 1</code> remains <code>Int</code>, <code>i8 = 300</code> remains <code>300</code></td><td class="source">lib.rs:506-515 · types.rs:212-228 · ch09_type_hints.ifa</td></tr>
+                <tr><td>Hints skip unknown/nil/generic inner types</td><td><code>Nil</code> and failed binary inference return <code>None</code> and skip the check; <code>List&lt;Int&gt;</code>/<code>Map&lt;Str, Int&gt;</code> only check the outer collection kind</td><td class="source">types.rs:105-156,194-204 · statements.rs:111-112,157-158 · ch09_type_hints.ifa</td></tr>
+                <tr><td><code>: String</code> hint</td><td>Parse error despite the <code>"String"</code> parser arm; use <code>Str</code>/<code>str</code></td><td class="source">grammar.pest:93-101 · parser.rs:1686 · ch09_string_hint_error.ifa</td></tr>
+                <tr><td><code>assert_type</code>/<code>daju_iru</code></td><td>Parsed away by the catch-all; never reaches compiler, Babalawo check, or VM opcode</td><td class="source">parser.rs:51-59,914-917 · grammar.pest:40,171-173 · ch09_assert_type_noop.ifa</td></tr>
+            </table>
+
+            <h2 class="section-header">9.9 Where this goes next</h2>
+            <table class="field-table">
+                <tr><th>You saw</th><th>Next</th></tr>
+                <tr><td>literals, arithmetic, coercion and comparison</td><td>Chapter 10 — Operators and expressions (planned)</td></tr>
+                <tr><td>collections and indexing</td><td>Chapter 15 — Collections (planned); existing <a href="../../domains/index.html">Domain reference</a></td></tr>
+                <tr><td><code>ire</code>/<code>ibi</code> values</td><td>Chapter 18 — Error handling: Ire, Ibi and Iwa Pele (planned)</td></tr>
+                <tr><td>lambdas and captured closures</td><td>Chapter 13 — Functions, closures and pipelines (planned)</td></tr>
+                <tr><td>keyword spellings and literal grammar</td><td><a href="ch07-lexical-structure.html">Chapter 7 — Lexical structure and bilingual keywords</a></td></tr>
+                <tr><td>declaration hints and mutability</td><td><a href="ch08-variables-constants-mutability.html">Chapter 8 — Variables, constants and mutability</a></td></tr>
+            </table>
+
+            <h2 class="section-header">9.10 How this chapter stays honest</h2>
+            <p>All ten listings are executable fixtures under <code>tests/book_examples/vol1/</code>:
+                <code>ch09_runtime_types.ifa</code>, <code>ch09_numbers.ifa</code>, <code>ch09_truthiness.ifa</code>,
+                <code>ch09_collections.ifa</code>, <code>ch09_set_len_error.ifa</code>, <code>ch09_special_types.ifa</code>,
+                <code>ch09_type_hints.ifa</code>, <code>ch09_type_error.ifa</code>, <code>ch09_string_hint_error.ifa</code>,
+                and <code>ch09_assert_type_noop.ifa</code>. The <code>book_examples</code> test target discovers every
+                <code>.ifa</code> file under <code>tests/book_examples/</code>, runs each through the real
+                <code>ifa run</code> binary with no flags, takes the substring of stdout between <code>---</code> lines
+                when present (otherwise trimmed stdout), compares it <em>exactly</em> against the
+                <code># expect:</code> lines, and compares the exit code against <code># expect-exit:</code> when
+                present (<span class="source">book_examples.rs:9-11,29-61,87-150</span>). Seven positive fixtures
+                compare stdout and require exit 0; the three negative fixtures carry <code># expect-exit: 1</code> and
+                verify the rejection/failure exit code. Every console block above was produced by running the fixture
+                with the shipped binary; diagnostics on stderr are included where they appeared. The rules are cited to
+                <code>grammar.pest</code>, <code>parser.rs</code>, <code>ifa-types</code>, <code>ifa-compiler</code>,
+                <code>ifa-babalawo</code>, <code>ifa-std</code> and <code>ifa-vm</code>, so a future compiler or VM
+                change that breaks this page fails review.</p>
+
+            <div class="chapter-nav">
+                <a href="ch08-variables-constants-mutability.html">← 8. Variables, constants and mutability</a>
+                <span style="color: var(--text-dim);">10. Operators and expressions (planned)</span>
+            </div>
+
+            <footer class="book-meta">
+                <p><strong>Sources for this chapter:</strong>
+                    crates/ifa-parser/src/grammar.pest:40,77-102,124-126,171-173,300-309,353,409-419 ·
+                    crates/ifa-parser/src/parser.rs:47-64,79-118,637-686,914-917,1253-1289,1422-1455,1622-1716 ·
+                    crates/ifa-types/src/ast.rs:124-130,192-197,347-415 ·
+                    crates/ifa-types/src/value_union.rs:45-102,363-426,433-510,629-635,656-693 ·
+                    crates/ifa-compiler/src/lib.rs:506-515,942-982,1470-1486,1557-1586,1879-1904,2025-2029,2056-2078,2109-2118,2274-2302 ·
+                    crates/ifa-babalawo/src/checks/types.rs:105-232 ·
+                    crates/ifa-babalawo/src/checks/statements.rs:65-127,146-171,908-914 ·
+                    crates/ifa-std/src/odu/ofun.rs:141-154 ·
+                    crates/ifa-std/src/vm_registry.rs:3271-3278,3654-3686,3672-3678,3765-3778 ·
+                    crates/ifa-vm/src/vm.rs:2617-2629,2665-2735,2910-3069,3379-3386,3543-3645,3744-3809,3953-3972,4025-4032,4227-4283 ·
+                    crates/ifa-cli/src/main.rs:2148-2164 ·
+                    crates/ifa-cli/tests/book_examples.rs:9-11,29-61,87-150</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> ·
+                    examples: <code>tests/book_examples/vol1/ch09_runtime_types.ifa</code>,
+                    <code>ch09_numbers.ifa</code>, <code>ch09_truthiness.ifa</code>, <code>ch09_collections.ifa</code>,
+                    <code>ch09_set_len_error.ifa</code>, <code>ch09_special_types.ifa</code>, <code>ch09_type_hints.ifa</code>,
+                    <code>ch09_type_error.ifa</code>, <code>ch09_string_hint_error.ifa</code>,
+                    <code>ch09_assert_type_noop.ifa</code> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

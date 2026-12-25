@@ -1,0 +1,43 @@
+# expect: lt=List
+# expect: mt=Map
+# expect: st=Set
+# expect: len_list=3
+# expect: len_map=1
+# expect: len_str=3
+# expect: first=1
+# expect: mapval=5
+# expect: strvar=1
+# expect: intkey=0
+# expect: intkey_read=null
+# expect: eq_list=true
+# expect: eq_map=true
+# expect: eq_set=true
+# expect: print_list=[List]
+# expect: print_map={Map}
+# expect: print_set=<?>
+# Book: Vol I, Ch 9 — List, Map and Set runtime types, lengths, equality,
+# map key evaluation, and their Display forms.
+ayanmo xs = [1, 2, 3];
+ayanmo m = {"answer": 5};
+ayanmo s = Set {1, 2, 2};
+Irosu.fo("lt=" + Ofun.iru(xs));
+Irosu.fo("mt=" + Ofun.iru(m));
+Irosu.fo("st=" + Ofun.iru(s));
+Irosu.fo("len_list=" + Ogunda.len(xs));
+Irosu.fo("len_map=" + Ogunda.len(m));
+Irosu.fo("len_str=" + Ogunda.len("abc"));
+Irosu.fo("first=" + xs[0]);
+Irosu.fo("mapval=" + m["answer"]);
+ayanmo k = "x";
+ayanmo m1 = {k: 1};
+Irosu.fo("strvar=" + m1["x"]);
+ayanmo n = 7;
+ayanmo m2 = {n: 2};
+Irosu.fo("intkey=" + Ogunda.len(m2));
+Irosu.fo("intkey_read=" + m2["x"]);
+Irosu.fo("eq_list=" + ([1, 2] == [1, 2]));
+Irosu.fo("eq_map=" + ({"a": 1} == {"a": 1}));
+Irosu.fo("eq_set=" + (Set {1, 2, 2} == Set {2, 1}));
+Irosu.fo("print_list=" + [1, 2]);
+Irosu.fo("print_map=" + {"a": 1});
+Irosu.fo("print_set=" + Set {1, 2});

@@ -1,0 +1,37 @@
+# expect: int=42
+# expect: hex=31
+# expect: bin=10
+# expect: under=1000000
+# expect: float=3.5
+# expect: float0=1
+# expect: type0=Float
+# expect: intdiv=2
+# expect: mixdiv=2.5
+# expect: mixadd=3.5
+# expect: mixsub=3.5
+# expect: mixmul=3
+# expect: eq=true
+# expect: ne=false
+# expect: pow=1024
+# expect: strnum=n4
+# expect: strbool=btrue
+# expect: strnil=nnull
+# Book: Vol I, Ch 9 — numeric literals, Int/Float mixing, equality and string coercion.
+Irosu.fo("int=" + 42);
+Irosu.fo("hex=" + 0x1F);
+Irosu.fo("bin=" + 0b1010);
+Irosu.fo("under=" + 1_000_000);
+Irosu.fo("float=" + 3.50);
+Irosu.fo("float0=" + 1.0);
+Irosu.fo("type0=" + Ofun.iru(1.0));
+Irosu.fo("intdiv=" + (5 / 2));
+Irosu.fo("mixdiv=" + (5.0 / 2));
+Irosu.fo("mixadd=" + (1 + 2.5));
+Irosu.fo("mixsub=" + (5 - 1.5));
+Irosu.fo("mixmul=" + (2 * 1.5));
+Irosu.fo("eq=" + (1 == 1.0));
+Irosu.fo("ne=" + (1 != 1.0));
+Irosu.fo("pow=" + (2 ** 10));
+Irosu.fo("strnum=" + "n" + 4);
+Irosu.fo("strbool=" + "b" + true);
+Irosu.fo("strnil=" + "n" + nil);

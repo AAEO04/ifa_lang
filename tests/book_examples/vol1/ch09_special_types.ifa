@@ -1,0 +1,32 @@
+# expect: re_type=Result
+# expect: re_print=Ire(1)
+# expect: ib_print=Ibi(boom)
+# expect: re_eq=true
+# expect: enum_print={Map}
+# expect: enum_type=Map
+# expect: enum_eq=true
+# expect: enum_ne=false
+# expect: res_type=Unknown
+# expect: res_je=false
+# expect: res_alive=true
+# expect: res_print=<?>
+# expect: res_deleted=true
+# expect: res_alive2=false
+# Book: Vol I, Ch 9 — Result values, enum variants, and resource handles
+# as seen through Ofun.iru, equality and Display.
+Irosu.fo("re_type=" + Ofun.iru(ire(1)));
+Irosu.fo("re_print=" + ire(1));
+Irosu.fo("ib_print=" + ibi("boom"));
+Irosu.fo("re_eq=" + (ire(1) == ire(1)));
+iru Color { Red, Green }
+Irosu.fo("enum_print=" + Color.Red);
+Irosu.fo("enum_type=" + Ofun.iru(Color.Red));
+Irosu.fo("enum_eq=" + (Color.Red == Color.Red));
+Irosu.fo("enum_ne=" + (Color.Red == Color.Green));
+ayanmo r = Ofun.da("ch09");
+Irosu.fo("res_type=" + Ofun.iru(r));
+Irosu.fo("res_je=" + Ofun.je(r, "Resource"));
+Irosu.fo("res_alive=" + Ofun.laaye(r));
+Irosu.fo("res_print=" + r);
+Irosu.fo("res_deleted=" + Ofun.pa(r));
+Irosu.fo("res_alive2=" + Ofun.laaye(r));
