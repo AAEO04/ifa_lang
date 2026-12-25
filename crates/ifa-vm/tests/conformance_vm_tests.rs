@@ -1785,7 +1785,7 @@ fn conformance_vm_daro_async_tasks_shortest_first_completion() {
 #[test]
 fn conformance_vm_ewo_failure_throws_error_and_passing_ewo_continues() {
     let fail_src = r#"
-    ewo 1 == 2, "bad invariant";
+    tenumo 1 == 2, "bad invariant";
     pada 99;
     "#;
     let fail_ast = parse(fail_src).expect("parse failed");
@@ -1795,17 +1795,17 @@ fn conformance_vm_ewo_failure_throws_error_and_passing_ewo_continues() {
     let mut vm = IfaVM::new();
     let err = vm
         .execute_to_completion(&fail_bc)
-        .expect_err("failing ewo must return Err so CLI exits non-zero");
+        .expect_err("failing tenumo must return Err so CLI exits non-zero");
     assert!(
         err.to_string().contains("bad invariant"),
-        "unexpected ewo error: {err}"
+        "unexpected tenumo error: {err}"
     );
 
     let pass_src = r#"
-    ewo 2 == 2, "should pass";
+    tenumo 2 == 2, "should pass";
     ayanmo caught = "";
     gbiyanju {
-        ewo 1 == 0, "caught ewo";
+        tenumo 1 == 0, "caught tenumo";
     } gba (e) {
         caught = e;
     }
@@ -1818,6 +1818,6 @@ fn conformance_vm_ewo_failure_throws_error_and_passing_ewo_continues() {
     let mut vm2 = IfaVM::new();
     let res = vm2
         .execute_to_completion(&pass_bc)
-        .expect("passing/caught ewo should succeed");
-    assert_eq!(res, IfaValue::str("caught ewo"));
+        .expect("passing/caught tenumo should succeed");
+    assert_eq!(res, IfaValue::str("caught tenumo"));
 }

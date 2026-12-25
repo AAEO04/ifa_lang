@@ -85,3 +85,27 @@ pub fn is_keyword(word: &str) -> bool {
             | "private"
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+    use ifa_types::ast::Statement;
+
+    #[test]
+    fn parses_eewo_ewo_taboo_and_tenumo_assert() {
+        let program = parse(
+            r#"
+            eewo: Ose -> Odi;
+            ewo: Obara -> Otura;
+            tenumo 1 == 1, "ok";
+            tẹnumọ́ 2 == 2;
+            "#,
+        )
+        .expect("should parse eewo/ewo taboo and tenumo assert");
+
+        assert!(matches!(program.statements[0], Statement::Taboo { .. }));
+        assert!(matches!(program.statements[1], Statement::Taboo { .. }));
+        assert!(matches!(program.statements[2], Statement::Ewo { .. }));
+        assert!(matches!(program.statements[3], Statement::Ewo { .. }));
+    }
+}

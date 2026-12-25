@@ -160,13 +160,13 @@ break_stmt = { break_kw ~ ";" }
 // Continue: tesiwaju; or bayan; or continue;
 continue_stmt = { continue_kw ~ ";" }
 
-// Taboo declaration: èèwọ̀: Ose -> Odi;
+// Taboo declaration: èèwọ̀: Ose -> Odi; / eewo: Ose -> Odi; / ewo: Ose -> Odi;
 taboo_stmt = { taboo_kw ~ ":" ~ odu_name ~ "->" ~ odu_name ~ ";" }
-taboo_kw = { "èèwọ̀" | "ewọ" | "taboo" }
+taboo_kw = { "èèwọ̀" | "eewo" | "ewọ" | "ewo" | "taboo" }
 
-// Assertion: ewo x > 0; or assert balance >= 0;
+// Assertion: tenumo x > 0; or assert balance >= 0;
 ewo_stmt = { ewo_kw ~ expression ~ ("," ~ string)? ~ ";" }
-ewo_kw = @{ ("ewo" | "ẹ̀wọ̀" | "assert" | "verify") ~ !ident_cont }
+ewo_kw = @{ ("tenumo" | "tẹnumọ́" | "ẹ̀wọ̀" | "assert" | "verify") ~ !ident_cont }
 
 // AssertType: assert_type(x, Int);
 assert_type_stmt = { assert_type_kw ~ "(" ~ expression ~ "," ~ type_name ~ ")" ~ ";" }

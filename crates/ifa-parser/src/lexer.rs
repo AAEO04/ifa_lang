@@ -257,7 +257,8 @@ pub enum Token {
     #[token("sacrifice")]
     Ebo,
 
-    #[token("ewo")]
+    #[token("tenumo")]
+    #[token("tẹnumọ́")]
     #[token("ẹ̀wọ̀")]
     #[token("assert")]
     #[token("verify")]
@@ -273,6 +274,8 @@ pub enum Token {
     #[token("end")]
     Ase,
 
+    #[token("eewo")]
+    #[token("ewo")]
     #[token("ewọ")]
     #[token("èèwọ̀")]
     #[token("taboo")]
