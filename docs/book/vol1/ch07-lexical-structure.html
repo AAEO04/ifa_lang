@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>7. Lexical structure and bilingual keywords — The Ifá-Lang Book</title>
+    <meta name="description" content="How Ifá-Lang reads source text: whitespace and four comment forms, Unicode identifiers, number and string literals, interpolation, booleans and nil, and the complete Yoruba/English keyword and Odù domain name tables from grammar.pest.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+        .steps { counter-reset: step -1; list-style: none; padding-left: 0; }
+        .steps li { padding: 0.35rem 0 0.35rem 2.4rem; position: relative; border-bottom: 1px solid var(--border); }
+        .steps li::before { counter-increment: step; content: counter(step); position: absolute; left: 0; top: 0.35rem; color: var(--amber); font-weight: 600; min-width: 1.6rem; text-align: right; padding-right: 0.6rem; border-right: 1px solid var(--border); }
+        .steps .min { color: var(--text-dim); font-size: 0.75rem; float: right; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">lexical.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>7. Lexical structure and bilingual keywords</h1>
+                <p class="subtitle">What the parser sees before grammar: comments, Unicode names, literals, and the exact Yoruba and English spellings</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All five listings are
+                fixtures under <code>tests/book_examples/vol1/</code>; their stdout and exit codes are compared
+                byte-for-byte in CI, and every console block below is real <code>ifa run</code> output. The lexical
+                rules are quoted from <code>crates/ifa-parser/src/grammar.pest</code> — the grammar the parser is
+                generated from (<span class="source">parser.rs:42-44</span>). The <strong>▶ Run</strong> buttons are an
+                extra browser (WASM) affordance, not the verified expectation.
+            </div>
+
+            <h2 class="section-header">7.1 How Ifá-Lang reads a file</h2>
+            <p>An Ifá-Lang program is UTF-8 text parsed by the pest grammar in
+                <code>crates/ifa-parser/src/grammar.pest</code>. The parser entry point walks the top-level
+                <code>program</code> rule and turns each non-comment statement into an AST node
+                (<span class="source">parser.rs:46-64</span>). Before any statement grammar applies, the lexer layer
+                defines only a handful of terminals (<span class="source">grammar.pest:407-434</span>):</p>
+            <table class="field-table">
+                <tr><th>Element</th><th>Rule</th><th>Source</th></tr>
+                <tr><td>Whitespace</td><td>space, tab, CR, LF — skipped between tokens in ordinary (non-atomic) rules</td><td class="source">grammar.pest:434</td></tr>
+                <tr><td>Comments</td><td>four forms, listed as the trivia rule <code>COMMENT</code>; discarded by the parser</td><td class="source">grammar.pest:421-432 · parser.rs:914-916</td></tr>
+                <tr><td>Identifier</td><td>see §7.3; not a fixed keyword list</td><td class="source">grammar.pest:407-408</td></tr>
+                <tr><td>Literals</td><td>number, string, interpolated string, boolean, nil</td><td class="source">grammar.pest:286-289,409-419</td></tr>
+                <tr><td>Keywords</td><td>contextual spellings (Yoruba, English, sometimes both) at fixed grammar positions</td><td class="source">grammar.pest:58-74,91,106,135-136,163-184,197-233,309,350-373</td></tr>
+                <tr><td>Odù domain names</td><td>reserved domain spellings used before a method call</td><td class="source">grammar.pest:122,379-401</td></tr>
+            </table>
+            <p>Because whitespace is skipped, layout is free-form: one statement may span lines, and several lines may
+                be joined by a comment (verified in §7.2). The grammar — not the lexer — decides which spellings are
+                keywords and which identifiers, which is why §7.7 matters when naming variables. The existing
+                <a href="../../language/syntax.html">Syntax Reference</a> covers statements; this chapter is its
+                lexical companion.</p>
+
+            <h2 class="section-header">7.2 Comments are trivia — four forms</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch07_comments.ifa</span></div>
+                <pre><code># expect: comments ignored: 42
+# expect: inline block: 3
+# expect: hash line split: 7
+# expect: doc comments too
+# Book: Vol I, Ch 7 — comment forms: //, #, ///, and /* ... */, and
+# comments as whitespace between tokens. The # expect lines themselves
+# are hash comments.
+
+// ch07_comments.ifa — all four comment forms and inline placement.
+/// Document the declaration that follows.
+ayanmo answer = 42; // trailing slash comment
+
+# hash comment line
+/* block comment spanning
+   two lines */
+Irosu.fo("comments ignored: " + answer);
+
+ayanmo total = 1 + /* mid-expression */ 2;
+Irosu.fo("inline block: " + total);
+
+ayanmo split = 3 + # hash comment runs to end of line
+    4;
+Irosu.fo("hash line split: " + split);
+
+// A doc comment is still just a comment to the parser.
+/// The next line prints.
+Irosu.fo("doc comments too");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch07_comments.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch07_comments.ifa
+
+Parsed 7 statements
+---
+
+comments ignored: 42
+inline block: 3
+hash line split: 7
+doc comments too
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch07_comments.ifa — seven parsed statements: the comments
+                never become AST nodes.</p>
+
+            <table class="field-table">
+                <tr><th>Form</th><th>Ends at</th><th>Notes</th></tr>
+                <tr><td><code>//</code></td><td>end of line</td>
+                    <td>ordinary line comment <span class="source">(grammar.pest:431)</span></td></tr>
+                <tr><td><code>#</code></td><td>end of line</td>
+                    <td>line comment <em>unless</em> <code>#</code> is immediately followed by <code>[</code>,
+                        <code>opon</code>, <code>Opon</code>, <code>mem</code>, <code>ori</code>, or <code>Ori</code>
+                        (<span class="source">grammar.pest:432</span>). Those starts are reserved for
+                        <code>#opon</code>/<code>#ori</code> memory directives (<span class="source">grammar.pest:58,68</span>)
+                        and <code>#[…]</code> protocol-method attributes (<span class="source">grammar.pest:131</span>)</td></tr>
+                <tr><td><code>///</code></td><td>end of line</td>
+                    <td>documentation-comment spelling, declared before <code>//</code>
+                        (<span class="source">grammar.pest:422-429</span>); the parser discards it like any other comment
+                        (<span class="source">parser.rs:914-916</span>)</td></tr>
+                <tr><td><code>/* … */</code></td><td>matching <code>*/</code></td>
+                    <td>block comment spanning lines; it does <strong>not</strong> nest
+                        (<span class="source">grammar.pest:430</span>). An unclosed block comment is a parse error</td></tr>
+            </table>
+            <p>Comments are recognized wherever ordinary grammar rules allow trivia, so they can sit between tokens
+                inside an expression — the fixture's <code>1 + /* … */ 2</code> and the <code>#</code> comment after
+                <code>+</code> both evaluate normally. A nested block comment such as
+                <code>/* outer /* inner */ end */</code> fails to parse because the first <code>*/</code> closes the
+                block, as the rule's <code>!"*/"</code> guard implies. The <code># expect:</code> and <code># Book:</code>
+                lines at the top of every fixture are themselves hash comments, which is how the test harness stores
+                expectations without a separate metadata file (<span class="source">book_examples.rs:29-46</span>).</p>
+
+            <h2 class="section-header">7.3 Identifiers and Unicode</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch07_identifiers.ifa</span></div>
+                <pre><code># expect: yoruba identifier: ọ̀rọ̀
+# expect: math: 42
+# expect: underscore: 5
+# expect: case matters: 3
+# expect: literal prefixes: 3 true null
+# expect: unicode range: 15
+# Book: Vol I, Ch 7 — identifiers: Unicode BMP characters, leading
+# underscore, case sensitivity, and literal keywords needing a word
+# boundary.
+
+// ch07_identifiers.ifa — Unicode names, case, and keyword-prefixed names.
+ayanmo ọ̀rọ̀ = "ọ̀rọ̀";
+ayanmo ìṣirò = 40 + 2;
+ayanmo _hidden = 5;
+ayanmo naive = 1;
+ayanmo Naive = 2;
+ayanmo otito_ni = 3;
+ayanmo true_flag = otito;
+ayanmo null_ptr = ofo;
+ayanmo ✓ = 7;
+ayanmo 三 = 8;
+Irosu.fo("yoruba identifier: " + ọ̀rọ̀);
+Irosu.fo("math: " + ìṣirò);
+Irosu.fo("underscore: " + _hidden);
+Irosu.fo("case matters: " + (naive + Naive));
+Irosu.fo("literal prefixes: " + otito_ni + " " + true_flag + " " + null_ptr);
+Irosu.fo("unicode range: " + (✓ + 三));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch07_identifiers.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch07_identifiers.ifa
+
+Parsed 16 statements
+---
+
+yoruba identifier: ọ̀rọ̀
+math: 42
+underscore: 5
+case matters: 3
+literal prefixes: 3 true null
+unicode range: 15
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch07_identifiers.ifa</p>
+
+            <p>The grammar's identifier terminals are exact (<span class="source">grammar.pest:407-408</span>):</p>
+            <ul>
+                <li><strong>First character:</strong> an ASCII letter <code>A–Z</code>/<code>a–z</code>, an underscore
+                    <code>_</code>, or any character in <code>U+0080</code>–<code>U+FFFF</code>.</li>
+                <li><strong>Following characters:</strong> an ASCII letter or digit, <code>_</code>, or any character in
+                    <code>U+0080</code>–<code>U+FFFF</code>.</li>
+                <li><strong>Not just letters:</strong> every non-ASCII BMP character in that range qualifies, so Yoruba
+                    words with diacritics (<code>ọ̀rọ̀</code>, <code>ìṣirò</code>) work, and so do <code>✓</code> and
+                    <code>三</code> — the fixture declares both as ordinary variables. Astral-plane characters such as
+                    emoji (for example 😀, <code>U+1F600</code>) are outside the range and are rejected with a parse
+                    error.</li>
+                <li><strong>Underscore and case:</strong> a leading underscore is allowed (<code>_hidden</code>), and
+                    names are case-sensitive — <code>naive</code> and <code>Naive</code> are two different variables
+                    that sum to <code>3</code> in the fixture. The parser keeps identifiers as written
+                    (<span class="source">parser.rs:1291-1294</span>).</li>
+                <li><strong>Keywords inside names:</strong> literal and word-operator rules carry a
+                    <code>!ident_cont</code> word-boundary guard (<span class="source">grammar.pest:340-342,418-419</span>),
+                    so <code>otito_ni</code>, <code>true_flag</code>, and <code>null_ptr</code> are single identifiers,
+                    not keyword prefixes. The fixture prints them as <code>3 true null</code>.</li>
+            </ul>
+
+            <h2 class="section-header">7.4 Literals</h2>
+            <h3>Numbers</h3>
+            <p>There are four numeric literal shapes (<span class="source">grammar.pest:409-413</span>):</p>
+            <table class="field-table">
+                <tr><th>Literal</th><th>Token form</th><th>Fixture result</th></tr>
+                <tr><td>Decimal integer</td><td>digits <code>0–9</code> with optional <code>_</code> separators</td><td><code>42</code> → <code>42</code>; <code>1_000_000</code> → <code>1000000</code></td></tr>
+                <tr><td>Hexadecimal</td><td><code>0x</code> followed by hex digits and/or <code>_</code></td><td><code>0x2A</code> → <code>42</code></td></tr>
+                <tr><td>Binary</td><td><code>0b</code> followed by <code>0</code>/<code>1</code> and/or <code>_</code></td><td><code>0b101010</code> → <code>42</code></td></tr>
+                <tr><td>Float</td><td>digits <code>.</code> digits (underscores allowed); decimal point required</td><td><code>2.5</code> → <code>2.5</code></td></tr>
+            </table>
+            <p>The parser removes every <code>_</code> and converts with <code>i64::from_str_radix</code> for
+                <code>0x</code>/<code>0b</code>, <code>f64</code> when the token contains a dot, and decimal
+                <code>i64</code> otherwise (<span class="source">parser.rs:1253-1270</span>). Notes and sharp edges:</p>
+            <ul>
+                <li><strong>Prefixes are lowercase.</strong> <code>0XFF</code> and <code>0B10</code> are parse errors;
+                    only <code>0x</code>/<code>0b</code> are grammar tokens.</li>
+                <li><strong>No exponent syntax.</strong> <code>1e3</code> is not a number literal and fails to parse;
+                    write <code>1000</code> or an expression.</li>
+                <li><strong>Signs are unary operators.</strong> A negative number is unary <code>-</code>
+                    (<span class="source">grammar.pest:337</span>) applied to a literal, not part of the token.</li>
+                <li><strong>Overflow differs by base.</strong> A hex or binary literal larger than <code>i64</code>
+                    raises <code>Invalid hex literal</code> / <code>Invalid binary literal</code>
+                    (<span class="source">parser.rs:1255-1262</span>), but an overflowing decimal literal silently
+                    becomes <code>0</code> (<code>parse().unwrap_or(0)</code>,
+                    <span class="source">parser.rs:1269</span>; verified with
+                    <code>99999999999999999999999999</code>, which prints <code>0</code>).</li>
+            </ul>
+
+            <h3>Strings, escapes, and interpolation</h3>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch07_literals.ifa</span></div>
+                <pre><code># expect: dec=42
+# expect: sep=1000000
+# expect: hex=42
+# expect: bin=42
+# expect: flt=2.5
+# expect: single=single quotes
+# expect: mixed=he said "hi"
+# expect: unicode=Ifá ọ̀rọ̀ ✓
+# expect: interp=Hello, Ifá!
+# expect: expr=4 + 5 = 9
+# expect: raw=tab:\t nl:\n quote:\"
+# expect: brace-quirk=[a 1b]
+# expect: lead-quirk=[a 1b]
+# Book: Vol I, Ch 7 — literals: numbers, strings, interpolation, and
+# the raw backslash behavior of string literals in 1.3.1.
+
+// ch07_literals.ifa — number bases, strings, and interpolation.
+ayanmo dec = 42;
+ayanmo sep = 1_000_000;
+ayanmo hex = 0x2A;
+ayanmo bin = 0b101010;
+ayanmo flt = 2.5;
+Irosu.fo("dec=" + dec);
+Irosu.fo("sep=" + sep);
+Irosu.fo("hex=" + hex);
+Irosu.fo("bin=" + bin);
+Irosu.fo("flt=" + flt);
+
+ayanmo name = "Ifá";
+Irosu.fo("single=" + 'single quotes');
+Irosu.fo("mixed=" + 'he said "hi"');
+Irosu.fo("unicode=Ifá ọ̀rọ̀ ✓");
+Irosu.fo("interp=" + $"Hello, {name}!");
+Irosu.fo("expr=" + $"4 + 5 = {4 + 5}");
+Irosu.fo("raw=tab:\t nl:\n quote:\"");
+Irosu.fo("brace-quirk=[" + $"a {1} b" + "]");
+Irosu.fo("lead-quirk=[" + $" a {1} b" + "]");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch07_literals.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch07_literals.ifa
+
+Parsed 19 statements
+---
+
+dec=42
+sep=1000000
+hex=42
+bin=42
+flt=2.5
+single=single quotes
+mixed=he said "hi"
+unicode=Ifá ọ̀rọ̀ ✓
+interp=Hello, Ifá!
+expr=4 + 5 = 9
+raw=tab:\t nl:\n quote:\"
+brace-quirk=[a 1b]
+lead-quirk=[a 1b]
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch07_literals.ifa</p>
+
+            <ul>
+                <li><strong>Two quote styles, no escapes.</strong> A string is <code>"…"</code> or <code>'…'</code>
+                    (<span class="source">grammar.pest:414-417</span>). Both delimiters can appear inside the other
+                    style unescaped (<code>'he said "hi"'</code> and <code>"it's fine"</code>). The parser keeps the
+                    body verbatim between the quotes — it does not unescape (<span class="source">parser.rs:1273-1278</span>).
+                    So in <code>"raw=tab:\t nl:\n quote:\""</code> the <code>\t</code>, <code>\n</code>, and
+                    <code>\"</code> are two-character sequences in the value; the fixture prints them exactly as
+                    written. Use real characters, interpolation, or string functions when you need a tab, newline, or
+                    quote.</li>
+                <li><strong>Unicode is direct.</strong> <code>"Ifá ọ̀rọ̀ ✓"</code> is UTF-8 text; no escape syntax is
+                    needed for diacritics.</li>
+                <li><strong>Interpolation.</strong> <code>$"Hello, {name}!"</code> and <code>$"4 + 5 = {4 + 5}"</code>
+                    substitute expressions inside braces (<span class="source">grammar.pest:286-289</span>). The parser
+                    splits literal parts and expressions (<span class="source">parser.rs:1457-1480</span>), and the
+                    compiler emits each literal with <code>PushStr</code>, each expression followed by
+                    <code>ToString</code>, then <code>Concat</code> (<span class="source">compiler/src/lib.rs:2274-2295</span>).
+                    Backslashes in literal parts are still raw — there is no escape decoding in <code>$"…"</code>
+                    either.</li>
+                <li><strong>Whitespace in <code>$"…"</code> is swallowed at part boundaries.</strong> Look at the last
+                    two fixture lines: <code>$"a {1} b"</code> prints <code>a 1b</code> and <code>$" a {1} b"</code> also
+                    prints <code>a 1b</code>. The space before <code>{</code> is inside the preceding literal and is
+                    kept, but the space after <code>}</code> (and a leading space right after the opening
+                    <code>$"</code>) disappears before the next literal starts. This follows from the grammar's
+                    implicit <code>WHITESPACE</code> (<span class="source">grammar.pest:434</span>) being skipped between
+                    the parts of the non-atomic <code>interpolated_string</code> rule while <code>interp_text</code> is
+                    atomic (<span class="source">grammar.pest:286-289</span>). Whitespace between <code>}</code> and a
+                    following <code>{</code> is skipped the same way. There is no <code>{{</code> escape: a literal
+                    <code>{</code> in <code>$"…"</code> is a parse error; concatenate a plain string for literal
+                    braces.</li>
+            </ul>
+
+            <h3>Booleans and nil</h3>
+            <p>Boolean literals are <code>true</code> / <code>otito</code> and <code>false</code> / <code>iro</code>;
+                nil literals are <code>null</code> / <code>nil</code> / <code>ofo</code>. Each literal token requires
+                a word boundary (<code>!ident_cont</code>) so keyword-prefixed identifiers remain identifiers
+                (<span class="source">grammar.pest:418-419</span>). The parser maps <code>true</code>/<code>otito</code>
+                to <code>Bool(true)</code>, the other boolean spellings to <code>Bool(false)</code>, and every nil
+                spelling to <code>Nil</code> (<span class="source">parser.rs:1281-1289</span>). Values print as
+                <code>true</code>, <code>false</code>, and <code>null</code>, as the keyword fixture in §7.5 shows.</p>
+
+            <h2 class="section-header">7.5 Bilingual keywords</h2>
+            <p>Yoruba and English spellings are interchangeable wherever the grammar accepts them — the same program can
+                mix both. This fixture pairs the common forms; all four function declarations call the same way, all
+                three loop spellings count the same, and every constant spelling contributes to the same sum:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch07_keywords.ifa</span></div>
+                <pre><code># expect: yoruba: 21
+# expect: english: 21
+# expect: constants: 10
+# expect: functions: 14
+# expect: fun/in: 6
+# expect: for/in: 6
+# expect: nigba: 3
+# expect: while: 2
+# expect: nigbati: 2
+# expect: ti: yes
+# expect: else: yes
+# expect: break/continue: 4
+# expect: bools: true false true false
+# expect: nulls: null null null
+# expect: accented domain: ok
+# Book: Vol I, Ch 7 — lexical structure and bilingual keywords. Every
+# construct can be written with its Yoruba or English spelling.
+
+// ch07_keywords.ifa — the same program written with both spellings.
+ayanmo a = 10;
+let b = 11;
+Irosu.fo("yoruba: " + (a + b));
+
+var c = 10;
+variable d = 11;
+Irosu.fo("english: " + (c + d));
+
+const A = 1;
+loruko B = 2;
+ka C = 3;
+ayanfe D = 4;
+Irosu.fo("constants: " + (A + B + C + D));
+
+ese f1(x) { pada x + 1; }
+fn f2(x) { return x + 2; }
+def f3(x) { return x + 3; }
+function f4(x) { return x + 4; }
+Irosu.fo("functions: " + (f1(1) + f2(1) + f3(1) + f4(1)));
+
+ayanmo s = 0;
+fun n in [1, 2, 3] { s = s + n; }
+Irosu.fo("fun/in: " + s);
+
+s = 0;
+for n in [1, 2, 3] { s = s + n; }
+Irosu.fo("for/in: " + s);
+
+ayanmo w = 0;
+nigba (w &lt; 3) { w = w + 1; }
+Irosu.fo("nigba: " + w);
+
+w = 0;
+while (w &lt; 2) { w = w + 1; }
+Irosu.fo("while: " + w);
+
+w = 0;
+nigbati (w &lt; 2) { w = w + 1; }
+Irosu.fo("nigbati: " + w);
+
+ti (1 &lt; 2) { Irosu.fo("ti: yes"); } bibẹkọ { Irosu.fo("ti: no"); }
+if (1 > 2) { Irosu.fo("if: no"); } else { Irosu.fo("else: yes"); }
+
+ayanmo u = 0;
+ayanmo v = 0;
+while (u &lt; 5) {
+    u = u + 1;
+    ti (u == 2) { continue; }
+    ti (u == 4) { break; }
+    v = v + u;
+}
+Irosu.fo("break/continue: " + v);
+
+Irosu.fo("bools: " + otito + " " + iro + " " + true + " " + false);
+Irosu.fo("nulls: " + ofo + " " + null + " " + nil);
+Ìrosù.fo("accented domain: ok");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch07_keywords.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch07_keywords.ifa
+
+Parsed 40 statements
+---
+
+yoruba: 21
+english: 21
+constants: 10
+functions: 14
+fun/in: 6
+for/in: 6
+nigba: 3
+while: 2
+nigbati: 2
+ti: yes
+else: yes
+break/continue: 4
+bools: true false true false
+nulls: null null null
+accented domain: ok
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch07_keywords.ifa — <code>Ìrosù</code> is the diacritic
+                spelling of the <code>Irosu</code> domain (§7.6).</p>
+
+            <p><strong>Spellings are exact.</strong> There is no transliteration fallback: a word works as a keyword only
+                if its exact string appears in the corresponding grammar rule. For example, the <code>else</code>
+                keyword accepts <code>bibẹkọ</code> or <code>else</code> (<span class="source">grammar.pest:357</span>);
+                ASCII <code>bibeko</code> without the diacritics is a parse error. Copy the spellings below exactly.</p>
+
+            <h3>Declarations, functions and modules</h3>
+            <table class="field-table">
+                <tr><th>Spelling(s)</th><th>Role</th><th>Source</th></tr>
+                <tr><td><code>ayanmo</code>, <code>ayanmọ</code>, <code>àyànmọ́</code> · <code>let</code>, <code>var</code>, <code>variable</code></td><td>variable declaration</td><td class="source">grammar.pest:352</td></tr>
+                <tr><td><code>const</code>, <code>loruko</code>, <code>ka</code>, <code>ayanfe</code>, <code>àyànfẹ́</code></td><td>constant declaration</td><td class="source">grammar.pest:106</td></tr>
+                <tr><td><code>ese</code>, <code>ẹsẹ</code> · <code>fn</code>, <code>function</code>, <code>def</code></td><td>function definition (and lambda)</td><td class="source">grammar.pest:283,355</td></tr>
+                <tr><td><code>iru</code>, <code>ìrú</code> · <code>enum</code></td><td>enum definition</td><td class="source">grammar.pest:353</td></tr>
+                <tr><td><code>iwa</code>, <code>ìwà</code> · <code>protocol</code>, <code>interface</code></td><td>protocol definition</td><td class="source">grammar.pest:354</td></tr>
+                <tr><td><code>alias</code>, <code>oruko</code></td><td>alias declaration</td><td class="source">grammar.pest:177</td></tr>
+                <tr><td><code>iba</code>, <code>ìbà</code> · <code>import</code>, <code>mu</code></td><td>import declaration</td><td class="source">grammar.pest:350</td></tr>
+                <tr><td><code>lati</code>, <code>láti</code> · <code>from</code></td><td>named-import source</td><td class="source">grammar.pest:351</td></tr>
+                <tr><td><code>gbangba</code>, <code>fi</code> · <code>public</code>, <code>export</code></td><td>visibility modifier</td><td class="source">grammar.pest:366</td></tr>
+                <tr><td><code>daro</code> · <code>async</code></td><td>async modifier</td><td class="source">grammar.pest:368</td></tr>
+                <tr><td><code>iranti</code>, <code>ìrántí</code> · <code>memoize</code></td><td>memoization modifier</td><td class="source">grammar.pest:370</td></tr>
+                <tr><td><code>ayipada</code>, <code>ààyípadà</code> · <code>mut</code></td><td>mutable reference / binding</td><td class="source">grammar.pest:91</td></tr>
+            </table>
+
+            <h3>Control flow and errors</h3>
+            <table class="field-table">
+                <tr><th>Spelling(s)</th><th>Role</th><th>Source</th></tr>
+                <tr><td><code>ti</code>, <code>bí</code> · <code>if</code></td><td>conditional</td><td class="source">grammar.pest:356</td></tr>
+                <tr><td><code>bibẹkọ</code> · <code>else</code></td><td>else clause (diacritics required; <code>bibeko</code> is not accepted)</td><td class="source">grammar.pest:357</td></tr>
+                <tr><td><code>nigbati</code>, <code>nigba</code> · <code>while</code></td><td>while loop</td><td class="source">grammar.pest:358</td></tr>
+                <tr><td><code>fun</code> · <code>for</code>; <code>ninu</code> · <code>in</code></td><td>for loop and its variable separator</td><td class="source">grammar.pest:359-360</td></tr>
+                <tr><td><code>da</code> · <code>break</code>; <code>tesiwaju</code>, <code>bayan</code> · <code>continue</code></td><td>loop control</td><td class="source">grammar.pest:362-363</td></tr>
+                <tr><td><code>pada</code> · <code>return</code></td><td>return statement</td><td class="source">grammar.pest:361</td></tr>
+                <tr><td><code>yàn</code>, <code>yán</code>, <code>yan</code> · <code>match</code></td><td>match expression (arms use <code>=&gt;</code>)</td><td class="source">grammar.pest:188,365</td></tr>
+                <tr><td><code>gbiyanju</code>, <code>gbìyànjú</code> · <code>try</code>; <code>gba</code>, <code>gbà</code> · <code>catch</code>; <code>nipari</code>, <code>nípàrí</code> · <code>finally</code></td><td>error handling blocks</td><td class="source">grammar.pest:227-229</td></tr>
+                <tr><td><code>ta</code>, <code>tá</code> · <code>throw</code></td><td>throw statement</td><td class="source">grammar.pest:233</td></tr>
+                <tr><td><code>ewo</code>, <code>ẹ̀wọ̀</code> · <code>assert</code>, <code>verify</code></td><td>runtime assertion</td><td class="source">grammar.pest:169</td></tr>
+                <tr><td><code>daju_iru</code>, <code>dájú_irú</code> · <code>assert_type</code></td><td>type assertion</td><td class="source">grammar.pest:173</td></tr>
+                <tr><td><code>èèwọ̀</code>, <code>ewọ</code> · <code>taboo</code></td><td>taboo declaration (not an assertion alias)</td><td class="source">grammar.pest:165</td></tr>
+                <tr><td><code>jowo</code>, <code>jọ̀wọ́</code> · <code>yield</code></td><td>yield statement</td><td class="source">grammar.pest:220</td></tr>
+                <tr><td><code>reti</code> · <code>await</code></td><td>await expression</td><td class="source">grammar.pest:371</td></tr>
+                <tr><td><code>ase</code>, <code>àṣẹ</code> · <code>end</code></td><td>end marker</td><td class="source">grammar.pest:364</td></tr>
+                <tr><td><code>abo</code>, <code>abò</code> · <code>strict</code></td><td>strict mode</td><td class="source">grammar.pest:184</td></tr>
+                <tr><td><code>ailewu</code>, <code>àìléwu</code> · <code>unsafe</code></td><td>unsafe block</td><td class="source">grammar.pest:210</td></tr>
+                <tr><td><code>defer</code>, <code>gbe</code></td><td>defer block</td><td class="source">grammar.pest:215</td></tr>
+            </table>
+
+            <h3>Values, operators and effects</h3>
+            <table class="field-table">
+                <tr><th>Spelling(s)</th><th>Role</th><th>Source</th></tr>
+                <tr><td><code>true</code>, <code>otito</code>; <code>false</code>, <code>iro</code></td><td>boolean literals</td><td class="source">grammar.pest:418</td></tr>
+                <tr><td><code>null</code>, <code>nil</code>, <code>ofo</code></td><td>nil literal</td><td class="source">grammar.pest:419</td></tr>
+                <tr><td><code>&&</code>, <code>ati</code>, <code>and</code></td><td>logical AND</td><td class="source">grammar.pest:340</td></tr>
+                <tr><td><code>||</code>, <code>tabi</code>, <code>or</code></td><td>logical OR</td><td class="source">grammar.pest:341</td></tr>
+                <tr><td><code>!</code>, <code>kii</code>, <code>not</code></td><td>logical NOT (unary)</td><td class="source">grammar.pest:342</td></tr>
+                <tr><td><code>Ire</code>, <code>ire</code>; <code>Ibi</code>, <code>ibi</code></td><td>result-pattern tags</td><td class="source">grammar.pest:198</td></tr>
+                <tr><td><code>akojo</code>, <code>àkójọ</code> · <code>Set</code>, <code>set</code></td><td>set literal</td><td class="source">grammar.pest:309</td></tr>
+                <tr><td><code>yanda</code> · <code>free</code></td><td>move expression</td><td class="source">grammar.pest:372</td></tr>
+                <tr><td><code>adani</code>, <code>àdáni</code> · <code>iso</code>, <code>isolated</code></td><td>isolated graph expression</td><td class="source">grammar.pest:373</td></tr>
+                <tr><td><code>effects</code>, <code>ipa</code>, <code>ipa_wiwole</code></td><td>effect-declaration keyword; effect names are <code>Pure</code>, <code>Async</code>, <code>Network</code>, <code>FileIO</code>, <code>State</code>, <code>Impure</code></td><td class="source">grammar.pest:136 · parser.rs:594-600</td></tr>
+            </table>
+            <p>Punctuation tokens are single-purpose as well: pipeline <code>|&gt;</code>, null-coalesce
+                <code>??</code>, optional chain <code>?.</code>, error-propagation <code>?</code>, update
+                <code>+=</code>/<code>-=</code>/<code>*=</code>/<code>/=</code>/<code>%=</code>, match arm
+                <code>=&gt;</code>, and range pattern <code>..</code> (<span class="source">grammar.pest:113,188,203,242-243,258,336,343-344</span>).
+                Type-hint names are also lexical: <code>Int</code>, <code>Float</code>, <code>Str</code>,
+                <code>Bool</code>, <code>List</code>, <code>Map</code>, <code>Any</code>, their lowercase forms, the
+                sized integers/floats and <code>void</code>, plus <code>Iwa&lt;…&gt;</code>
+                (<span class="source">grammar.pest:93-102</span>).</p>
+
+            <h3>Memory and runtime directives</h3>
+            <table class="field-table">
+                <tr><th>Spelling(s)</th><th>Role</th><th>Source</th></tr>
+                <tr><td><code>#opon</code>, <code>opon</code>, <code>#Opon</code>, <code>Opon</code>; <code>#mem</code>, <code>mem</code></td><td>memory-size directive</td><td class="source">grammar.pest:58</td></tr>
+                <tr><td><code>kekere</code>, <code>kẹ́kẹ́rẹ́</code>, <code>small</code>, <code>tiny</code>, <code>embedded</code>; <code>arinrin</code>, <code>àrínrin</code>, <code>medium</code>, <code>standard</code>, <code>default</code>; <code>nla</code>, <code>nlá</code>, <code>large</code>, <code>big</code>; <code>ailopin</code>, <code>àìlópin</code>, <code>unlimited</code>, <code>dynamic</code>, <code>max</code></td><td>memory-size values</td><td class="source">grammar.pest:59-64</td></tr>
+                <tr><td><code>#ori</code>, <code>ori</code>, <code>#Ori</code>, <code>Ori</code></td><td>memory-cap directive</td><td class="source">grammar.pest:68</td></tr>
+                <tr><td><code>ebo</code>, <code>ẹbọ</code> · <code>sacrifice</code></td><td>memory epoch / offering declaration</td><td class="source">grammar.pest:74</td></tr>
+            </table>
+
+            <h2 class="section-header">7.6 Odù domain names are lexical too</h2>
+            <p>A domain call is <code>odu_name</code> followed by <code>.</code> (or <code>?.</code>), a method name, and
+                arguments (<span class="source">grammar.pest:122</span>). Each of the 16 principal Odù has two accepted
+                spellings in the grammar — an ASCII form and a Yoruba form with diacritics
+                (<span class="source">grammar.pest:379-395</span>):</p>
+            <table class="field-table">
+                <tr><th>Domain</th><th>Accepted spellings</th></tr>
+                <tr><td>Ogbe</td><td><code>Ogbe</code>, <code>Ogbè</code></td></tr>
+                <tr><td>Oyeku</td><td><code>Oyeku</code>, <code>Ọ̀yẹ̀kú</code></td></tr>
+                <tr><td>Iwori</td><td><code>Iwori</code>, <code>Ìwòrì</code></td></tr>
+                <tr><td>Odi</td><td><code>Odi</code>, <code>Òdí</code></td></tr>
+                <tr><td>Irosu</td><td><code>Irosu</code>, <code>Ìrosù</code></td></tr>
+                <tr><td>Owonrin</td><td><code>Owonrin</code>, <code>Ọ̀wọ́nrín</code></td></tr>
+                <tr><td>Obara</td><td><code>Obara</code>, <code>Ọ̀bàrà</code></td></tr>
+                <tr><td>Okanran</td><td><code>Okanran</code>, <code>Ọ̀kànràn</code></td></tr>
+                <tr><td>Ogunda</td><td><code>Ogunda</code>, <code>Ògúndá</code></td></tr>
+                <tr><td>Osa</td><td><code>Osa</code>, <code>Ọ̀sá</code></td></tr>
+                <tr><td>Ika</td><td><code>Ika</code>, <code>Ìká</code></td></tr>
+                <tr><td>Oturupon</td><td><code>Oturupon</code>, <code>Òtúúrúpọ̀n</code></td></tr>
+                <tr><td>Otura</td><td><code>Otura</code>, <code>Òtúrá</code></td></tr>
+                <tr><td>Irete</td><td><code>Irete</code>, <code>Ìrẹtẹ̀</code></td></tr>
+                <tr><td>Ose</td><td><code>Ose</code>, <code>Ọ̀ṣẹ́</code></td></tr>
+                <tr><td>Ofun</td><td><code>Ofun</code>, <code>Òfún</code></td></tr>
+            </table>
+            <p>The grammar also reserves the pseudo-domains <code>Coop</code>, <code>coop</code>, <code>Ajose</code>,
+                <code>ajose</code>, <code>Àjọṣe</code>, <code>àjọṣe</code>, <code>Opele</code>, <code>opele</code>,
+                <code>Ọpẹlẹ</code>, <code>ọpẹlẹ</code> and the infrastructure names <code>Sys</code>, <code>Cpu</code>,
+                <code>Gpu</code>, <code>Storage</code> as <code>odu_name</code> tokens
+                (<span class="source">grammar.pest:396-401</span>). The parser resolves a domain spelling to its enum
+                in <code>parse_odu_call</code> via <code>parse_odu_domain</code>
+                (<span class="source">parser.rs:1533-1609</span>), which is why the fixture's
+                <code>Ìrosù.fo("accented domain: ok");</code> reaches the same <code>Irosu</code> domain as
+                <code>Irosu.fo(…)</code>. Domain methods themselves are documented in the
+                <a href="../../domains/index.html">domain reference</a>; domain semantics belong to chapters
+                15 and 22.</p>
+
+            <h2 class="section-header">7.7 Keywords are contextual — avoid them as names</h2>
+            <p>The grammar's <code>ident</code> rule has no exclusion list for keywords
+                (<span class="source">grammar.pest:407-408</span>), and the parser keeps whatever text the
+                <code>ident</code> rule matched (<span class="source">parser.rs:1291-1294</span>). The result is
+                contextual: word-shaped keywords such as <code>ti</code>, <code>if</code>, <code>let</code>, or
+                <code>var</code> can be declared and read as variable names, while literal tokens such as
+                <code>true</code>, <code>otito</code>, or <code>ofo</code> always win in expression position because
+                the literal rules are tried before <code>ident</code> (<span class="source">grammar.pest:273-278</span>).
+                The next fixture demonstrates both halves:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch07_keyword_names.ifa</span></div>
+                <pre><code># expect: contextual names: 6
+# expect: true literal wins: true
+# Book: Vol I, Ch 7 — keyword spellings are contextual. Identifiers are
+# not filtered against keywords, but literal tokens such as true win in
+# expression position.
+
+// ch07_keyword_names.ifa — keywords in name position are contextual.
+ayanmo ti = 4;
+ayanmo if = 2;
+Irosu.fo("contextual names: " + (ti + if));
+ayanmo true = 3;
+Irosu.fo("true literal wins: " + true);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch07_keyword_names.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch07_keyword_names.ifa
+
+Parsed 5 statements
+---
+
+babalawo:
+
+warning (Ire)[Ọ̀kànràn] ch07_keyword_names.ifa:11:1
+  Variable 'true' is defined but never used
+
+0 errors, 1 warning. Àṣẹ!
+
+contextual names: 6
+true literal wins: true
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch07_keyword_names.ifa — stdout is exactly the two
+                expected lines and the process exits 0; the analyzer warning on stderr is real output too.</p>
+            <p>The warning is the tell: <code>ayanmo true = 3;</code> created a variable (the declaration's name slot is
+                an <code>ident</code>), but the later <code>true</code> in the expression parsed as the boolean literal,
+                so the variable was never read. <strong>Practical rule:</strong> treat every keyword spelling in §7.5
+                and every domain name in §7.6 as reserved for naming purposes even when the grammar happens to accept
+                it as an identifier.</p>
+
+            <h2 class="section-header">7.8 Sharp edges at a glance</h2>
+            <table class="field-table">
+                <tr><th>Watch out for</th><th>Observed 1.3.1 behaviour</th><th>Source</th></tr>
+                <tr><td>String escapes</td><td><code>"\n"</code>, <code>"\t"</code>, and <code>\"</code> stay raw backslash sequences; there is no escape decoding (<code>'he said "hi"'</code> works by quote choice, not escaping)</td><td class="source">parser.rs:1273-1278</td></tr>
+                <tr><td>Interpolation spacing</td><td><code>$"a {1} b"</code> and <code>$" a {1} b"</code> both print <code>a 1b</code>; a space before <code>{</code> is kept, spaces right after <code>$"</code> or <code>}</code> are swallowed; <code>{{</code> is a parse error</td><td class="source">grammar.pest:286-289,434 · ch07_literals.ifa</td></tr>
+                <tr><td>Number spelling</td><td><code>0XFF</code>, <code>0B10</code>, and <code>1e3</code> are parse errors; prefixes are lowercase and there is no exponent syntax</td><td class="source">grammar.pest:409-413</td></tr>
+                <tr><td>Huge integers</td><td>A decimal literal beyond <code>i64</code> silently becomes <code>0</code>; overflowing hex/binary literals raise a parse error</td><td class="source">parser.rs:1255-1269</td></tr>
+                <tr><td>Block comments</td><td>Do not nest; an unclosed <code>/*</code> is a parse error</td><td class="source">grammar.pest:430</td></tr>
+                <tr><td>Diacritics in keywords</td><td><code>bibẹkọ</code> is required for else; ASCII <code>bibeko</code> is a parse error, and <code>taboo</code> is a declaration keyword, not an assertion alias</td><td class="source">grammar.pest:165,357</td></tr>
+                <tr><td>Keyword names</td><td>Declaring <code>ti</code>/<code>if</code> works, but literal spellings such as <code>true</code> are still read as literals; avoid all keyword spellings as names</td><td class="source">ch07_keyword_names.ifa · grammar.pest:273-278,408</td></tr>
+            </table>
+
+            <h2 class="section-header">7.9 Where this goes next</h2>
+            <table class="field-table">
+                <tr><th>You saw</th><th>Next</th></tr>
+                <tr><td><code>ayanmo</code>, <code>const</code>, mutability</td><td>Chapter 8 — Variables, constants and mutability (planned)</td></tr>
+                <tr><td>operators and expression tokens</td><td>Chapter 10 — Operators and expressions (planned)</td></tr>
+                <tr><td>strings, interpolation, raw escapes</td><td>Chapter 14 — Strings and text processing (planned)</td></tr>
+                <tr><td><code>Irosu</code>/<code>Ìrosù</code> domain names</td><td><a href="../../domains/index.html">Domain reference</a>; chapter 15 (Collections) and chapter 22 (oja)</td></tr>
+                <tr><td><code>#opon</code>/<code>#ori</code>/<code>ebo</code></td><td>Chapter 19 — Memory: Opon, Ebo and epochs (existing <a href="../../language/opon.html">Opon page</a> is live until rewritten)</td></tr>
+                <tr><td>the 20-minute tour that uses both spellings</td><td><a href="ch06-20-minute-tour.html">Chapter 6</a>; the next published chapter will follow chapter 7</td></tr>
+            </table>
+
+            <h2 class="section-header">7.10 How this chapter stays honest</h2>
+            <p>All five listings are executable fixtures under <code>tests/book_examples/vol1/</code>:
+                <code>ch07_keywords.ifa</code>, <code>ch07_literals.ifa</code>, <code>ch07_comments.ifa</code>,
+                <code>ch07_identifiers.ifa</code>, and <code>ch07_keyword_names.ifa</code>. The
+                <code>book_examples</code> test target discovers every <code>.ifa</code> file under
+                <code>tests/book_examples/</code>, runs each through the real <code>ifa run</code> binary with no flags,
+                extracts the program output between the banner's <code>---</code> markers, compares stdout
+                <em>exactly</em> against the <code># expect:</code> lines, and compares the exit code against
+                <code># expect-exit:</code> when present (<span class="source">book_examples.rs:9-11,29-61,87-150</span>).
+                A fixture with no directives is a helper and is skipped. The lexical rules above are cited to
+                <code>grammar.pest</code> and <code>parser.rs</code>, so a future grammar change that breaks this page's
+                claims or output fails review.</p>
+
+            <div class="chapter-nav">
+                <a href="ch06-20-minute-tour.html">← 6. The 20-minute tour</a>
+                <span style="color: var(--text-dim);">8. Variables, constants and mutability (planned)</span>
+            </div>
+
+            <footer class="book-meta">
+                <p><strong>Sources for this chapter:</strong> crates/ifa-parser/src/grammar.pest:58-74,91,93-102,106,113,122,131,135-136,163-184,188,197-233,242-243,258,273-289,309,336-344,350-373,379-401,407-434 ·
+                    crates/ifa-parser/src/parser.rs:42-44,46-64,70-77,594-600,914-916,1253-1270,1273-1278,1281-1289,1291-1294,1457-1480,1533-1609 ·
+                    crates/ifa-compiler/src/lib.rs:2274-2295 ·
+                    crates/ifa-cli/tests/book_examples.rs:9-11,29-61,87-150</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> ·
+                    examples: <code>tests/book_examples/vol1/ch07_keywords.ifa</code>,
+                    <code>ch07_literals.ifa</code>, <code>ch07_comments.ifa</code>,
+                    <code>ch07_identifiers.ifa</code>, <code>ch07_keyword_names.ifa</code> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

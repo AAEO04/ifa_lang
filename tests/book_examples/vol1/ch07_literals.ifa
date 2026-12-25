@@ -1,0 +1,37 @@
+# expect: dec=42
+# expect: sep=1000000
+# expect: hex=42
+# expect: bin=42
+# expect: flt=2.5
+# expect: single=single quotes
+# expect: mixed=he said "hi"
+# expect: unicode=Ifá ọ̀rọ̀ ✓
+# expect: interp=Hello, Ifá!
+# expect: expr=4 + 5 = 9
+# expect: raw=tab:\t nl:\n quote:\"
+# expect: brace-quirk=[a 1b]
+# expect: lead-quirk=[a 1b]
+# Book: Vol I, Ch 7 — literals: numbers, strings, interpolation, and
+# the raw backslash behavior of string literals in 1.3.1.
+
+// ch07_literals.ifa — number bases, strings, and interpolation.
+ayanmo dec = 42;
+ayanmo sep = 1_000_000;
+ayanmo hex = 0x2A;
+ayanmo bin = 0b101010;
+ayanmo flt = 2.5;
+Irosu.fo("dec=" + dec);
+Irosu.fo("sep=" + sep);
+Irosu.fo("hex=" + hex);
+Irosu.fo("bin=" + bin);
+Irosu.fo("flt=" + flt);
+
+ayanmo name = "Ifá";
+Irosu.fo("single=" + 'single quotes');
+Irosu.fo("mixed=" + 'he said "hi"');
+Irosu.fo("unicode=Ifá ọ̀rọ̀ ✓");
+Irosu.fo("interp=" + $"Hello, {name}!");
+Irosu.fo("expr=" + $"4 + 5 = {4 + 5}");
+Irosu.fo("raw=tab:\t nl:\n quote:\"");
+Irosu.fo("brace-quirk=[" + $"a {1} b" + "]");
+Irosu.fo("lead-quirk=[" + $" a {1} b" + "]");

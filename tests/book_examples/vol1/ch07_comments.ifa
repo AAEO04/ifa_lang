@@ -1,0 +1,27 @@
+# expect: comments ignored: 42
+# expect: inline block: 3
+# expect: hash line split: 7
+# expect: doc comments too
+# Book: Vol I, Ch 7 — comment forms: //, #, ///, and /* ... */, and
+# comments as whitespace between tokens. The # expect lines themselves
+# are hash comments.
+
+// ch07_comments.ifa — all four comment forms and inline placement.
+/// Document the declaration that follows.
+ayanmo answer = 42; // trailing slash comment
+
+# hash comment line
+/* block comment spanning
+   two lines */
+Irosu.fo("comments ignored: " + answer);
+
+ayanmo total = 1 + /* mid-expression */ 2;
+Irosu.fo("inline block: " + total);
+
+ayanmo split = 3 + # hash comment runs to end of line
+    4;
+Irosu.fo("hash line split: " + split);
+
+// A doc comment is still just a comment to the parser.
+/// The next line prints.
+Irosu.fo("doc comments too");

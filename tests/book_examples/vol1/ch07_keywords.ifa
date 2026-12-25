@@ -1,0 +1,75 @@
+# expect: yoruba: 21
+# expect: english: 21
+# expect: constants: 10
+# expect: functions: 14
+# expect: fun/in: 6
+# expect: for/in: 6
+# expect: nigba: 3
+# expect: while: 2
+# expect: nigbati: 2
+# expect: ti: yes
+# expect: else: yes
+# expect: break/continue: 4
+# expect: bools: true false true false
+# expect: nulls: null null null
+# expect: accented domain: ok
+# Book: Vol I, Ch 7 — lexical structure and bilingual keywords. Every
+# construct can be written with its Yoruba or English spelling.
+
+// ch07_keywords.ifa — the same program written with both spellings.
+ayanmo a = 10;
+let b = 11;
+Irosu.fo("yoruba: " + (a + b));
+
+var c = 10;
+variable d = 11;
+Irosu.fo("english: " + (c + d));
+
+const A = 1;
+loruko B = 2;
+ka C = 3;
+ayanfe D = 4;
+Irosu.fo("constants: " + (A + B + C + D));
+
+ese f1(x) { pada x + 1; }
+fn f2(x) { return x + 2; }
+def f3(x) { return x + 3; }
+function f4(x) { return x + 4; }
+Irosu.fo("functions: " + (f1(1) + f2(1) + f3(1) + f4(1)));
+
+ayanmo s = 0;
+fun n in [1, 2, 3] { s = s + n; }
+Irosu.fo("fun/in: " + s);
+
+s = 0;
+for n in [1, 2, 3] { s = s + n; }
+Irosu.fo("for/in: " + s);
+
+ayanmo w = 0;
+nigba (w < 3) { w = w + 1; }
+Irosu.fo("nigba: " + w);
+
+w = 0;
+while (w < 2) { w = w + 1; }
+Irosu.fo("while: " + w);
+
+w = 0;
+nigbati (w < 2) { w = w + 1; }
+Irosu.fo("nigbati: " + w);
+
+ti (1 < 2) { Irosu.fo("ti: yes"); } bibẹkọ { Irosu.fo("ti: no"); }
+if (1 > 2) { Irosu.fo("if: no"); } else { Irosu.fo("else: yes"); }
+
+ayanmo u = 0;
+ayanmo v = 0;
+while (u < 5) {
+    u = u + 1;
+    ti (u == 2) { continue; }
+    ti (u == 4) { break; }
+    v = v + u;
+}
+Irosu.fo("break/continue: " + v);
+
+Irosu.fo("bools: " + otito + " " + iro + " " + true + " " + false);
+Irosu.fo("nulls: " + ofo + " " + null + " " + nil);
+Ìrosù.fo("accented domain: ok");

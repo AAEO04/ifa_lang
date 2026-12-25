@@ -1,0 +1,27 @@
+# expect: yoruba identifier: ọ̀rọ̀
+# expect: math: 42
+# expect: underscore: 5
+# expect: case matters: 3
+# expect: literal prefixes: 3 true null
+# expect: unicode range: 15
+# Book: Vol I, Ch 7 — identifiers: Unicode BMP characters, leading
+# underscore, case sensitivity, and literal keywords needing a word
+# boundary.
+
+// ch07_identifiers.ifa — Unicode names, case, and keyword-prefixed names.
+ayanmo ọ̀rọ̀ = "ọ̀rọ̀";
+ayanmo ìṣirò = 40 + 2;
+ayanmo _hidden = 5;
+ayanmo naive = 1;
+ayanmo Naive = 2;
+ayanmo otito_ni = 3;
+ayanmo true_flag = otito;
+ayanmo null_ptr = ofo;
+ayanmo ✓ = 7;
+ayanmo 三 = 8;
+Irosu.fo("yoruba identifier: " + ọ̀rọ̀);
+Irosu.fo("math: " + ìṣirò);
+Irosu.fo("underscore: " + _hidden);
+Irosu.fo("case matters: " + (naive + Naive));
+Irosu.fo("literal prefixes: " + otito_ni + " " + true_flag + " " + null_ptr);
+Irosu.fo("unicode range: " + (✓ + 三));

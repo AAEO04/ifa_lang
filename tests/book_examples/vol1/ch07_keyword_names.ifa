@@ -1,0 +1,12 @@
+# expect: contextual names: 6
+# expect: true literal wins: true
+# Book: Vol I, Ch 7 — keyword spellings are contextual. Identifiers are
+# not filtered against keywords, but literal tokens such as true win in
+# expression position.
+
+// ch07_keyword_names.ifa — keywords in name position are contextual.
+ayanmo ti = 4;
+ayanmo if = 2;
+Irosu.fo("contextual names: " + (ti + if));
+ayanmo true = 3;
+Irosu.fo("true literal wins: " + true);
