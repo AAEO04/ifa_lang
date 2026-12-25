@@ -328,12 +328,17 @@ fn next_instruction_ip(bytecode: &[u8], ip: usize) -> Result<usize, ErrorCode> {
 }
 
 #[cfg(feature = "alloc")]
-fn verify_region_stack_depths(bytecode: &[u8], start: usize, end: usize) -> Result<(), ErrorCode> {
+fn verify_region_stack_depths(
+    bytecode: &[u8],
+    start: usize,
+    end: usize,
+    initial_depth: usize,
+) -> Result<(), ErrorCode> {
     if start >= end {
         return Ok(());
     }
     let mut depths: Vec<Option<usize>> = alloc::vec![None; bytecode.len()];
-    let mut worklist: Vec<(usize, usize)> = alloc::vec![(start, 0)];
+    let mut worklist: Vec<(usize, usize)> = alloc::vec![(start, initial_depth)];
 
     while let Some((ip, depth)) = worklist.pop() {
         if ip < start || ip >= end {
@@ -415,6 +420,30 @@ fn verify_region_stack_depths(bytecode: &[u8], start: usize, end: usize) -> Resu
     Ok(())
 }
 
+#[cfg(feature = "alloc")]
+fn collect_push_fn_arities(bytecode: &[u8]) -> Result<Vec<(u32, usize)>, ErrorCode> {
+    let mut out = Vec::new();
+    let mut ip = 0;
+    while ip < bytecode.len() {
+        let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+        if opcode == OpCode::PushFn {
+            if ip + 8 >= bytecode.len() {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            let start_ip = u32::from_le_bytes([
+                bytecode[ip + 3],
+                bytecode[ip + 4],
+                bytecode[ip + 5],
+                bytecode[ip + 6],
+            ]);
+            let arity = bytecode[ip + 7] as usize;
+            out.push((start_ip, arity));
+        }
+        ip = next_instruction_ip(bytecode, ip)?;
+    }
+    Ok(out)
+}
+
 /// Validates instruction boundaries, jump targets, local-slot bounds, and
 /// operand-stack heights across all reachable blocks in `bytecode`.
 #[cfg(feature = "alloc")]
@@ -424,13 +453,24 @@ pub fn validate_stack_depths(bytecode: &[u8], frames: &[FnFrameSpan]) -> Result<
         return Ok(());
     }
     if frames.is_empty() {
-        return verify_region_stack_depths(bytecode, 0, bytecode.len());
+        return verify_region_stack_depths(bytecode, 0, bytecode.len(), 0);
     }
+    let fn_arities = collect_push_fn_arities(bytecode)?;
     for frame in frames {
-        verify_region_stack_depths(bytecode, frame.start_ip as usize, frame.end_ip as usize)?;
+        let arity = fn_arities
+            .iter()
+            .find(|(start, _)| *start == frame.start_ip)
+            .map(|(_, a)| *a)
+            .unwrap_or(0);
+        verify_region_stack_depths(
+            bytecode,
+            frame.start_ip as usize,
+            frame.end_ip as usize,
+            arity,
+        )?;
     }
     // Also verify top-level entry from IP 0 up to the first frame (or end if top-level jumps past frames).
-    verify_region_stack_depths(bytecode, 0, bytecode.len())
+    verify_region_stack_depths(bytecode, 0, bytecode.len(), 0)
 }
 
 /// Walk instruction boundaries and report whether any opcode satisfies `predicate`.

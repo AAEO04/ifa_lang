@@ -131,3 +131,31 @@ fn test_disassemble_compiled_program() {
         "expected Odu call opcode in:\n{listing}"
     );
 }
+
+#[test]
+fn test_validate_stack_depths_on_defer_early_return() {
+    let bc = compile_ok(
+        r#"
+        ayanmo count = 0;
+        ese f(early) {
+            defer { count = count + 1; }
+            ti (early) { pada 10; }
+            pada 20;
+        }
+        ese h(early) {
+            defer { count = count + 10; }
+            ti (early) { pada 1; }
+            ayanmo _tail = 2;
+        }
+        ayanmo a = f(otito);
+        ayanmo b = f(iro);
+        h(otito);
+        h(iro);
+        pada count;
+        "#,
+    );
+    assert_eq!(
+        ifa_bytecode::validate_stack_depths(&bc.code, &bc.fn_frames),
+        Ok(())
+    );
+}

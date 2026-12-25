@@ -886,9 +886,13 @@ impl IfaVM {
 
     /// Execute bytecode
     pub fn execute(&mut self, bytecode: &Bytecode) -> IfaResult<IfaValue> {
-        // Phase 0: Validate bytecode integrity
-        ifa_bytecode::validate_bytecode_frames(&bytecode.code, &bytecode.fn_frames)
-            .map_err(|e| IfaError::Compile(format!("Invalid Bytecode: {:?}", e)))?;
+        // Phase 0: Validate bytecode integrity (boundaries, jumps, frame slots, and stack depths)
+        if self.ctx.stack.is_empty() {
+            ifa_bytecode::validate_stack_depths(&bytecode.code, &bytecode.fn_frames)
+        } else {
+            ifa_bytecode::validate_bytecode_frames(&bytecode.code, &bytecode.fn_frames)
+        }
+        .map_err(|e| IfaError::Compile(format!("Invalid Bytecode: {:?}", e)))?;
 
         // Phase 0b: An effectful program needs an attached capability policy.
         // `IfaVM::new()` attaches none; the CLI always does. Failing closed
