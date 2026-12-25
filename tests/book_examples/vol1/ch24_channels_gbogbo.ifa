@@ -1,0 +1,13 @@
+# expect: chan=hello
+# expect: mutex=10
+# expect: gbogbo=2
+# Book: Vol I, Ch 24 — Osa.oju_ona channels, Osa.titipe mutex, and Osa.gbogbo concurrent futures.
+ayanmo ch = Osa.oju_ona(4);
+Osa.fi_sinu(ch, "hello");
+Irosu.fo("chan=" + Osa.gba_lati(ch));
+
+ayanmo mtx = Osa.titipe(10);
+Irosu.fo("mutex=" + Osa.ti_ka(mtx));
+
+ayanmo res = Osa.gbogbo([Osa.sun(15), Osa.sun(5)]);
+Irosu.fo("gbogbo=" + Ogunda.len(res));

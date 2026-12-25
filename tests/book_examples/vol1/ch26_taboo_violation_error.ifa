@@ -1,0 +1,6 @@
+# expect-exit: 1
+# Book: Vol I, Ch 26 — taboo directive blocks forbidden domain transitions statically/at runtime.
+taboo: Irosu -> Odi;
+
+Irosu.fo("step 1");
+Irosu.fo(Odi.wa("Cargo.toml"));

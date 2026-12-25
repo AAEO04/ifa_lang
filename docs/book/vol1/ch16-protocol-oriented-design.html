@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>16. Protocol-Oriented Design — The Ifá-Lang Book</title>
-    <meta name="description" content="Protocol-oriented design in Ifá-Lang 1.3.1: iwa protocol contracts, iru algebraic enums, pattern-matched dispatch, and why class-based OOP was removed.">
+    <meta name="description" content="Protocol-oriented design in Ifá-Lang 1.3.1: iwa protocol contracts, iru algebraic enums, Map + function records, OOP migration table, and why class syntax is rejected.">
     <link rel="stylesheet" href="../../js/common.css">
     <style>
         .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
@@ -14,6 +14,11 @@
         .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
         .chapter-nav a { color: var(--green); text-decoration: none; }
         .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
     </style>
 </head>
 
@@ -30,26 +35,49 @@
         <div class="terminal-body">
             <header>
                 <h1>16. Protocol-Oriented Design (and Coming from OOP)</h1>
-                <p class="subtitle">Interface contracts with <code>iwa</code>, algebraic sum types with <code>iru</code>, exhaustive <code>match</code> dispatch, and data-plus-functions without <code>class</code> inheritance</p>
+                <p class="subtitle">Interface contracts with <code>iwa</code>, algebraic sum types with <code>iru</code>, Map + function state modeling, and migrating from class-based OOP</p>
             </header>
 
             <div class="banner">
-                <strong>Everything in this chapter was run against the shipped binary.</strong> The listing is a fixture
-                under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>. Grammar rules are cited
-                from <code>crates/ifa-parser/src/grammar.pest</code>.
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All three listings are
+                fixtures under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>
+                (<code>ch16_removed_class_error.ifa</code> verifies <code># expect-exit: 1</code>). Grammar rules are
+                cited from <code>crates/ifa-parser/src/grammar.pest</code>.
             </div>
 
-            <h2 class="section-header">16.1 Protocols (<code>iwa</code>) and enums (<code>iru</code>)</h2>
-            <p>Ifá-Lang has no <code>class</code> or inheritance keyword—<code>class</code> syntax is explicitly rejected
-                at compile time. Instead, data and behaviour are modeled with:</p>
-            <ul>
-                <li><strong><code>iwa</code> (protocol / interface):</strong> declares method signatures
-                    (<span class="source">grammar.pest:129-131</span>).</li>
-                <li><strong><code>iru</code> (enum / sum type):</strong> declares unit and payload-carrying variants
-                    (<span class="source">grammar.pest:125-126</span>), matched structurally with <code>match</code>.</li>
-                <li><strong>Maps + functions:</strong> plain records (<code>{"x": 1, "y": 2}</code>) passed to
-                    <code>ese</code> functions or holding closure fields.</li>
-            </ul>
+            <h2 class="section-header">16.1 Coming from OOP: what replaces <code>class</code>?</h2>
+            <p>Ifá-Lang has no <code>class</code>, <code>extends</code>, or inheritance hierarchy. Instead of bundling
+                state, methods, and subtyping into classes, Ifá-Lang separates data shape, behaviour contracts, and
+                variant dispatch:</p>
+
+            <table class="field-table">
+                <tr><th>OOP concept</th><th>Ifá-Lang equivalent</th><th>Source</th></tr>
+                <tr><td>Interface / Trait</td><td><code>iwa Name { method(arg: Type) -&gt; Ret; }</code></td><td class="source">grammar.pest:129-131</td></tr>
+                <tr><td>Sum / Sealed hierarchy</td><td><code>iru EnumName { Unit, Tuple(Int) }</code> + <code>match</code></td><td class="source">grammar.pest:125-126,201</td></tr>
+                <tr><td>Mutable object state</td><td><code>Map</code> records (<code>{"owner": "Ada", "balance": 100}</code>) + <code>ese</code> functions</td><td class="source">grammar.pest:285-287</td></tr>
+                <tr><td><code>class Foo { ... }</code></td><td>Removed; rejected at parse time</td><td class="source">ch16_removed_class_error.ifa</td></tr>
+            </table>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch16_removed_class_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 16 — class syntax is rejected; use iru, iwa, and maps + functions instead.
+class Account {
+    ayanmo balance = 0;
+}</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (parse error, exit 1):</div>
+                <code>$ ifa run tests/book_examples/vol1/ch16_removed_class_error.ifa
+Parse error:  --&gt; 3:7
+  3 | class Account {
+    |       ^---</code>
+            </div>
+
+            <h2 class="section-header">16.2 Algebraic enums (<code>iru</code>) and <code>iwa</code> contracts</h2>
+            <p><code>iwa</code> (ìwà, "character/behaviour") defines the method signatures a role expects, while
+                <code>iru</code> defines closed sets of variants—either unit variants like <code>Shape.Point</code> or
+                payload variants like <code>Shape.Circle(Int)</code>—which <code>match</code> destructures exhaustively.</p>
 
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ch16_protocols_enums.ifa</span></div>
@@ -84,6 +112,49 @@ Irosu.fo("logger_ok");</code></pre>
 area=75
 point=0
 logger_ok</code>
+            </div>
+
+            <h2 class="section-header">16.3 Practical pattern: Maps + functions + variant tags</h2>
+            <p>In idiomatic Ifá-Lang, construct records with factory functions returning <code>Map</code>s, mutate fields
+                through dedicated <code>ese</code> functions (since maps are reference-counted), and model state
+                transitions or events as <code>iru</code> variants.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch16_map_dispatch.ifa</span></div>
+                <pre><code># expect: bal=150
+# expect: kind=deposit
+# Book: Vol I, Ch 16 — Map records + functions + iru variants as OOP replacement.
+ese make_account(owner, initial) {
+    pada {"owner": owner, "balance": initial};
+}
+
+ese deposit(acct, amount) {
+    acct["balance"] = acct["balance"] + amount;
+    pada acct["balance"];
+}
+
+iru Tx {
+    Deposit(Int),
+    Withdraw(Int),
+}
+
+ese describe_tx(tx) {
+    match (tx) {
+        Tx.Deposit(_) =&gt; { pada "deposit"; }
+        Tx.Withdraw(_) =&gt; { pada "withdraw"; }
+        _ =&gt; { pada "other"; }
+    }
+}
+
+ayanmo a = make_account("Ada", 100);
+Irosu.fo("bal=" + deposit(a, 50));
+Irosu.fo("kind=" + describe_tx(Tx.Deposit(50)));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch16_map_dispatch.ifa
+bal=150
+kind=deposit</code>
             </div>
 
             <div class="chapter-nav">

@@ -1,0 +1,16 @@
+# expect: early-defer
+# expect: loop-defer
+# expect: loop-defer
+# Book: Vol I, Ch 19 — gbe (defer) runs on early return and loop break.
+ese early() -> effects(Impure) {
+    gbe { Irosu.fo("early-defer"); }
+    pada 7;
+}
+early();
+
+ayanmo i = 0;
+nigba (i < 3) {
+    i = i + 1;
+    gbe { Irosu.fo("loop-defer"); }
+    ti (i == 2) { da; }
+}

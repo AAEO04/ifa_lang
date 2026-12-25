@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>22. Packages and dependencies (oja) — The Ifá-Lang Book</title>
-    <meta name="description" content="Managing Ifá-Lang projects with ifa oja, Ifa.toml manifests, capability ceilings vs grants, and ifa pack self-executing bundles.">
+    <meta name="description" content="Managing Ifá-Lang projects with ifa oja, Ifa.toml manifests, capability ceilings vs grants, and signed ifa pack bundles.">
     <link rel="stylesheet" href="../../js/common.css">
     <style>
         .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
@@ -29,37 +29,54 @@
     </div>
 
     <div class="container">
-        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ifa.toml</span></div>
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">Ifa.toml</span></div>
         <div class="terminal-body">
             <header>
                 <h1>22. Packages and dependencies (oja)</h1>
-                <p class="subtitle">The built-in <code>ifa oja</code> package manager, <code>Ifa.toml</code> manifests, how <code>[capabilities]</code> acts as a ceiling in <code>ifa run</code>, and signed <code>ifa pack</code> bundles</p>
+                <p class="subtitle">Project scaffolding with <code>ifa oja</code>, <code>Ifa.toml</code> manifests, why <code>[capabilities]</code> is a ceiling in <code>ifa run</code>, and signed <code>ifa pack</code> bundles</p>
             </header>
 
-            <h2 class="section-header">22.1 <code>ifa oja</code> subcommands</h2>
-            <p><code>ifa oja</code> (Ọjà, "market") is built directly into the <code>ifa</code> CLI
-                (<span class="source">crates/ifa-cli/src/main.rs</span>). Common commands:</p>
-            <ul>
-                <li><code>ifa oja init</code> — scaffolds a new package with <code>Ifa.toml</code> and <code>src/main.ifa</code>.</li>
-                <li><code>ifa oja add &lt;pkg&gt;</code> / <code>remove &lt;pkg&gt;</code> — updates dependencies.</li>
-                <li><code>ifa oja run</code> / <code>build</code> / <code>test</code> — builds, runs, or tests the package.</li>
-                <li><code>ifa oja search</code> / <code>publish</code> / <code>audit</code> / <code>upgrade</code> — registry and security workflows.</li>
-            </ul>
+            <h2 class="section-header">22.1 Creating and running a package</h2>
+            <p><code>ifa oja</code> (Ọjà, "market") is built into the <code>ifa</code> CLI
+                (<span class="source">crates/ifa-cli/src/main.rs</span>). A typical project layout starts with
+                <code>ifa oja init</code>:</p>
+            <pre><code class="language-bash">ifa oja init my_app
+cd my_app
+ifa oja run
+ifa oja test</code></pre>
 
-            <h2 class="section-header">22.2 <code>Ifa.toml</code> capability semantics</h2>
-            <p>A critical rule to remember when configuring <code>[capabilities]</code> in <code>Ifa.toml</code>:</p>
+            <table class="field-table">
+                <tr><th>Command</th><th>Purpose</th></tr>
+                <tr><td><code>ifa oja init [name]</code></td><td>Creates <code>Ifa.toml</code> and <code>src/main.ifa</code></td></tr>
+                <tr><td><code>ifa oja add &lt;pkg&gt;</code> / <code>remove &lt;pkg&gt;</code></td><td>Adds or removes a dependency in <code>Ifa.toml</code></td></tr>
+                <tr><td><code>ifa oja build</code> / <code>run</code> / <code>test</code></td><td>Builds, executes, or tests the package</td></tr>
+                <tr><td><code>ifa oja search</code> / <code>publish</code> / <code>audit</code> / <code>upgrade</code></td><td>Registry lookup, publishing, dependency audit, and upgrades</td></tr>
+            </table>
+
+            <h2 class="section-header">22.2 Anatomy of <code>Ifa.toml</code></h2>
+            <p>Capabilities in <code>Ifa.toml</code> use explicit lists—never booleans for <code>env</code>:</p>
+            <pre><code class="language-toml">[package]
+name = "my_app"
+version = "0.1.0"
+
+[capabilities]
+stdio = true
+read = ["./data"]
+env = ["APP_ENV"]
+net = ["api.example.com"]</code></pre>
+
+            <h2 class="section-header">22.3 Ceiling vs grant semantics</h2>
             <table class="field-table">
                 <tr><th>Command</th><th>How <code>Ifa.toml</code> capabilities are applied</th></tr>
-                <tr><td><code>ifa run</code> / <code>ifa pack</code></td><td><strong>Ceiling only:</strong> effective permissions are <code>(--allow-* CLI flags) ∩ Ifa.toml</code>. Declaring <code>env = ["PATH"]</code> in <code>Ifa.toml</code> does not grant access without <code>--allow-env PATH</code> (or <code>--allow-all</code>).</td></tr>
+                <tr><td><code>ifa run</code> / <code>ifa pack</code></td><td><strong>Ceiling only:</strong> effective permissions are <code>(--allow-* CLI flags) ∩ Ifa.toml</code>. Declaring <code>env = ["APP_ENV"]</code> in <code>Ifa.toml</code> never grants access without <code>--allow-env APP_ENV</code> (or <code>--allow-all</code>).</td></tr>
                 <tr><td><code>ifa test</code> / <code>ifa repl</code> / <code>ifa oja run</code></td><td><strong>Manifest grant:</strong> uses manifest capabilities (or <code>Stdio</code> by default when omitted).</td></tr>
             </table>
-            <p>Note that <code>env</code> in <code>[capabilities]</code> must be a TOML array (for example,
-                <code>env = ["HOME", "PATH"]</code>), not a boolean.</p>
 
-            <h2 class="section-header">22.3 Self-executing signed bundles with <code>ifa pack</code></h2>
-            <p>To distribute a capability-locked binary without requiring users to pass <code>--allow-*</code> flags,
-                bundle the compiled bytecode and policy with <code>ifa pack app.ifa --sign</code> (Ed25519) and inspect
-                or verify bundles with <code>ifa pack-verify</code>.</p>
+            <h2 class="section-header">22.4 Signed self-executing bundles with <code>ifa pack</code></h2>
+            <p>To ship an executable that carries its bytecode and capability policy without requiring callers to pass
+                <code>--allow-*</code> flags, bundle and sign with Ed25519:</p>
+            <pre><code class="language-bash">ifa pack src/main.ifa --allow-read ./data --sign
+ifa pack-verify main.ifapack</code></pre>
 
             <div class="chapter-nav">
                 <a href="ch21-modules-and-imports.html">← 21. Modules and imports</a>

@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>26. Metaprogramming (rescoped) — The Ifá-Lang Book</title>
-    <meta name="description" content="What compile-time directives and metaprogramming exist in Ifá-Lang 1.3.1: #opon, #ori, taboo/eewo policy headers, and Rust-side ifa-macros.">
+    <meta name="description" content="Compile-time directives (#opon, #ori, taboo/eewo, abo) and Rust-side ifa-macros in Ifá-Lang 1.3.1.">
     <link rel="stylesheet" href="../../js/common.css">
     <style>
         .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
@@ -14,6 +14,11 @@
         .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
         .chapter-nav a { color: var(--green); text-decoration: none; }
         .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
     </style>
 </head>
 
@@ -30,7 +35,7 @@
         <div class="terminal-body">
             <header>
                 <h1>26. Metaprogramming (rescoped)</h1>
-                <p class="subtitle">Compile-time policy and VM directives (<code>#opon</code>, <code>#ori</code>, <code>taboo</code> / <code>eewo</code>), plus Rust-side <code>ifa-macros</code>—and what is not in 1.3.1</p>
+                <p class="subtitle">Compile-time policy and VM directives (<code>#opon</code>, <code>#ori</code>, <code>taboo</code> / <code>eewo</code>, <code>abo</code>), enforcement in Babalawo and <code>Esu</code>, and Rust-side <code>ifa-macros</code></p>
             </header>
 
             <div class="banner">
@@ -40,10 +45,13 @@
             </div>
 
             <h2 class="section-header">26.1 Compile-time directives in <code>.ifa</code></h2>
-            <p>Header directives configure the compiler, bytecode header, and runtime policy before execution:
-                <code>#opon</code> sets memory bounds, <code>#ori</code> sets spiritual/fuel capacity limits, and
-                <code>taboo: Source -&gt; Target;</code> (also <code>èèwọ̀</code>, <code>eewo</code>, <code>ewo</code>)
-                records domain-pair prohibitions enforced by Babalawo and <code>Esu</code>.</p>
+            <table class="field-table">
+                <tr><th>Directive</th><th>Effect</th><th>Source</th></tr>
+                <tr><td><code>#opon kekere|arinrin|nla|ailopin;</code></td><td>Sets VM memory ceiling in bytecode header</td><td class="source">grammar.pest:57-65</td></tr>
+                <tr><td><code>#ori &lt;n&gt;;</code></td><td>Sets spiritual/fuel capacity budget</td><td class="source">grammar.pest:67-68</td></tr>
+                <tr><td><code>taboo: Src -&gt; Dst;</code> (<code>èèwọ̀</code>, <code>eewo</code>, <code>ewo</code>)</td><td>Forbids domain transition statically and at runtime</td><td class="source">grammar.pest:164-165</td></tr>
+                <tr><td><code>abo;</code> (<code>strict</code>)</td><td>Enables strict Babalawo mode</td><td class="source">grammar.pest:183-184</td></tr>
+            </table>
 
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ch26_directives.ifa</span></div>
@@ -59,6 +67,27 @@ Irosu.fo("directives-ok");</code></pre>
                 <div class="output-label">Console:</div>
                 <code>$ ifa run tests/book_examples/vol1/ch26_directives.ifa
 directives-ok</code>
+            </div>
+
+            <h2 class="section-header">26.2 Taboo enforcement in action</h2>
+            <p>Once <code>taboo: Irosu -&gt; Odi;</code> is declared, Babalawo rejects code that mixes those forbidden
+                domains, and the compiled bytecode also records the taboo pair for <code>Esu</code> runtime enforcement.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch26_taboo_violation_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 26 — taboo directive blocks forbidden domain transitions statically/at runtime.
+taboo: Irosu -&gt; Odi;
+
+Irosu.fo("step 1");
+Irosu.fo(Odi.wa("Cargo.toml"));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (Babalawo rejection, exit 1):</div>
+                <code>$ ifa run --allow-all tests/book_examples/vol1/ch26_taboo_violation_error.ifa
+error (Ibi)[Ọ̀kànràn] tests/book_examples/vol1/ch26_taboo_violation_error.ifa:6:1
+  Forbidden dependency: 'irosu' cannot call 'odi'
+  Mitigation: HumanApproval</code>
             </div>
 
             <div class="chapter-nav">

@@ -1,0 +1,7 @@
+# expect-exit: 1
+# Book: Vol I, Ch 17 — iranti (memoize) requires pure functions and rejects effectful calls.
+iranti ese bad_memo(x) {
+    Irosu.fo(x);
+    pada x;
+}
+bad_memo(1);

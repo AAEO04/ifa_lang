@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>19. Memory: Opon, Ebo and epochs — The Ifá-Lang Book</title>
-    <meta name="description" content="Memory sizing directives (#opon), scoped ebo epochs, gbe/defer LIFO cleanup, and Oyeku.gbale garbage collection in Ifá-Lang 1.3.1.">
+    <meta name="description" content="Memory sizing directives (#opon), scoped ebo epochs, gbe/defer LIFO cleanup across returns and loop breaks, and Oyeku.gbale garbage collection in Ifá-Lang 1.3.1.">
     <link rel="stylesheet" href="../../js/common.css">
     <style>
         .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
@@ -14,6 +14,11 @@
         .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
         .chapter-nav a { color: var(--green); text-decoration: none; }
         .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
     </style>
 </head>
 
@@ -30,23 +35,34 @@
         <div class="terminal-body">
             <header>
                 <h1>19. Memory: Opon, Ebo and epochs</h1>
-                <p class="subtitle"><code>#opon</code> sizing directives, scoped <code>ebo</code> memory epochs, deterministic LIFO cleanup with <code>gbe</code> / <code>defer</code>, and <code>Oyeku.gbale</code></p>
+                <p class="subtitle"><code>#opon</code> memory sizing profiles, scoped <code>ebo</code> epochs, deterministic LIFO cleanup with <code>gbe</code> / <code>defer</code>, and <code>Oyeku.gbale</code></p>
             </header>
 
             <div class="banner">
-                <strong>Everything in this chapter was run against the shipped binary.</strong> The listing is a fixture
-                under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>. Grammar rules are cited
-                from <code>crates/ifa-parser/src/grammar.pest</code>.
+                <strong>Everything in this chapter was run against the shipped binary.</strong> Both listings are
+                fixtures under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>. Grammar rules
+                are cited from <code>crates/ifa-parser/src/grammar.pest</code>.
             </div>
 
-            <h2 class="section-header">19.1 <code>#opon</code>, <code>ebo</code> epochs and <code>gbe</code> cleanup</h2>
-            <p>A script can declare its <code>Opon</code> memory profile at the top using <code>#opon kekere;</code>,
-                <code>arinrin</code>, <code>nla</code>, or <code>ailopin</code> (<span class="source">grammar.pest:57-65</span>).
-                Inside functions, <code>ebo "name" { ... }</code> creates a scoped memory epoch whose epoch-allocated
-                slots are invalidated on exit (<span class="source">grammar.pest:72-74</span>), while <code>gbe { ... }</code>
-                (<code>defer</code>; <span class="source">grammar.pest:214-215</span>) runs cleanup blocks in strict
-                last-in, first-out (LIFO) order across returns, breaks, continues, and throws. <code>Oyeku.gbale()</code>
-                triggers explicit garbage collection.</p>
+            <h2 class="section-header">19.1 <code>#opon</code> sizing profiles</h2>
+            <p>A script can declare its <code>Opon</code> memory budget at the top of the file using
+                <code>#opon &lt;size&gt;;</code> (<span class="source">grammar.pest:57-65</span>):</p>
+            <table class="field-table">
+                <tr><th>Size</th><th>Aliases</th><th>Intended use</th></tr>
+                <tr><td><code>kekere</code></td><td><code>small</code>, <code>tiny</code>, <code>embedded</code></td><td>Constrained scripts and embedded-sized budgets</td></tr>
+                <tr><td><code>arinrin</code></td><td><code>medium</code>, <code>standard</code>, <code>default</code></td><td>Balanced general-purpose programs</td></tr>
+                <tr><td><code>nla</code></td><td><code>large</code>, <code>big</code></td><td>High-allocation workloads</td></tr>
+                <tr><td><code>ailopin</code></td><td><code>unlimited</code>, <code>dynamic</code>, <code>max</code></td><td>Unbounded heap growth</td></tr>
+            </table>
+
+            <h2 class="section-header">19.2 Scoped <code>ebo</code> epochs and <code>gbe</code> (<code>defer</code>)</h2>
+            <p><code>ebo "name" { ... }</code> (<span class="source">grammar.pest:72-74</span>) opens a scoped memory
+                epoch whose epoch-allocated slots are reclaimed when the block exits. <code>gbe { ... }</code>
+                (<code>defer</code>; <span class="source">grammar.pest:214-215</span>) registers cleanup blocks on the
+                enclosing function or loop scope and executes them in strict last-in, first-out (LIFO) order on normal
+                exit, early <code>pada</code>, or loop <code>da</code>/<code>tesiwaju</code>. For exception cleanup inside
+                <code>gbiyanju</code>, pair it with <code>nipari</code>. Call <code>Oyeku.gbale()</code> when you want
+                to trigger cycle/garbage collection explicitly.</p>
 
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ch19_opon_ebo_defer.ifa</span></div>
@@ -81,6 +97,33 @@ inside-ebo
 defer-2
 defer-1
 gc-done</code>
+            </div>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch19_defer_return_break.ifa</span></div>
+                <pre><code># expect: early-defer
+# expect: loop-defer
+# expect: loop-defer
+# Book: Vol I, Ch 19 — gbe (defer) runs on early return and loop break.
+ese early() -&gt; effects(Impure) {
+    gbe { Irosu.fo("early-defer"); }
+    pada 7;
+}
+early();
+
+ayanmo i = 0;
+nigba (i &lt; 3) {
+    i = i + 1;
+    gbe { Irosu.fo("loop-defer"); }
+    ti (i == 2) { da; }
+}</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch19_defer_return_break.ifa
+early-defer
+loop-defer
+loop-defer</code>
             </div>
 
             <div class="chapter-nav">

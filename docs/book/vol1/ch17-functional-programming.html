@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>17. Functional programming in Ifá-Lang — The Ifá-Lang Book</title>
-    <meta name="description" content="Pure-by-default functions, iranti memoization, lexical closures, higher-order Ogunda transforms, and pipeline composition in Ifá-Lang 1.3.1.">
+    <meta name="description" content="Pure-by-default functions, iranti memoization and purity enforcement, higher-order composition, Ogunda transforms, and pipeline composition in Ifá-Lang 1.3.1.">
     <link rel="stylesheet" href="../../js/common.css">
     <style>
         .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
@@ -14,6 +14,11 @@
         .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
         .chapter-nav a { color: var(--green); text-decoration: none; }
         .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
     </style>
 </head>
 
@@ -30,20 +35,30 @@
         <div class="terminal-body">
             <header>
                 <h1>17. Functional programming in Ifá-Lang</h1>
-                <p class="subtitle">Pure-by-default <code>ese</code> functions, <code>iranti</code> memoization, closures, <code>Ogunda</code> transforms, and <code>|&gt;</code> data pipelines</p>
+                <p class="subtitle">Pure-by-default <code>ese</code> functions, <code>iranti</code> memoization, higher-order closure composition, <code>Ogunda</code> transforms, and <code>|&gt;</code> pipelines</p>
             </header>
 
             <div class="banner">
-                <strong>Everything in this chapter was run against the shipped binary.</strong> The listing is a fixture
-                under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>.
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All three listings are
+                fixtures under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>
+                (<code>ch17_iranti_impure_error.ifa</code> verifies <code># expect-exit: 1</code>).
             </div>
 
-            <h2 class="section-header">17.1 Purity, <code>iranti</code> memoization and pipelines</h2>
-            <p>Every <code>ese</code> without an <code>-&gt; effects(...)</code> clause is statically checked as pure by
-                Babalawo. Pure functions can be annotated with <code>iranti</code> (<code>memoize</code>;
-                <span class="source">grammar.pest:135,370</span>) so the VM caches results by argument tuple across
-                recursive calls. Combined with <code>Ogunda.yan</code> (filter), <code>Ogunda.yi_pada</code> (map),
-                <code>Ogunda.reduce</code>, and <code>|&gt;</code>, data transformations compose left-to-right.</p>
+            <h2 class="section-header">17.1 Pure by default and <code>iranti</code> memoization</h2>
+            <p>Every <code>ese</code> without an <code>-&gt; effects(...)</code> annotation is statically checked as pure
+                by Babalawo. Annotating a pure function with <code>iranti</code> (<code>memoize</code>;
+                <span class="source">grammar.pest:135,370</span>) tells the VM to cache return values by argument list,
+                turning naive exponential recursion into linear-time execution. Because memoized functions must be
+                referentially transparent, Babalawo rejects <code>iranti</code> functions that perform impure I/O.</p>
+
+            <table class="field-table">
+                <tr><th>Construct</th><th>Role</th><th>Constraint</th></tr>
+                <tr><td><code>ese f(x)</code></td><td>Pure function</td><td>Cannot call <code>Irosu</code>, <code>Odi</code>, <code>Otura</code>, or <code>Osa</code> without <code>-&gt; effects(...)</code></td></tr>
+                <tr><td><code>iranti ese f(x)</code></td><td>Memoized pure function</td><td>Must stay pure; rejects <code>Impure</code> calls statically</td></tr>
+                <tr><td><code>Ogunda.yan(xs, ese(x){...})</code></td><td>Filter</td><td>Takes an <code>ese</code> closure returning truthy/falsy</td></tr>
+                <tr><td><code>Ogunda.yi_pada(xs, ese(x){...})</code></td><td>Map</td><td>Transforms each element into a new list</td></tr>
+                <tr><td><code>Ogunda.reduce(xs, init, ese(a,x){...})</code></td><td>Fold</td><td>Reduces elements left-to-right from <code>init</code></td></tr>
+            </table>
 
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ch17_functional.ifa</span></div>
@@ -74,6 +89,53 @@ Irosu.fo("pipeline=" + out);</code></pre>
                 <code>$ ifa run tests/book_examples/vol1/ch17_functional.ifa
 fib10=55
 pipeline=120</code>
+            </div>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch17_iranti_impure_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 17 — iranti (memoize) requires pure functions and rejects effectful calls.
+iranti ese bad_memo(x) {
+    Irosu.fo(x);
+    pada x;
+}
+bad_memo(1);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (Babalawo rejection, exit 1):</div>
+                <code>$ ifa run tests/book_examples/vol1/ch17_iranti_impure_error.ifa
+error (Ibi)[Ọ̀kànràn] tests/book_examples/vol1/ch17_iranti_impure_error.ifa:3:1
+  Pure function cannot call function with effect Impure</code>
+            </div>
+
+            <h2 class="section-header">17.2 Function composition and closure factories</h2>
+            <p>Functions are first-class values: you can pass them as arguments, return freshly captured closures from
+                combinators like <code>compose(f, g)</code>, and build reusable predicates for <code>Ogunda</code>.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch17_closure_factories.ifa</span></div>
+                <pre><code># expect: composed=21
+# expect: all_pos=true
+# Book: Vol I, Ch 17 — higher-order function composition and closure pipelines.
+ese compose(f, g) {
+    pada ese(x) { pada f(g(x)); };
+}
+
+ese add1(n) { pada n + 1; }
+ese times2(n) { pada n * 2; }
+
+ayanmo f = compose(add1, times2);
+Irosu.fo("composed=" + f(10));
+
+ayanmo nums = [2, 4, 6];
+ayanmo pos = Ogunda.yan(nums, ese(x) { pada x &gt; 0; });
+Irosu.fo("all_pos=" + (Ogunda.len(pos) == Ogunda.len(nums)));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch17_closure_factories.ifa
+composed=21
+all_pos=true</code>
             </div>
 
             <div class="chapter-nav">

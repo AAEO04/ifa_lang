@@ -1,0 +1,16 @@
+# expect: composed=21
+# expect: all_pos=true
+# Book: Vol I, Ch 17 — higher-order function composition and closure pipelines.
+ese compose(f, g) {
+    pada ese(x) { pada f(g(x)); };
+}
+
+ese add1(n) { pada n + 1; }
+ese times2(n) { pada n * 2; }
+
+ayanmo f = compose(add1, times2);
+Irosu.fo("composed=" + f(10));
+
+ayanmo nums = [2, 4, 6];
+ayanmo pos = Ogunda.yan(nums, ese(x) { pada x > 0; });
+Irosu.fo("all_pos=" + (Ogunda.len(pos) == Ogunda.len(nums)));

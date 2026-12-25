@@ -1,0 +1,28 @@
+# expect: bal=150
+# expect: kind=deposit
+# Book: Vol I, Ch 16 — Map records + functions + iru variants as OOP replacement.
+ese make_account(owner, initial) {
+    pada {"owner": owner, "balance": initial};
+}
+
+ese deposit(acct, amount) {
+    acct["balance"] = acct["balance"] + amount;
+    pada acct["balance"];
+}
+
+iru Tx {
+    Deposit(Int),
+    Withdraw(Int),
+}
+
+ese describe_tx(tx) {
+    match (tx) {
+        Tx.Deposit(_) => { pada "deposit"; }
+        Tx.Withdraw(_) => { pada "withdraw"; }
+        _ => { pada "other"; }
+    }
+}
+
+ayanmo a = make_account("Ada", 100);
+Irosu.fo("bal=" + deposit(a, 50));
+Irosu.fo("kind=" + describe_tx(Tx.Deposit(50)));

@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>25. Networking with Otura — The Ifá-Lang Book</title>
-    <meta name="description" content="HTTP and socket networking with the Otura domain, Ofun::Network allowlists (--allow-net), and built-in SSRF protection in Ifá-Lang 1.3.1.">
+    <meta name="description" content="HTTP and socket networking with the Otura domain, Ofun::Network allowlists (--allow-net), SSRF protection, and request/response patterns in Ifá-Lang 1.3.1.">
     <link rel="stylesheet" href="../../js/common.css">
     <style>
         .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
@@ -14,6 +14,11 @@
         .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
         .chapter-nav a { color: var(--green); text-decoration: none; }
         .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
     </style>
 </head>
 
@@ -38,13 +43,23 @@
                 (<code># expect-exit: 1</code>) against <code>ifa run</code> without relying on external internet access.
             </div>
 
-            <h2 class="section-header">25.1 HTTP requests and <code>Ofun::Network</code></h2>
-            <p><code>Otura</code> (Òtúrá) provides <code>Otura.gba(url)</code> (<code>get</code> / <code>fetch</code>),
-                <code>Otura.ran(url, body)</code> (<code>post</code>), and <code>Otura.request(method, url, headers, body)</code>
-                (<span class="source">crates/ifa-std/src/vm_registry.rs:1085-1200</span>), plus async variants. All
-                network calls require the <code>network</code> Cargo feature and an explicit capability grant such as
-                <code>--allow-net api.example.com</code> (or <code>--allow-all</code>). Private/loopback/link-local
-                targets are blocked by SSRF checks unless explicitly permitted.</p>
+            <h2 class="section-header">25.1 The <code>Otura</code> HTTP &amp; socket API</h2>
+            <table class="field-table">
+                <tr><th>Method (Yorùbá / English)</th><th>Arguments &amp; return value</th><th>Source</th></tr>
+                <tr><td><code>Otura.gba(url)</code> / <code>get</code> / <code>fetch</code></td><td>HTTP GET returning response body as <code>Str</code></td><td class="source">vm_registry.rs:1096-1100</td></tr>
+                <tr><td><code>Otura.ran(url, body)</code> / <code>post</code></td><td>HTTP POST returning response body as <code>Str</code></td><td class="source">vm_registry.rs:1120+</td></tr>
+                <tr><td><code>Otura.request(method, url, headers, body)</code></td><td>Custom method/headers returning <code>{status, body, headers}</code></td><td class="source">vm_registry.rs:1148+</td></tr>
+                <tr><td><code>Otura.gba_ni_ifarabale(url)</code> / <code>get_async</code></td><td>Returns a <code>NativeFuture</code> for <code>Osa.duro</code> / <code>reti</code></td><td class="source">vm_registry.rs:1103-1119</td></tr>
+            </table>
+
+            <h2 class="section-header">25.2 Using <code>--allow-net</code> and SSRF protection</h2>
+            <p>All <code>Otura</code> calls require the <code>network</code> Cargo feature and an explicit grant such as
+                <code>--allow-net api.example.com</code> (or <code>--allow-all</code>). Private, loopback, and
+                link-local IP ranges are blocked by built-in SSRF checks. When running with <code>--allow-net</code>,
+                combine <code>Otura.gba</code> with <code>Ika.yi_pada_json</code>:</p>
+            <pre><code class="language-ifa" data-env="native"># Run locally with: ifa run --allow-net api.github.com fetch.ifa
+ayanmo raw = Otura.gba("https://api.github.com/zen");
+Irosu.fo(raw);</code></pre>
 
             <div class="code-example" data-env="native">
                 <div class="code-header"><span class="code-title">ch25_otura_denied_error.ifa</span></div>

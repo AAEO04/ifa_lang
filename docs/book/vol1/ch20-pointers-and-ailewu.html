@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>20. Pointers and ailewu regions — The Ifá-Lang Book</title>
-    <meta name="description" content="ailewu unsafe blocks, epoch-checked alloc/deref pointers, second-class pointer rules, yanda ownership moves, and Babalawo UNSAFE_OUTSIDE_AILEWU in Ifá-Lang 1.3.1.">
+    <meta name="description" content="ailewu unsafe blocks, epoch-checked alloc/deref pointers, second-class epoch escape rejection, yanda moves, and when to avoid raw pointers in Ifá-Lang 1.3.1.">
     <link rel="stylesheet" href="../../js/common.css">
     <style>
         .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
@@ -30,25 +30,22 @@
         <div class="terminal-body">
             <header>
                 <h1>20. Pointers and ailewu regions</h1>
-                <p class="subtitle">Low-level pointer allocation with <code>ailewu</code> and <code>alloc</code>, epoch-checked dereferencing (<code>*p</code>), Babalawo's <code>UNSAFE_OUTSIDE_AILEWU</code> gate, and <code>yanda</code> moves</p>
+                <p class="subtitle">When to use normal values vs <code>ailewu</code>, epoch-checked <code>alloc</code> / <code>*p</code> pointers, static epoch-escape rejection, and <code>yanda</code> ownership moves</p>
             </header>
 
             <div class="banner">
-                <strong>Everything in this chapter was run against the shipped binary.</strong> Both listings are
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All three listings are
                 fixtures under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>
-                (<code>ch20_unsafe_outside_error.ifa</code> verifies <code># expect-exit: 1</code>).
+                (<code>ch20_unsafe_outside_error.ifa</code> and <code>ch20_epoch_escape_error.ifa</code> verify
+                <code># expect-exit: 1</code>).
             </div>
 
-            <h2 class="section-header">20.1 <code>ailewu</code> blocks, <code>alloc</code> and epoch-checked pointers</h2>
-            <p>Low-level pointer operations in hosted mode—such as <code>alloc(val)</code> and pointer dereference
-                <code>*p</code>—are forbidden in normal code and gated behind an explicit <code>ailewu { ... }</code>
-                (<code>unsafe</code>; <span class="source">grammar.pest:209-210</span>) block paired with an
-                <code>ebo</code> epoch. Babalawo emits a warning when entering <code>ailewu</code> and rejects
-                <code>alloc</code> outside it with <code>UNSAFE_OUTSIDE_AILEWU</code>. (In hosted mode,
-                <code>&amp;mut</code> on locals is rejected; literal MMIO addresses apply to embedded targets.)</p>
-            <p>Separately, <code>yanda</code> (<code>free</code>; <span class="source">grammar.pest:372</span>) marks
-                explicit ownership transfer for non-scalar payloads crossing actor boundaries in <code>Osa.ran</code>
-                (covered in Chapter 24).</p>
+            <h2 class="section-header">20.1 When do you need <code>ailewu</code>?</h2>
+            <p>For normal application code, use <code>List</code>, <code>Map</code>, and <code>Opon</code>-managed
+                values—you never need raw pointers. <code>ailewu { ... }</code> (<code>unsafe</code>;
+                <span class="source">grammar.pest:209-210</span>) exists for low-level systems code, embedded MMIO
+                register access, and explicit epoch-allocated slots via <code>alloc(val)</code>. Entering
+                <code>ailewu</code> emits a Babalawo warning so unsafe regions are always auditable.</p>
 
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ch20_ailewu_pointers.ifa</span></div>
@@ -70,6 +67,18 @@ warning (Ire)[Ọ̀kànràn] tests/book_examples/vol1/ch20_ailewu_pointers.ifa:3
 val=42</code>
             </div>
 
+            <h2 class="section-header">20.2 Two safety walls: <code>UNSAFE_OUTSIDE_AILEWU</code> and epoch escape</h2>
+            <p>Babalawo enforces two independent rules around pointers:</p>
+            <ul>
+                <li><strong>No <code>alloc</code> outside <code>ailewu</code>:</strong> calling <code>alloc</code> in
+                    safe code fails with <code>UNSAFE_OUTSIDE_AILEWU</code>.</li>
+                <li><strong>Second-class epoch confinement:</strong> a pointer allocated inside an <code>ebo</code> epoch
+                    cannot be assigned to an outer variable declared at a shallower epoch depth.</li>
+            </ul>
+            <p>Separately, <code>yanda</code> (<code>free</code>; <span class="source">grammar.pest:372</span>) marks
+                explicit ownership transfer for non-scalar payloads crossing actor boundaries in <code>Osa.ran</code>
+                (Chapter 24).</p>
+
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ch20_unsafe_outside_error.ifa</span></div>
                 <pre><code># expect-exit: 1
@@ -87,9 +96,29 @@ error (Ibi)[Ọ̀kànràn] tests/book_examples/vol1/ch20_unsafe_outside_error.if
   Mitigation: HumanApproval</code>
             </div>
 
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch20_epoch_escape_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 20 — dereferencing a pointer after its ebo epoch exits fails at runtime.
+ayanmo leaked = 0;
+ailewu {
+    ebo "temp" {
+        ayanmo p = alloc(99);
+        leaked = p;
+    }
+    Irosu.fo(*leaked);
+}</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (Babalawo epoch-escape rejection, exit 1):</div>
+                <code>$ ifa run tests/book_examples/vol1/ch20_epoch_escape_error.ifa
+error (Ibi)[Ọ̀kànràn] tests/book_examples/vol1/ch20_epoch_escape_error.ifa:7:9
+  Pointer from epoch depth 1 cannot be assigned to outer variable 'leaked' (declared at depth 0)</code>
+            </div>
+
             <div class="chapter-nav">
                 <a href="ch19-opon-ebo-and-epochs.html">← 19. Memory: Opon, Ebo and epochs</a>
-                <a href="index.html">Volume I Index →</a>
+                <a href="ch21-modules-and-imports.html">21. Modules and imports →</a>
             </div>
 
             <footer class="book-meta">
