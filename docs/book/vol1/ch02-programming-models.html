@@ -217,9 +217,10 @@ caught_ibi</code>
 
             <div class="banner">
                 <strong>Two syntax notes from writing this chapter:</strong><br>
-                1. <code>match</code>'s Yoruba spellings are <code>yàn</code> / <code>yán</code> — the bare ASCII
-                <code>yan</code> is not a keyword (it is the <code>Ogunda.filter</code> alias), so write
-                <code>match</code> in ASCII code.<br>
+                1. <code>match</code>'s keyword spellings are <code>yàn</code>, <code>yán</code>, ASCII
+                <code>yan</code>, and <code>match</code> (<code>grammar.pest:365</code>). The trailing
+                <code>!ident_cont</code> keeps names like <code>yansi</code> and dot-method calls like
+                <code>Ogunda.yan(...)</code> working; the chapter writes <code>match</code> in ASCII for readability.<br>
                 2. <code>gbiyanju … gba (_)</code> accepts any error without an unused-variable warning; naming the
                 binding (<code>gba (err)</code>) triggers a Babalawo <em>defined but never used</em> warning unless you
                 use it.

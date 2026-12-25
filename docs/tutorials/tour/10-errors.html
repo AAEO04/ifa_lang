@@ -71,18 +71,18 @@ Okanran.beko(condition, msg);   // assert false
 Okanran.ko_si(value, msg);     // assert null/nil</code></pre>
         </div>
 
-        <h2>The <code>ewo</code> Keyword</h2>
-        <p>Use <code>ewo</code> / <code>assert</code> for inline runtime assertions:</p>
+        <h2>The <code>tenumo</code> Keyword</h2>
+        <p>Use <code>tenumo</code> (or <code>tẹnumọ́</code>, <code>ẹ̀wọ̀</code>, <code>assert</code>, <code>verify</code>) for inline runtime assertions:</p>
 
         <div class="code-example">
             <div class="code-header">
                 <span class="code-title">Inline Assertions</span>
             </div>
-            <pre class="code-yoruba"><code>ewo balance >= 0, "Balance must be positive";
-ewo user != ofo;
+            <pre class="code-yoruba"><code>tenumo balance &gt;= 0, "Balance must be positive";
+tenumo user != ofo;
 
 // Without message
-ewo x > 0;</code></pre>
+tenumo x &gt; 0;</code></pre>
         </div>
 
         <h2>Try / Catch / Finally</h2>
@@ -208,7 +208,7 @@ Irosu.fo(proverb);  // "Bi a ba nṣe ire, a ko nii ṣe ibi"</code></pre>
             <div class="info-box-title" style="color: #facc15; font-weight: bold; margin-bottom: 0.5rem;">Note</div>
             <p style="margin: 0;">
                 Ifá-Lang provides multiple error handling strategies: assertions with <code>Okanran.beeni()</code>,
-                inline checks with <code>ewo</code>, structured exceptions with <code>try/catch/finally</code>,
+                inline checks with <code>tenumo</code>, structured exceptions with <code>try/catch/finally</code>,
                 cleanup with <code>defer</code>, and fallback with <code>Okanran.gbiyanju()</code>.
                 Choose the approach that fits your use case.
             </p>
@@ -217,7 +217,7 @@ Irosu.fo(proverb);  // "Bi a ba nṣe ire, a ko nii ṣe ibi"</code></pre>
         <h2>What You Learned</h2>
         <ul style="margin-left: 2rem; color: var(--text-dim);">
             <li>Assertions: <code>Okanran.beeni()</code>, <code>Okanran.sise()</code></li>
-            <li>Inline assertions with <code>ewo</code> / <code>assert</code></li>
+            <li>Inline assertions with <code>tenumo</code> / <code>assert</code></li>
             <li>Structured exception handling: <code>gbiyanju</code>/<code>try</code>, <code>gba</code>/<code>catch</code>, <code>nipari</code>/<code>finally</code></li>
             <li>Throwing errors with <code>ta</code> / <code>throw</code></li>
             <li>Deferred cleanup with <code>defer</code> / <code>gbe</code></li>

@@ -36,7 +36,7 @@ const wordMappings = {
     'unsafe': { yoruba: ['ailewu', 'àìléwu'], english: ['unsafe'] },
     'set': { yoruba: ['Set'], english: ['Set'] },
     'assert_type': { yoruba: ['assert_type'], english: ['assert_type'] },
-    'verify': { yoruba: ['ewo', 'ẹ̀wọ̀'], english: ['assert', 'verify'] },
+    'verify': { yoruba: ['tenumo', 'tẹnumọ́', 'ẹ̀wọ̀'], english: ['assert', 'verify'] },
 
     // Memory sizes
     'small': { yoruba: ['kekere', 'kẹ́kẹ́rẹ́'], english: ['small', 'tiny', 'embedded'] },
@@ -58,9 +58,9 @@ const wordMappings = {
 
     // Special words
     'sacrifice': { yoruba: ['ebo', 'ẹbọ'], english: ['sacrifice'] },
-    'taboo': { yoruba: ['èèwọ̀', 'ewọ'], english: ['taboo'] },
-    'assert': { yoruba: ['ewo', 'ẹ̀wọ̀'], english: ['assert', 'verify'] },
-    'verify': { yoruba: ['ewo', 'ẹ̀wọ̀'], english: ['assert', 'verify'] },
+    'taboo': { yoruba: ['èèwọ̀', 'eewo', 'ewọ', 'ewo'], english: ['taboo'] },
+    'assert': { yoruba: ['tenumo', 'tẹnumọ́', 'ẹ̀wọ̀'], english: ['assert', 'verify'] },
+    'verify': { yoruba: ['tenumo', 'tẹnumọ́', 'ẹ̀wọ̀'], english: ['assert', 'verify'] },
     'true': { yoruba: ['otito'], english: ['true'] },
     'false': { yoruba: ['iro'], english: ['false'] },
     'nil': { yoruba: ['ofo', 'ófo', 'ohunkohun'], english: ['nil', 'null'] },

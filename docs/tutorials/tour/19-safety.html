@@ -33,7 +33,7 @@
         </div>
 
         <h2>Taboo: Domain Restrictions</h2>
-        <p><code>taboo</code> / <code>èèwọ</code> declares that one domain is forbidden from calling another. This is enforced at compile time by Babalawo:</p>
+        <p><code>eewo</code> / <code>èèwọ̀</code> (also <code>ewo</code>, <code>ewọ</code>, or <code>taboo</code>) declares that one domain is forbidden from calling another. These spellings come from the grammar's <code>taboo_kw</code> rule (<code>grammar.pest:163-165</code>); Babalawo reports violations during static analysis:</p>
 
         <div class="code-example">
             <div class="code-header">
@@ -44,15 +44,15 @@
                 </div>
             </div>
             <pre class="code-yoruba"><code>// Ogbe must not call Odi (separation of concerns)
-èèwọ: Ogbe -> Odi;
+eewo: Ogbe -&gt; Odi;
 
 // Okanran must not call Otura
-taboo: Okanran -> Otura;</code></pre>
+ewo: Okanran -&gt; Otura;</code></pre>
             <pre class="code-english"><code>// Ogbe must not call Odi (separation of concerns)
-taboo: Ogbe -> Odi;
+taboo: Ogbe -&gt; Odi;
 
 // Okanran must not call Otura
-taboo: Okanran -> Otura;</code></pre>
+taboo: Okanran -&gt; Otura;</code></pre>
         </div>
 
         <div class="info-box"

@@ -285,14 +285,14 @@ gbiyanju { ... } gba(e) { ... }    // Yoruba
 try { ... } catch(e) { ... }       // English
 
 // Assertions
-ewo x > 0;                    // Yoruba (ewo/verify)
+tenumo x > 0;                 // Yoruba (tenumo/verify)
 assert x > 0;                 // English (assert/verify)</code></pre>
             </div>
         </div>
 
         <div class="step">
             <h2>Taboo System: Eewo</h2>
-            <p>Eewo (taboo) defines architectural constraints and safety rules. In Yoruba tradition, taboos protect the community from harm; in Ifa-Lang, they protect the program from errors and vulnerabilities.</p>
+            <p>Eewo (taboo) defines architectural constraints and safety rules. The grammar accepts <code>eewo</code>, <code>ewo</code>, <code>ewọ</code>, <code>èèwọ̀</code>, or <code>taboo</code> for a domain-to-domain taboo declaration (<code>grammar.pest:164-165</code>). In Yoruba tradition, taboos protect the community from harm; in Ifa-Lang, they protect the program from errors and vulnerabilities.</p>
 
             <p><strong>Current status:</strong> The grammar includes a <code>taboo_stmt</code> rule for declaring domain-to-domain taboos (<code>eewo: Ose -> Odi;</code>). The Babalawo static analyzer performs basic taboo validation. Full compile-time enforcement is under development.</p>
 

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>&#7864;&#768;w&#7901;&#768; - Taboos & Assertions - If&aacute;-Lang</title>
+    <title>Tenumo &amp; Eewo - Assertions &amp; Taboos - If&aacute;-Lang</title>
     <link rel="stylesheet" href="../js/common.css">
 </head>
 
@@ -19,73 +19,95 @@
         </div>
     </div>
     <div class="container">
-        
+
         <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ewo.ifa</span></div><div class="terminal-body"><header>
-            <h1>&#7864;&#768;w&#7901;&#768; - Taboos & Assertions</h1>
-            <p style="color: var(--text-dim);">Runtime constraints inspired by Yoruba spiritual prohibitions</p>
+            <h1>Tenumo (Ẹ̀wọ̀) - Assertions &amp; Eewo (Taboos)</h1>
+            <p style="color: var(--text-dim);">Runtime assertions with <code>tenumo</code> and domain-restriction declarations with <code>eewo</code></p>
         </header>
 
         <div class="warning" style="border-left-color: var(--warning-color);">
             <div class="warning-title">Verified against Ifá-Lang 1.3.1</div>
-            <p style="margin: 0;">The parser accepts <code>ewo</code> / <code>&#7865;&#768;w&#7885;&#768;</code> /
-                <code>assert</code> / <code>verify</code> assertions (<code>grammar.pest:167-169</code>), and the
-                compiler emits a real runtime check: the condition is evaluated, and on failure the message (default
+            <p style="margin: 0;">The parser accepts <code>tenumo</code> / <code>tẹnumọ́</code> / <code>ẹ̀wọ̀</code> /
+                <code>assert</code> / <code>verify</code> assertions (<code>grammar.pest:168-169</code>), and
+                <code>èèwọ̀</code> / <code>eewo</code> / <code>ewọ</code> / <code>ewo</code> / <code>taboo</code>
+                for taboo declarations (<code>grammar.pest:164-165</code>). The compiler emits a real runtime check
+                for assertions: the condition is evaluated, and on failure the message (default
                 <code>"Assertion failed (Ewo)"</code>) is pushed and thrown
                 (<code>crates/ifa-compiler/src/lib.rs:1052-1068</code>). <code>ifa run</code> reports
                 <code>Runtime error: User error: Str("…")</code> with a backtrace and exits <code>1</code>
-                (<code>crates/ifa-cli/src/main.rs:2001-2002</code>).</p>
+                (<code>crates/ifa-cli/src/main.rs:2001-2002</code>). <code>ewo</code> is a taboo spelling in
+                1.3.1; it is not an assertion alias.</p>
         </div>
 
-        <h2>What is Ewo?</h2>
-        <p><strong>&#7864;&#768;w&#7901;&#768;</strong> (Yoruba: "taboo/prohibition") defines runtime constraints that must be satisfied. If an &#7864;&#768;w&#7901;&#768; is violated, the program stops with a runtime error. Think of them as guardrails for your code.</p>
+        <h2>What is Tenumo?</h2>
+        <p><strong>Tenumo</strong> (also spelled <code>tẹnumọ́</code>, <code>ẹ̀wọ̀</code>, <code>assert</code>, or
+            <code>verify</code>) defines a runtime constraint that must hold. If the condition is false, the
+            assertion throws a user error and the program stops unless a <code>gbiyanju</code> block catches it.</p>
+
+        <h2>What is Eewo?</h2>
+        <p><strong>Eewo</strong> (<code>èèwọ̀</code>, <code>ewọ</code>, <code>ewo</code>, or <code>taboo</code>)
+            declares a domain-to-domain taboo such as <code>eewo: Ose -&gt; Odi;</code>. It is a declaration, not
+            an assertion, and the compiler records its source and target domain pair
+            (<code>crates/ifa-compiler/src/lib.rs:1041-1050</code>).</p>
 
         <div class="warning">
-            <div class="warning-title">Taboo Violations = Program Stop (exit 1)</div>
-            <p style="margin: 0;">An uncaught Ewo violation is fatal: the process exits <code>1</code> and shell
-                scripts or CI fail. Wrap the assertion in <code>gbiyanju { … } gba (e) { … }</code> to catch the
-                message as a string and continue. Use them for invariants that must NEVER be broken.</p>
+            <div class="warning-title">Failed Assertions Stop the Program (exit 1)</div>
+            <p style="margin: 0;">An uncaught <code>tenumo</code> failure is fatal: the process exits
+                <code>1</code> and shell scripts or CI fail. Wrap the assertion in
+                <code>gbiyanju { … } gba (e) { … }</code> to catch the message as a string and continue.</p>
         </div>
 
         <h2>Basic Syntax</h2>
         <div class="method">
-            <h3>ewo condition;</h3>
+            <h3>tenumo condition;</h3>
             <p>Assert that a condition is true. If false, the default message
                 <code>"Assertion failed (Ewo)"</code> is thrown and the process exits <code>1</code>.</p>
             <pre><code>// Simple assertion
 ayanmo age = 25;
-ewo age >= 0;  // OK
+tenumo age >= 0;  // OK
 
 ayanmo balance = -100;
-ewo balance >= 0;  // fails: Runtime error: User error: Str("Assertion failed (Ewo)")</code></pre>
+tenumo balance >= 0;  // fails: Runtime error: User error: Str("Assertion failed (Ewo)")</code></pre>
         </div>
 
         <div class="method">
-            <h3>ewo condition, "message";</h3>
+            <h3>tenumo condition, "message";</h3>
             <p>Assert with a custom error message; the string becomes the runtime error's payload.</p>
             <pre><code>ayanmo users = [];
-ewo Ogunda.iw&#7901;n(users) > 0, "User list cannot be empty";
+tenumo Ogunda.len(users) &gt; 0, "User list cannot be empty";
 
 // If empty: Runtime error: User error: Str("User list cannot be empty"), exit 1</code></pre>
         </div>
 
-        <h2>English Aliases</h2>
+        <h2>Aliases and Spellings</h2>
         <div class="method">
-            <h3>assert condition, "message";</h3>
-            <p><code>assert</code> and <code>verify</code> are English aliases for <code>ewo</code>; the diacritic
-                spelling <code>&#7865;&#768;w&#7885;&#768;</code> is also accepted
-                (<code>grammar.pest:169</code>). <code>taboo</code> is <em>not</em> an assertion alias — it starts a
-                taboo declaration (<code>grammar.pest:163-165</code>).</p>
-            <pre><code>// Both are equivalent:
-ewo x > 0, "x must be positive";
-assert x > 0, "x must be positive";</code></pre>
+            <h3>tenumo / tẹnumọ́ / ẹ̀wọ̀ / assert / verify</h3>
+            <p>All five spellings are assertion keywords (<code>grammar.pest:169</code>). The English forms are
+                <code>assert</code> and <code>verify</code>.</p>
+            <pre><code>// Equivalent assertions:
+tenumo x &gt; 0, "x must be positive";
+tẹnumọ́ x &gt; 0, "x must be positive";
+ẹ̀wọ̀ x &gt; 0, "x must be positive";
+assert x &gt; 0, "x must be positive";
+verify x &gt; 0, "x must be positive";</code></pre>
+        </div>
+
+        <div class="method">
+            <h3>eewo / ewọ / ewo / èèwọ̀ / taboo</h3>
+            <p>These spellings introduce a taboo declaration, with a colon and a domain arrow
+                (<code>grammar.pest:164-165</code>). <code>taboo</code> is not an assertion alias, and
+                <code>ewo</code> is no longer accepted in assertion position.</p>
+            <pre><code>eewo: Ose -&gt; Odi;
+ewo: Obara -&gt; Otura;
+taboo: Otura -&gt; Irete;</code></pre>
         </div>
 
         <h2>Common Patterns</h2>
         <div class="method">
             <h3>Preconditions</h3>
             <p>Check inputs at function start.</p>
-            <pre><code>fn divide(a, b) {
-    ewo b != 0, "Division by zero forbidden";
+            <pre><code>ese divide(a, b) {
+    tenumo b != 0, "Division by zero forbidden";
     pada a / b;
 }</code></pre>
         </div>
@@ -93,11 +115,9 @@ assert x > 0, "x must be positive";</code></pre>
         <div class="method">
             <h3>Postconditions</h3>
             <p>Verify results before returning.</p>
-            <pre><code>fn sqrt(n) {
-    ewo n >= 0, "Cannot sqrt negative";
-    ayanmo result = Obara.gbongbo(n);
-    ewo result >= 0, "sqrt must be non-negative";
-    pada result;
+            <pre><code>ese non_negative(n) {
+    tenumo n &gt;= 0, "Input must be non-negative";
+    pada n;
 }</code></pre>
         </div>
 
@@ -105,8 +125,8 @@ assert x > 0, "x must be positive";</code></pre>
             <h3>Loop Invariants</h3>
             <p>Ensure conditions hold during iteration.</p>
             <pre><code>ayanmo i = 0;
-nigba (i < 100) {
-    ewo i >= 0, "Loop counter went negative!";
+nigba (i &lt; 100) {
+    tenumo i &gt;= 0, "Loop counter went negative!";
     // ... loop body
     i = i + 1;
 }</code></pre>
@@ -115,11 +135,11 @@ nigba (i < 100) {
         <h2>Catching a Failed Assertion</h2>
         <div class="method">
             <h3>gbiyanju / gba</h3>
-            <p>A failed <code>ewo</code> throws a user error, so a <code>gbiyanju</code> block catches it and binds
-                the message string to the catch variable; execution then continues after the block and the program
-                exits 0.</p>
+            <p>A failed <code>tenumo</code> throws a user error, so a <code>gbiyanju</code> block catches it and
+                binds the message string to the catch variable; execution then continues after the block and the
+                program exits 0.</p>
             <pre><code>gbiyanju {
-    ewo 1 > 2, "caught by gba";
+    tenumo 1 &gt; 2, "caught by gba";
     Irosu.fo("not reached");
 } gba (e) {
     Irosu.fo(e);  // prints: caught by gba
@@ -129,14 +149,14 @@ Irosu.fo("after");  // prints: after</code></pre>
 
         <div class="method">
             <h3>Type Guards</h3>
-            <p>Validate data types at runtime.</p>
-            <pre><code>fn process(data) {
-    ewo Ogunda.iw&#7901;n(data) <= 1000, "List too large";
+            <p>Validate data sizes at runtime.</p>
+            <pre><code>ese process(data) {
+    tenumo Ogunda.len(data) &lt;= 1000, "Collection too large";
     // ... process data
 }</code></pre>
         </div>
 
-        <h2>Ewo vs Error Handling</h2>
+        <h2>Tenumo vs Error Handling</h2>
         <table style="width: 100%; background: var(--bg-card); border-radius: 8px; overflow: hidden;">
             <thead style="background: rgba(0,0,0,0.3);">
                 <tr>
@@ -147,7 +167,7 @@ Irosu.fo("after");  // prints: after</code></pre>
             <tbody>
                 <tr>
                     <td style="padding: 0.75rem;">Invariants that must never break</td>
-                    <td style="padding: 0.75rem;"><code>ewo</code></td>
+                    <td style="padding: 0.75rem;"><code>tenumo</code></td>
                 </tr>
                 <tr>
                     <td style="padding: 0.75rem;">Expected failures (file not found)</td>
@@ -155,17 +175,20 @@ Irosu.fo("after");  // prints: after</code></pre>
                 </tr>
                 <tr>
                     <td style="padding: 0.75rem;">User input validation</td>
-                    <td style="padding: 0.75rem;"><code>ti / bib&#7865;k&#7901;</code> (if/else)</td>
+                    <td style="padding: 0.75rem;"><code>ti / bibẹkọ</code> (if/else)</td>
                 </tr>
                 <tr>
                     <td style="padding: 0.75rem;">Bug detection in development</td>
-                    <td style="padding: 0.75rem;"><code>ewo</code></td>
+                    <td style="padding: 0.75rem;"><code>tenumo</code></td>
                 </tr>
             </tbody>
         </table>
 
         <h2>Cultural Context</h2>
-        <p>In Yoruba tradition, &#7864;&#768;w&#7901;&#768; are sacred prohibitions — things that must never be done. Breaking an &#7864;&#768;w&#7901;&#768; brings spiritual consequences. In If&aacute;-Lang, an uncaught &#7864;&#768;w&#7901;&#768; violation throws a runtime error and exits <code>1</code> — a hard boundary in code.</p>
+        <p>In Yoruba tradition, <em>eewo</em>/<em>èèwọ̀</em> are sacred prohibitions — things that must never be
+            done. In Ifá-Lang, <code>eewo</code> declares domain-level prohibitions, while <code>tenumo</code>
+            states an invariant that must hold at runtime: an uncaught failure throws a runtime error and exits
+            <code>1</code> — a hard boundary in code.</p>
 
         <footer class="doc-footer">
             <p><a href="ebo.html">Ebo (Resource Lifecycle)</a> · <a href="../api/api.html">API Reference</a></p>

@@ -1,0 +1,27 @@
+# expect: taboo spellings: 5
+# expect: assertion spellings: 5
+# expect: caught: boom
+# Book: Vol I, Ch 7 — eewo/ewo/ewọ/èèwọ̀/taboo declare taboo;
+# tenumo/tẹnumọ́/ẹ̀wọ̀/assert/verify assert. A failed assertion throws and
+# can be caught with gbiyanju/gba.
+
+// ch07_ewo_tenumo.ifa — disjoint taboo and assertion keyword spellings.
+èèwọ̀: Ose -> Odi;
+eewo: Ogbe -> Odi;
+ewo: Obara -> Otura;
+ewọ: Irosu -> Odi;
+taboo: Otura -> Irete;
+tenumo 1 == 1, "ok";
+tẹnumọ́ 2 == 2;
+ẹ̀wọ̀ 3 == 3;
+assert 4 == 4;
+verify 5 == 5;
+Irosu.fo("taboo spellings: 5");
+Irosu.fo("assertion spellings: 5");
+ayanmo caught = "";
+gbiyanju {
+    tenumo 1 == 2, "boom";
+} gba (e) {
+    caught = e;
+}
+Irosu.fo("caught: " + caught);

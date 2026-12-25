@@ -28,7 +28,7 @@ ese report(list) -> effects(Impure) {
     Irosu.fo(TITLE);
     Irosu.fo("Total: " + total);
     Irosu.fo("Grade: " + grade(total));
-    ewo total > 0, "the sum is positive";
+    tenumo total > 0, "the sum is positive";
 }
 
 report(nums);
