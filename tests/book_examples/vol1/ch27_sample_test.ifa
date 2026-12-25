@@ -1,0 +1,9 @@
+# expect: test-passed
+# Book: Vol I, Ch 27 — unit test file (*_test.ifa) using Okanran assertions.
+ese add(a, b) {
+    pada a + b;
+}
+
+Okanran.dogba(add(2, 3), 5);
+Okanran.beeni(add(-1, 1) == 0, "zero sum");
+Irosu.fo("test-passed");

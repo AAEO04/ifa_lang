@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3. Installing Ifá-Lang — The Ifá-Lang Book</title>
+    <meta name="description" content="Installing the ifa CLI from source or release binaries, choosing feature profiles (minimal vs default), and verifying your installation.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">install.sh</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>3. Installing Ifá-Lang</h1>
+                <p class="subtitle">Building the <code>ifa</code> CLI from source with Cargo, choosing <code>minimal</code> vs full features, and verifying your toolchain</p>
+            </header>
+
+            <h2 class="section-header">3.1 Building from source</h2>
+            <p>The <code>ifa</code> binary is defined in <span class="source">crates/ifa-cli/Cargo.toml:9-11</span>.
+                With Rust installed, build either the full toolchain or the fast <code>minimal</code> profile (core
+                domains without network/GPU/database dependencies):</p>
+            <pre><code class="language-bash"># Full feature profile
+cargo build --release -p ifa-cli
+
+# Minimal core profile (fast build)
+cargo build --release -p ifa-cli --no-default-features --features minimal</code></pre>
+
+            <h2 class="section-header">3.2 Verifying the installation</h2>
+            <p>Check the CLI version and run a quick check on any <code>.ifa</code> file:</p>
+            <pre><code class="language-bash">ifa --version
+ifa check hello.ifa
+ifa run hello.ifa</code></pre>
+            <p>For platform installers and GUI setup options, see also
+                <a href="../../getting-started/install.html">Getting Started: Install</a>.</p>
+
+            <div class="chapter-nav">
+                <a href="ch02-programming-models.html">← 2. Programming models</a>
+                <a href="ch04-development-environment.html">4. Development environment →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

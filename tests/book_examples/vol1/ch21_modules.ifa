@@ -1,0 +1,7 @@
+# expect: total=110
+# expect: Hello from module, Ada
+# Book: Vol I, Ch 21 — importing local modules with iba ... lati.
+iba { add_tax, greet_mod } lati ch21_math_mod;
+
+Irosu.fo("total=" + add_tax(100));
+Irosu.fo(greet_mod("Ada"));

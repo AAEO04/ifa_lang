@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>24. Concurrency: Osa actors and channels — The Ifá-Lang Book</title>
+    <meta name="description" content="Asynchronous tasks with daro/reti, millisecond timers (Osa.sun + Osa.duro), isolated actor VMs (Osa.egbe / Osa.ran), yanda ownership moves, and channels in Ifá-Lang 1.3.1.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">concurrency.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>24. Concurrency: Osa actors and channels</h1>
+                <p class="subtitle">Async tasks with <code>daro</code> / <code>reti</code>, millisecond timers (<code>Osa.sun</code> + <code>Osa.duro</code>), isolated actors (<code>Osa.egbe</code> / <code>Osa.ran</code>), and <code>yanda</code> moves</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> The listing is a fixture
+                under <code>tests/book_examples/vol1/</code> verified with <code>ifa run --allow-all</code>.
+            </div>
+
+            <h2 class="section-header">24.1 Async tasks, timers and isolated actors</h2>
+            <p><code>Osa.sun(ms)</code> returns a future; wrap it in <code>Osa.duro(...)</code> (or <code>reti</code>
+                inside a <code>daro ese ... -&gt; effects(Impure, Async)</code> function) to await it.
+                <code>Osa.egbe(handler)</code> spawns an isolated child VM actor, and <code>Osa.ran(actor, yanda payload)</code>
+                transfers non-scalar messages across the actor boundary without shared mutable state.</p>
+
+            <div class="code-example" data-env="native">
+                <div class="code-header"><span class="code-title">ch24_osa_async.ifa</span></div>
+                <pre><code># expect: slept
+# expect: worker-done
+# expect: actor-sent
+# Book: Vol I, Ch 24 — Osa timers, daro async functions, and isolated actors with yanda.
+Osa.duro(Osa.sun(20));
+Irosu.fo("slept");
+
+daro ese worker() -&gt; effects(Impure, Async) {
+    reti Osa.sun(20);
+    Irosu.fo("worker-done");
+    pada 1;
+}
+worker();
+
+ese handle_msg(msg) -&gt; effects(Impure) {
+    Irosu.fo("actor:" + msg);
+}
+ayanmo actor = Osa.egbe(handle_msg);
+ayanmo payload = "ping";
+Osa.ran(actor, yanda payload);
+Osa.duro(Osa.sun(30));
+Irosu.fo("actor-sent");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run --allow-all tests/book_examples/vol1/ch24_osa_async.ifa
+slept
+actor:ping
+actor-sent
+worker-done</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch23-files-os-and-capabilities.html">← 23. Files, operating system and capabilities</a>
+                <a href="ch25-networking-otura.html">25. Networking with Otura →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

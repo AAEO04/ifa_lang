@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>26. Metaprogramming (rescoped) — The Ifá-Lang Book</title>
+    <meta name="description" content="What compile-time directives and metaprogramming exist in Ifá-Lang 1.3.1: #opon, #ori, taboo/eewo policy headers, and Rust-side ifa-macros.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">directives.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>26. Metaprogramming (rescoped)</h1>
+                <p class="subtitle">Compile-time policy and VM directives (<code>#opon</code>, <code>#ori</code>, <code>taboo</code> / <code>eewo</code>), plus Rust-side <code>ifa-macros</code>—and what is not in 1.3.1</p>
+            </header>
+
+            <div class="banner">
+                <strong>Scope note:</strong> Ifá-Lang 1.3.1 does <em>not</em> ship user-defined syntactic macros inside
+                <code>.ifa</code> source files. Compile-time configuration uses header directives, while procedural
+                macros live in Rust's <code>crates/ifa-macros</code> for host extensions.
+            </div>
+
+            <h2 class="section-header">26.1 Compile-time directives in <code>.ifa</code></h2>
+            <p>Header directives configure the compiler, bytecode header, and runtime policy before execution:
+                <code>#opon</code> sets memory bounds, <code>#ori</code> sets spiritual/fuel capacity limits, and
+                <code>taboo: Source -&gt; Target;</code> (also <code>èèwọ̀</code>, <code>eewo</code>, <code>ewo</code>)
+                records domain-pair prohibitions enforced by Babalawo and <code>Esu</code>.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch26_directives.ifa</span></div>
+                <pre><code># expect: directives-ok
+# Book: Vol I, Ch 26 — compile-time #opon, #ori, and taboo directives.
+#opon kekere;
+#ori 10000;
+taboo: Ose -&gt; Odi;
+
+Irosu.fo("directives-ok");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch26_directives.ifa
+directives-ok</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch25-networking-otura.html">← 25. Networking with Otura</a>
+                <a href="ch27-testing-your-programs.html">27. Testing your programs →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

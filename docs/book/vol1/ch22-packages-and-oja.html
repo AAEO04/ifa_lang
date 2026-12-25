@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>22. Packages and dependencies (oja) — The Ifá-Lang Book</title>
+    <meta name="description" content="Managing Ifá-Lang projects with ifa oja, Ifa.toml manifests, capability ceilings vs grants, and ifa pack self-executing bundles.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ifa.toml</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>22. Packages and dependencies (oja)</h1>
+                <p class="subtitle">The built-in <code>ifa oja</code> package manager, <code>Ifa.toml</code> manifests, how <code>[capabilities]</code> acts as a ceiling in <code>ifa run</code>, and signed <code>ifa pack</code> bundles</p>
+            </header>
+
+            <h2 class="section-header">22.1 <code>ifa oja</code> subcommands</h2>
+            <p><code>ifa oja</code> (Ọjà, "market") is built directly into the <code>ifa</code> CLI
+                (<span class="source">crates/ifa-cli/src/main.rs</span>). Common commands:</p>
+            <ul>
+                <li><code>ifa oja init</code> — scaffolds a new package with <code>Ifa.toml</code> and <code>src/main.ifa</code>.</li>
+                <li><code>ifa oja add &lt;pkg&gt;</code> / <code>remove &lt;pkg&gt;</code> — updates dependencies.</li>
+                <li><code>ifa oja run</code> / <code>build</code> / <code>test</code> — builds, runs, or tests the package.</li>
+                <li><code>ifa oja search</code> / <code>publish</code> / <code>audit</code> / <code>upgrade</code> — registry and security workflows.</li>
+            </ul>
+
+            <h2 class="section-header">22.2 <code>Ifa.toml</code> capability semantics</h2>
+            <p>A critical rule to remember when configuring <code>[capabilities]</code> in <code>Ifa.toml</code>:</p>
+            <table class="field-table">
+                <tr><th>Command</th><th>How <code>Ifa.toml</code> capabilities are applied</th></tr>
+                <tr><td><code>ifa run</code> / <code>ifa pack</code></td><td><strong>Ceiling only:</strong> effective permissions are <code>(--allow-* CLI flags) ∩ Ifa.toml</code>. Declaring <code>env = ["PATH"]</code> in <code>Ifa.toml</code> does not grant access without <code>--allow-env PATH</code> (or <code>--allow-all</code>).</td></tr>
+                <tr><td><code>ifa test</code> / <code>ifa repl</code> / <code>ifa oja run</code></td><td><strong>Manifest grant:</strong> uses manifest capabilities (or <code>Stdio</code> by default when omitted).</td></tr>
+            </table>
+            <p>Note that <code>env</code> in <code>[capabilities]</code> must be a TOML array (for example,
+                <code>env = ["HOME", "PATH"]</code>), not a boolean.</p>
+
+            <h2 class="section-header">22.3 Self-executing signed bundles with <code>ifa pack</code></h2>
+            <p>To distribute a capability-locked binary without requiring users to pass <code>--allow-*</code> flags,
+                bundle the compiled bytecode and policy with <code>ifa pack app.ifa --sign</code> (Ed25519) and inspect
+                or verify bundles with <code>ifa pack-verify</code>.</p>
+
+            <div class="chapter-nav">
+                <a href="ch21-modules-and-imports.html">← 21. Modules and imports</a>
+                <a href="ch23-files-os-and-capabilities.html">23. Files, operating system and capabilities →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

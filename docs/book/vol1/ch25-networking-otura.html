@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>25. Networking with Otura — The Ifá-Lang Book</title>
+    <meta name="description" content="HTTP and socket networking with the Otura domain, Ofun::Network allowlists (--allow-net), and built-in SSRF protection in Ifá-Lang 1.3.1.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">networking.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>25. Networking with Otura</h1>
+                <p class="subtitle">HTTP requests through <code>Otura.gba</code> / <code>ran</code> / <code>request</code>, domain allowlists with <code>--allow-net</code>, SSRF protection, and the <code>network</code> feature</p>
+            </header>
+
+            <div class="banner">
+                <strong>Offline-safe verification:</strong> The fixture below verifies fail-closed network denial
+                (<code># expect-exit: 1</code>) against <code>ifa run</code> without relying on external internet access.
+            </div>
+
+            <h2 class="section-header">25.1 HTTP requests and <code>Ofun::Network</code></h2>
+            <p><code>Otura</code> (Òtúrá) provides <code>Otura.gba(url)</code> (<code>get</code> / <code>fetch</code>),
+                <code>Otura.ran(url, body)</code> (<code>post</code>), and <code>Otura.request(method, url, headers, body)</code>
+                (<span class="source">crates/ifa-std/src/vm_registry.rs:1085-1200</span>), plus async variants. All
+                network calls require the <code>network</code> Cargo feature and an explicit capability grant such as
+                <code>--allow-net api.example.com</code> (or <code>--allow-all</code>). Private/loopback/link-local
+                targets are blocked by SSRF checks unless explicitly permitted.</p>
+
+            <div class="code-example" data-env="native">
+                <div class="code-header"><span class="code-title">ch25_otura_denied_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 25 — Otura network calls are denied unless --allow-net (or --allow-all) is granted.
+ayanmo body = Otura.gba("https://example.com");
+Irosu.fo(body);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (fail-closed without network capability/feature, exit 1):</div>
+                <code>$ ifa run tests/book_examples/vol1/ch25_otura_denied_error.ifa
+Runtime error: Runtime error: Otura requires the network feature (method: gba)</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch24-concurrency-osa.html">← 24. Concurrency: Osa actors and channels</a>
+                <a href="ch26-metaprogramming.html">26. Metaprogramming (rescoped) →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>23. Files, operating system and capabilities — The Ifá-Lang Book</title>
+    <meta name="description" content="File I/O with Odi, OS arguments and environment via Ogbe, subprocess execution with Ogunda.sise, and Ofun capability flags in Ifá-Lang 1.3.1.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">files_os.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>23. Files, operating system and capabilities</h1>
+                <p class="subtitle">Least-privilege OS access: <code>Odi</code> file operations, <code>Ogbe</code> CLI args, working directory and env vars, and <code>Ogunda.sise</code> subprocesses</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> Both listings are
+                fixtures under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>
+                (<code>ch23_cap_denied_error.ifa</code> verifies <code># expect-exit: 1</code>).
+            </div>
+
+            <h2 class="section-header">23.1 Files (<code>Odi</code>), OS (<code>Ogbe</code>) and subprocesses (<code>Ogunda.sise</code>)</h2>
+            <p><code>ifa run</code> denies filesystem, environment, network, and process execution by default. Grant only
+                what a script needs with <code>--allow-read &lt;dir&gt;</code>, <code>--allow-write &lt;dir&gt;</code>,
+                <code>--allow-env &lt;KEY&gt;</code>, <code>--allow-exec &lt;cmd&gt;</code>, or <code>--allow-all</code>.
+                Note that <code>Ogunda.sise(cmd, args)</code> returns <code>{code, stdout, stderr}</code> and blocks
+                direct shell interpreters (such as <code>cmd</code> or <code>sh</code>) by default.</p>
+
+            <div class="code-example" data-env="native">
+                <div class="code-header"><span class="code-title">ch23_files_os.ifa</span></div>
+                <pre><code># expect: wrote=true
+# expect: read_back=Ifa capability check
+# expect: cwd_nonempty=true
+# expect: sub_code=0
+# Book: Vol I, Ch 23 — Odi temp file I/O, Ogbe.cwd, and Ogunda.sise subprocesses under explicit capabilities.
+ayanmo tmp = Odi.fidi_igba();
+Odi.ko(tmp, "Ifa capability check");
+Irosu.fo("wrote=" + Odi.wa(tmp));
+Irosu.fo("read_back=" + Odi.ka(tmp));
+Odi.pa_iwe(tmp);
+
+ayanmo dir = Ogbe.cwd();
+Irosu.fo("cwd_nonempty=" + (Ika.gigun(dir) &gt; 0));
+
+ayanmo res = Ogunda.sise("cargo", ["--version"]);
+Irosu.fo("sub_code=" + res["code"]);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run --allow-all tests/book_examples/vol1/ch23_files_os.ifa
+wrote=true
+read_back=Ifa capability check
+cwd_nonempty=true
+sub_code=0</code>
+            </div>
+
+            <div class="code-example" data-env="native">
+                <div class="code-header"><span class="code-title">ch23_cap_denied_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 23 — reading a file without --allow-read is denied by Esu.
+ayanmo content = Odi.ka("Cargo.toml");
+Irosu.fo(content);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (denied by Esu, exit 1):</div>
+                <code>$ ifa run tests/book_examples/vol1/ch23_cap_denied_error.ifa
+Runtime error: Permission denied: Odi.ka needs the `read` capability (grant via --allow-* flags; ifa.toml [capabilities] acts as a ceiling)</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch22-packages-and-oja.html">← 22. Packages and dependencies (oja)</a>
+                <a href="ch24-concurrency-osa.html">24. Concurrency: Osa actors and channels →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

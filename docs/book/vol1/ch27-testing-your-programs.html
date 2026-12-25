@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>27. Testing your programs — The Ifá-Lang Book</title>
+    <meta name="description" content="Running *_test.ifa and test_*.ifa suites with ifa test (Ìdánwò), Okanran assertions, and # expect: conformance fixtures in Ifá-Lang 1.3.1.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">sample_test.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>27. Testing your programs</h1>
+                <p class="subtitle">The built-in <code>ifa test</code> runner (<code>ìdánwò</code>), <code>*_test.ifa</code> / <code>test_*.ifa</code> discovery, <code>Okanran</code> assertions, and <code># expect:</code> fixtures</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> The listing is verified with
+                both <code>ifa test</code> and <code>ifa run</code>.
+            </div>
+
+            <h2 class="section-header">27.1 Writing and running <code>*_test.ifa</code> suites</h2>
+            <p><code>ifa test [path]</code> discovers files matching <code>*_test.ifa</code> or <code>test_*.ifa</code>
+                (<span class="source">crates/ifa-cli/src/main.rs:1346-1353</span>) and executes them against
+                <code>IfaVM</code>. Use <code>Okanran.dogba</code>, <code>Okanran.beeni</code>,
+                <code>Okanran.beko</code>, <code>Okanran.yato</code>, <code>Okanran.ko_si</code>, or the
+                <code>tenumo</code> statement to fail fast on broken invariants.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch27_sample_test.ifa</span></div>
+                <pre><code># expect: test-passed
+# Book: Vol I, Ch 27 — unit test file (*_test.ifa) using Okanran assertions.
+ese add(a, b) {
+    pada a + b;
+}
+
+Okanran.dogba(add(2, 3), 5);
+Okanran.beeni(add(-1, 1) == 0, "zero sum");
+Irosu.fo("test-passed");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (ifa test):</div>
+                <code>$ ifa test tests/book_examples/vol1/ch27_sample_test.ifa
+idanwo: Running tests...
+
+Found 1 test file
+
+  tests/book_examples/vol1/ch27_sample_test.ifa ... test-passed
+ok
+
+---
+1 tests passed in 20.68ms</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch26-metaprogramming.html">← 26. Metaprogramming (rescoped)</a>
+                <a href="index.html">Volume I Index →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

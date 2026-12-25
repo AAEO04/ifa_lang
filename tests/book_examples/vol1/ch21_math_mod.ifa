@@ -1,0 +1,8 @@
+# Book: Vol I, Ch 21 — local helper module exporting gbangba functions.
+gbangba ese add_tax(amount) {
+    pada amount + (amount / 10);
+}
+
+gbangba ese greet_mod(name) {
+    pada "Hello from module, " + name;
+}

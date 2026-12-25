@@ -1,0 +1,16 @@
+# expect: wrote=true
+# expect: read_back=Ifa capability check
+# expect: cwd_nonempty=true
+# expect: sub_code=0
+# Book: Vol I, Ch 23 — Odi temp file I/O, Ogbe.cwd, and Ogunda.sise subprocesses under explicit capabilities.
+ayanmo tmp = Odi.fidi_igba();
+Odi.ko(tmp, "Ifa capability check");
+Irosu.fo("wrote=" + Odi.wa(tmp));
+Irosu.fo("read_back=" + Odi.ka(tmp));
+Odi.pa_iwe(tmp);
+
+ayanmo dir = Ogbe.cwd();
+Irosu.fo("cwd_nonempty=" + (Ika.gigun(dir) > 0));
+
+ayanmo res = Ogunda.sise("cargo", ["--version"]);
+Irosu.fo("sub_code=" + res["code"]);

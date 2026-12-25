@@ -1,0 +1,7 @@
+# expect: directives-ok
+# Book: Vol I, Ch 26 — compile-time #opon, #ori, and taboo directives.
+#opon kekere;
+#ori 10000;
+taboo: Ose -> Odi;
+
+Irosu.fo("directives-ok");

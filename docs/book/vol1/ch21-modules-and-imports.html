@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>21. Modules and imports — The Ifá-Lang Book</title>
+    <meta name="description" content="Splitting programs across files with gbangba exports, iba ... lati imports, std domain imports, and the Ofun::ReadFiles capability gate in Ifá-Lang 1.3.1.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">modules.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>21. Modules and imports</h1>
+                <p class="subtitle">Exporting symbols with <code>gbangba</code>, importing with <code>iba ... lati</code>, standard library imports, and the <code>--allow-read</code> requirement for local files</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> Both files are fixtures
+                under <code>tests/book_examples/vol1/</code> verified with <code>ifa run --allow-read tests/book_examples/vol1</code>.
+            </div>
+
+            <h2 class="section-header">21.1 Exporting and importing local modules</h2>
+            <p>Mark top-level functions or constants with <code>gbangba</code> (<code>public</code> / <code>export</code>;
+                <span class="source">grammar.pest:366</span>) to expose them across files. Import specific bindings with
+                <code>iba { a, b } lati module_name;</code> or whole modules with <code>iba std.otura;</code>
+                (<span class="source">grammar.pest:48-54</span>). Loading local <code>.ifa</code> modules from disk is a
+                filesystem read and requires <code>--allow-read</code> on the directory.</p>
+
+            <div class="code-example" data-env="native">
+                <div class="code-header"><span class="code-title">ch21_math_mod.ifa</span></div>
+                <pre><code># Book: Vol I, Ch 21 — local helper module exporting gbangba functions.
+gbangba ese add_tax(amount) {
+    pada amount + (amount / 10);
+}
+
+gbangba ese greet_mod(name) {
+    pada "Hello from module, " + name;
+}</code></pre>
+            </div>
+
+            <div class="code-example" data-env="native">
+                <div class="code-header"><span class="code-title">ch21_modules.ifa</span></div>
+                <pre><code># expect: total=110
+# expect: Hello from module, Ada
+# Book: Vol I, Ch 21 — importing local modules with iba ... lati.
+iba { add_tax, greet_mod } lati ch21_math_mod;
+
+Irosu.fo("total=" + add_tax(100));
+Irosu.fo(greet_mod("Ada"));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run --allow-read tests/book_examples/vol1 tests/book_examples/vol1/ch21_modules.ifa
+total=110
+Hello from module, Ada</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch20-pointers-and-ailewu.html">← 20. Pointers and ailewu regions</a>
+                <a href="ch22-packages-and-oja.html">22. Packages and dependencies (oja) →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>
