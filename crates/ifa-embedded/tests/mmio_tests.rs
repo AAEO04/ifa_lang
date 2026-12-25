@@ -200,3 +200,52 @@ fn test_mmio_sized_write() {
     assert_eq!(mock.last_write_width, 16);
     assert_eq!(mock.last_write_val, 0x5678);
 }
+
+#[cfg(feature = "stm32")]
+#[test]
+fn test_stm32_mmio_traps_on_unaligned_and_denied_access() {
+    use ifa_bytecode::embedded::EmbeddedGrant;
+    use ifa_embedded::EmbeddedError;
+    use ifa_embedded::targets::stm32::Stm32MmioBus;
+
+    let mut bus = Stm32MmioBus::with_grants(EmbeddedGrant::GPIO);
+    let mut vm = EmbeddedVm::<256, 64>::default();
+    vm.attach_mmio(&mut bus);
+
+    // 1. Unaligned 32-bit read inside GPIOA (0x4002_0002) must trap
+    let unaligned_read = [
+        EmbeddedOpCode::Ref as u8,
+        0x02,
+        0x00,
+        0x02,
+        0x40,
+        EmbeddedOpCode::Deref as u8,
+        EmbeddedOpCode::Halt as u8,
+    ];
+    assert_eq!(
+        vm.start(&unaligned_read),
+        Err(EmbeddedError::HalError("Unaligned 32-bit STM32 MMIO read"))
+    );
+
+    // 2. Write to USART1 (0x4001_1000) without UART grant must trap
+    let denied_write = [
+        EmbeddedOpCode::PushInt as u8,
+        1,
+        0,
+        0,
+        0,
+        EmbeddedOpCode::Ref as u8,
+        0x00,
+        0x10,
+        0x01,
+        0x40,
+        EmbeddedOpCode::StoreDeref as u8,
+        EmbeddedOpCode::Halt as u8,
+    ];
+    assert_eq!(
+        vm.start(&denied_write),
+        Err(EmbeddedError::HalError(
+            "STM32 MMIO write denied or out of range"
+        ))
+    );
+}

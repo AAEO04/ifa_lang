@@ -175,3 +175,81 @@ pada add_mul(4, 6);
         );
     }
 }
+
+#[test]
+fn production_embedded_codegen_matches_vm_on_div_by_zero_and_comparisons() {
+    let parity_cases = [
+        ("modulo_and_neg", "ayanmo x = -17;\npada x % 5;", -2i64),
+        (
+            "comparison_branch",
+            r#"
+ayanmo a = 7;
+ayanmo b = 7;
+ti (a == b && a <= 7 && a >= 7 && !(a != b)) {
+    ti (a == 0 || (a == 7 && (1 == 1 || (10 / 0 == 1)))) {
+        ti (!(a != 7 && (10 / 0 == 1))) {
+            pada 1;
+        }
+    }
+}
+pada 0;
+"#,
+            1i64,
+        ),
+    ];
+
+    for (name, source, expected) in parity_cases {
+        let ast =
+            ifa_parser::parse(source).unwrap_or_else(|e| panic!("parse failed for {name}: {e}"));
+
+        let vm_bc = ifa_compiler::Compiler::new(name)
+            .compile(&ast)
+            .unwrap_or_else(|e| panic!("VM compile failed for {name}: {e}"));
+        let mut std_vm = IfaVM::new();
+        let vm_res = std_vm
+            .execute(&vm_bc)
+            .unwrap_or_else(|e| panic!("VM execution failed for {name}: {e}"));
+
+        let codegen =
+            ifa_compiler::embedded::EmbeddedCodegen::new(ifa_types::target::Target::EmbeddedTier0);
+        let image = codegen
+            .compile(&ast)
+            .unwrap_or_else(|e| panic!("EmbeddedCodegen failed for {name}: {e}"));
+        let mut emb_vm = EmbeddedVm::<256, 64>::new(EmbeddedConfig::standard());
+        let code = emb_vm.load_image(&image).expect("load_image failed");
+        let emb_res = match emb_vm.start(code).expect("EmbeddedVm failed") {
+            VmExit::Halted(v) => v,
+            other => panic!("unexpected embedded exit: {other:?}"),
+        };
+
+        assert_eq!(vm_res, IfaValue::Int(expected), "VM mismatch on {name}");
+        assert_eq!(
+            emb_res,
+            EmbeddedValue::Int(expected as _),
+            "Embedded mismatch on {name}"
+        );
+    }
+
+    // Division by zero must fail on both backends
+    let div_zero = ifa_parser::parse("pada 10 / 0;").expect("parse failed");
+    let vm_bc = ifa_compiler::Compiler::new("div_zero")
+        .compile(&div_zero)
+        .expect("VM compile failed");
+    let mut std_vm = IfaVM::new();
+    assert!(
+        std_vm.execute(&vm_bc).is_err(),
+        "VM must reject div by zero"
+    );
+
+    let codegen =
+        ifa_compiler::embedded::EmbeddedCodegen::new(ifa_types::target::Target::EmbeddedTier0);
+    let image = codegen
+        .compile(&div_zero)
+        .expect("EmbeddedCodegen compile failed");
+    let mut emb_vm = EmbeddedVm::<256, 64>::new(EmbeddedConfig::standard());
+    let code = emb_vm.load_image(&image).expect("load_image failed");
+    assert_eq!(
+        emb_vm.start(code),
+        Err(ifa_embedded::EmbeddedError::DivisionByZero)
+    );
+}

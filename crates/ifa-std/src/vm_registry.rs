@@ -3268,13 +3268,18 @@ impl StdRegistry {
     ) -> IfaResult<IfaValue> {
         let ogunda = crate::odu::ogunda::Ogunda::new(self.esu.clone());
         match method {
-            "iwọn" | "iwon" | "len" | "count" | "apapo" => {
-                if let Some(IfaValue::List(list)) = args.first() {
-                    Ok(IfaValue::int(ogunda.iwon(&list.borrow()) as i64))
-                } else {
-                    Ok(IfaValue::int(0))
-                }
-            }
+            "iwọn" | "iwon" | "len" | "count" | "apapo" => match args.first() {
+                Some(IfaValue::List(list)) => Ok(IfaValue::int(ogunda.iwon(&list.borrow()) as i64)),
+                Some(IfaValue::Map(map)) => Ok(IfaValue::int(map.borrow().len() as i64)),
+                Some(IfaValue::Str(s)) => Ok(IfaValue::int(s.chars().count() as i64)),
+                Some(other) => Err(IfaError::TypeError {
+                    expected: "List, Map, or Str".into(),
+                    got: other.type_name().into(),
+                }),
+                None => Err(IfaError::ArgumentError(
+                    "Ogunda.len expects (collection)".into(),
+                )),
+            },
             "fi" | "push" | "append" => {
                 if args.len() < 2 {
                     return Err(IfaError::ArgumentError(
@@ -3972,5 +3977,45 @@ mod tests {
                 .is_some(),
             "accepted stream token should resolve in ResourceRegistry"
         );
+    }
+
+    #[test]
+    fn ogunda_len_handles_list_map_str_and_rejects_int() {
+        let registry = StdRegistry::new();
+        let mut vm = ifa_vm::vm::IfaVM::new();
+        let bytecode = ifa_vm::bytecode::Bytecode::new("test");
+        let mut ctx = ifa_vm::native::VmContext {
+            vm: &mut vm,
+            bytecode: &bytecode,
+        };
+        let domain = ifa_types::OduDomain::Ogunda as u8;
+
+        let list = IfaValue::list(vec![IfaValue::int(1), IfaValue::int(2)]);
+        assert_eq!(
+            registry.call(domain, "len", vec![list], &mut ctx).unwrap(),
+            IfaValue::int(2)
+        );
+
+        let mut map = std::collections::HashMap::new();
+        map.insert("a".to_string(), IfaValue::int(10));
+        map.insert("b".to_string(), IfaValue::int(20));
+        assert_eq!(
+            registry
+                .call(domain, "len", vec![IfaValue::map(map)], &mut ctx)
+                .unwrap(),
+            IfaValue::int(2)
+        );
+
+        assert_eq!(
+            registry
+                .call(domain, "len", vec![IfaValue::str("ọṣẹ")], &mut ctx)
+                .unwrap(),
+            IfaValue::int(3)
+        );
+
+        let err = registry
+            .call(domain, "len", vec![IfaValue::int(42)], &mut ctx)
+            .expect_err("Ogunda.len(Int) should return TypeError");
+        assert!(matches!(err, IfaError::TypeError { .. }));
     }
 }

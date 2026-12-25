@@ -242,6 +242,35 @@ impl MmioBus for Esp32MmioBus {
         }
         self.raw.write32(addr, val);
     }
+
+    fn try_read(&mut self, addr: u32) -> crate::EmbeddedResult<u32> {
+        if !self.allows_addr(addr) {
+            return Err(crate::EmbeddedError::HalError(
+                "ESP32 MMIO read denied or out of range",
+            ));
+        }
+        if addr & 0x3 != 0 {
+            return Err(crate::EmbeddedError::HalError(
+                "Unaligned 32-bit ESP32 MMIO read",
+            ));
+        }
+        Ok(self.raw.read32(addr))
+    }
+
+    fn try_write(&mut self, addr: u32, val: u32) -> crate::EmbeddedResult<()> {
+        if !self.allows_addr(addr) {
+            return Err(crate::EmbeddedError::HalError(
+                "ESP32 MMIO write denied or out of range",
+            ));
+        }
+        if addr & 0x3 != 0 {
+            return Err(crate::EmbeddedError::HalError(
+                "Unaligned 32-bit ESP32 MMIO write",
+            ));
+        }
+        self.write(addr, val);
+        Ok(())
+    }
 }
 
 /// ESP32 / ESP32-C3 GPIO driver mapped to `GPIO_OUT_W1TS`, `GPIO_OUT_W1TC`, and `GPIO_IN`.

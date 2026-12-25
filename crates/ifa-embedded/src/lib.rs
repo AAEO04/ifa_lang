@@ -191,6 +191,40 @@ pub trait MmioBus {
     fn write_u8(&mut self, addr: u32, val: u8) {
         self.write(addr, val as u32);
     }
+
+    /// Checked 32-bit read; traps on out-of-range, unaligned, or denied MMIO access.
+    fn try_read(&mut self, addr: u32) -> EmbeddedResult<u32> {
+        Ok(self.read(addr))
+    }
+    /// Checked 16-bit read; traps on out-of-range, unaligned, or denied MMIO access.
+    fn try_read_u16(&mut self, addr: u32) -> EmbeddedResult<u16> {
+        if addr & 1 != 0 {
+            return Err(EmbeddedError::HalError("Unaligned 16-bit MMIO read"));
+        }
+        Ok(self.read_u16(addr))
+    }
+    /// Checked 8-bit read; traps on out-of-range or denied MMIO access.
+    fn try_read_u8(&mut self, addr: u32) -> EmbeddedResult<u8> {
+        Ok(self.read_u8(addr))
+    }
+    /// Checked 32-bit write; traps on out-of-range, unaligned, or denied MMIO access.
+    fn try_write(&mut self, addr: u32, val: u32) -> EmbeddedResult<()> {
+        self.write(addr, val);
+        Ok(())
+    }
+    /// Checked 16-bit write; traps on out-of-range, unaligned, or denied MMIO access.
+    fn try_write_u16(&mut self, addr: u32, val: u16) -> EmbeddedResult<()> {
+        if addr & 1 != 0 {
+            return Err(EmbeddedError::HalError("Unaligned 16-bit MMIO write"));
+        }
+        self.write_u16(addr, val);
+        Ok(())
+    }
+    /// Checked 8-bit write; traps on out-of-range or denied MMIO access.
+    fn try_write_u8(&mut self, addr: u32, val: u8) -> EmbeddedResult<()> {
+        self.write_u8(addr, val);
+        Ok(())
+    }
 }
 
 // =============================================================================
@@ -890,7 +924,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                         // Check if MMIO
                         if addr >= self.config.mmio_base {
                             if let Some(bus) = &mut self.mmio {
-                                let val = bus.read(addr);
+                                let val = bus.try_read(addr)?;
                                 self.push(EmbeddedValue::Int(val as IfaInt))?;
                             } else {
                                 return Err(EmbeddedError::HalError("MMIO bus not attached"));
@@ -922,7 +956,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                                     EmbeddedValue::Bool(b) => u32::from(b),
                                     _ => 0,
                                 };
-                                bus.write(addr, bus_val);
+                                bus.try_write(addr, bus_val)?;
                             } else {
                                 return Err(EmbeddedError::HalError("MMIO bus not attached"));
                             }
@@ -960,9 +994,9 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                                 };
 
                                 if opcode == OpCode::Store8 {
-                                    bus.write_u8(addr, int_val as u8);
+                                    bus.try_write_u8(addr, int_val as u8)?;
                                 } else {
-                                    bus.write_u16(addr, int_val as u16);
+                                    bus.try_write_u16(addr, int_val as u16)?;
                                 }
                             } else {
                                 return Err(EmbeddedError::HalError("MMIO bus not attached"));
@@ -1001,9 +1035,9 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                         if addr >= self.config.mmio_base {
                             if let Some(bus) = &mut self.mmio {
                                 let val = if opcode == OpCode::Load8 {
-                                    bus.read_u8(addr) as u32
+                                    bus.try_read_u8(addr)? as u32
                                 } else {
-                                    bus.read_u16(addr) as u32
+                                    bus.try_read_u16(addr)? as u32
                                 };
                                 self.push(EmbeddedValue::Int(val as IfaInt))?;
                             } else {

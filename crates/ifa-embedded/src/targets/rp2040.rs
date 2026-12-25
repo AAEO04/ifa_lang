@@ -236,6 +236,35 @@ impl MmioBus for Rp2040MmioBus {
         }
         self.raw.write32(addr, val);
     }
+
+    fn try_read(&mut self, addr: u32) -> crate::EmbeddedResult<u32> {
+        if !self.allows_addr(addr) {
+            return Err(crate::EmbeddedError::HalError(
+                "RP2040 MMIO read denied or out of range",
+            ));
+        }
+        if addr & 0x3 != 0 {
+            return Err(crate::EmbeddedError::HalError(
+                "Unaligned 32-bit RP2040 MMIO read",
+            ));
+        }
+        Ok(self.raw.read32(addr))
+    }
+
+    fn try_write(&mut self, addr: u32, val: u32) -> crate::EmbeddedResult<()> {
+        if !self.allows_addr(addr) {
+            return Err(crate::EmbeddedError::HalError(
+                "RP2040 MMIO write denied or out of range",
+            ));
+        }
+        if addr & 0x3 != 0 {
+            return Err(crate::EmbeddedError::HalError(
+                "Unaligned 32-bit RP2040 MMIO write",
+            ));
+        }
+        self.write(addr, val);
+        Ok(())
+    }
 }
 
 /// RP2040 GPIO driver using `RESETS` unreset + `IO_BANK0` function select + `SIO` atomic registers.

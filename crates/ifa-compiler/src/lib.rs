@@ -1063,7 +1063,7 @@ impl Compiler {
                     self.emit_string("Assertion failed (Ewo)");
                 }
 
-                self.emit(OpCode::Halt);
+                self.emit(OpCode::Throw);
                 self.patch_jump(jump_idx);
             }
 

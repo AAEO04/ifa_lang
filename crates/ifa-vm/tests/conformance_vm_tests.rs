@@ -1781,3 +1781,43 @@ fn conformance_vm_daro_async_tasks_shortest_first_completion() {
         &IfaValue::list(vec![IfaValue::str("fast"), IfaValue::str("slow"),])
     );
 }
+
+#[test]
+fn conformance_vm_ewo_failure_throws_error_and_passing_ewo_continues() {
+    let fail_src = r#"
+    ewo 1 == 2, "bad invariant";
+    pada 99;
+    "#;
+    let fail_ast = parse(fail_src).expect("parse failed");
+    let fail_bc = Compiler::new("ewo_fail")
+        .compile(&fail_ast)
+        .expect("compile failed");
+    let mut vm = IfaVM::new();
+    let err = vm
+        .execute_to_completion(&fail_bc)
+        .expect_err("failing ewo must return Err so CLI exits non-zero");
+    assert!(
+        err.to_string().contains("bad invariant"),
+        "unexpected ewo error: {err}"
+    );
+
+    let pass_src = r#"
+    ewo 2 == 2, "should pass";
+    ayanmo caught = "";
+    gbiyanju {
+        ewo 1 == 0, "caught ewo";
+    } gba (e) {
+        caught = e;
+    }
+    pada caught;
+    "#;
+    let pass_ast = parse(pass_src).expect("parse failed");
+    let pass_bc = Compiler::new("ewo_pass_catch")
+        .compile(&pass_ast)
+        .expect("compile failed");
+    let mut vm2 = IfaVM::new();
+    let res = vm2
+        .execute_to_completion(&pass_bc)
+        .expect("passing/caught ewo should succeed");
+    assert_eq!(res, IfaValue::str("caught ewo"));
+}

@@ -175,6 +175,50 @@ impl EmbeddedCodegen {
         self.bytecode.extend_from_slice(&val.to_le_bytes());
     }
 
+    fn compile_short_circuit_bool(
+        &mut self,
+        left: &Expression,
+        right: &Expression,
+        short_on_true: bool,
+    ) -> Result<(), String> {
+        let jump_op = if short_on_true {
+            OpCode::JumpIfTrue
+        } else {
+            OpCode::JumpIfFalse
+        };
+        let (fallthrough_val, short_val) = if short_on_true {
+            (OpCode::PushFalse, OpCode::PushTrue)
+        } else {
+            (OpCode::PushTrue, OpCode::PushFalse)
+        };
+
+        self.compile_expression(left)?;
+        self.emit(jump_op)?;
+        let left_patch = self.bytecode.len();
+        self.emit_u16(0);
+
+        self.compile_expression(right)?;
+        self.emit(jump_op)?;
+        let right_patch = self.bytecode.len();
+        self.emit_u16(0);
+
+        self.emit(fallthrough_val)?;
+        self.emit(OpCode::Jump)?;
+        let end_patch = self.bytecode.len();
+        self.emit_u16(0);
+
+        let short_pos = u16::try_from(self.bytecode.len())
+            .map_err(|_| "Jump offset overflow on embedded".to_string())?;
+        self.bytecode[left_patch..left_patch + 2].copy_from_slice(&short_pos.to_le_bytes());
+        self.bytecode[right_patch..right_patch + 2].copy_from_slice(&short_pos.to_le_bytes());
+        self.emit(short_val)?;
+
+        let end_pos = u16::try_from(self.bytecode.len())
+            .map_err(|_| "Jump offset overflow on embedded".to_string())?;
+        self.bytecode[end_patch..end_patch + 2].copy_from_slice(&end_pos.to_le_bytes());
+        Ok(())
+    }
+
     fn intern_string(&mut self, s: &str) -> Result<u16, String> {
         let idx = if let Some(pos) = self.strings.iter().position(|x| x == s) {
             pos
@@ -524,24 +568,28 @@ impl EmbeddedCodegen {
                     _ => return Err(format!("Unary op '{:?}' not supported on embedded", op)),
                 }
             }
-            ExprKind::BinaryOp { left, op, right } => {
-                self.compile_expression(left)?;
-                self.compile_expression(right)?;
-                match op {
-                    BinaryOperator::Add => self.emit(OpCode::Add)?,
-                    BinaryOperator::Sub => self.emit(OpCode::Sub)?,
-                    BinaryOperator::Mul => self.emit(OpCode::Mul)?,
-                    BinaryOperator::Div => self.emit(OpCode::Div)?,
-                    BinaryOperator::Mod => self.emit(OpCode::Mod)?,
-                    BinaryOperator::Eq => self.emit(OpCode::Eq)?,
-                    BinaryOperator::NotEq => self.emit(OpCode::Ne)?,
-                    BinaryOperator::Lt => self.emit(OpCode::Lt)?,
-                    BinaryOperator::LtEq => self.emit(OpCode::Le)?,
-                    BinaryOperator::Gt => self.emit(OpCode::Gt)?,
-                    BinaryOperator::GtEq => self.emit(OpCode::Ge)?,
-                    _ => return Err(format!("Binary op '{:?}' not supported on embedded", op)),
+            ExprKind::BinaryOp { left, op, right } => match op {
+                BinaryOperator::And => self.compile_short_circuit_bool(left, right, false)?,
+                BinaryOperator::Or => self.compile_short_circuit_bool(left, right, true)?,
+                _ => {
+                    self.compile_expression(left)?;
+                    self.compile_expression(right)?;
+                    match op {
+                        BinaryOperator::Add => self.emit(OpCode::Add)?,
+                        BinaryOperator::Sub => self.emit(OpCode::Sub)?,
+                        BinaryOperator::Mul => self.emit(OpCode::Mul)?,
+                        BinaryOperator::Div => self.emit(OpCode::Div)?,
+                        BinaryOperator::Mod => self.emit(OpCode::Mod)?,
+                        BinaryOperator::Eq => self.emit(OpCode::Eq)?,
+                        BinaryOperator::NotEq => self.emit(OpCode::Ne)?,
+                        BinaryOperator::Lt => self.emit(OpCode::Lt)?,
+                        BinaryOperator::LtEq => self.emit(OpCode::Le)?,
+                        BinaryOperator::Gt => self.emit(OpCode::Gt)?,
+                        BinaryOperator::GtEq => self.emit(OpCode::Ge)?,
+                        _ => return Err(format!("Binary op '{:?}' not supported on embedded", op)),
+                    }
                 }
-            }
+            },
             ExprKind::OduCall(call) => {
                 self.compile_odu_call(call, true)?;
             }
