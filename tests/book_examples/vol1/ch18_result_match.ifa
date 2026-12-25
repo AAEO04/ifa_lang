@@ -1,0 +1,31 @@
+# expect: ok=5
+# expect: err=division by zero
+# expect: propagated=division by zero
+# Book: Vol I, Ch 18 — Ire/Ibi Result values, match destructuring, and postfix ? propagation.
+ese safe_div(a, b) {
+    ti (b == 0) {
+        pada Ibi("division by zero");
+    }
+    pada Ire(a / b);
+}
+
+ese double_div(a, b) {
+    ayanmo q = safe_div(a, b)?;
+    pada Ire(q * 2);
+}
+
+match (safe_div(10, 2)) {
+    Ire(v) => { Irosu.fo("ok=" + v); }
+    Ibi(e) => { Irosu.fo("err=" + e); }
+}
+
+match (safe_div(10, 0)) {
+    Ire(v) => { Irosu.fo("ok=" + v); }
+    Ibi(e) => { Irosu.fo("err=" + e); }
+}
+
+gbiyanju {
+    double_div(10, 0);
+} gba (err) {
+    Irosu.fo("propagated=" + err);
+}

@@ -1,0 +1,9 @@
+# expect: val=42
+# Book: Vol I, Ch 20 — ailewu block with alloc(...) and *p dereference/mutation inside an ebo epoch.
+ailewu {
+    ebo "ptr_scope" {
+        ayanmo p = alloc(41);
+        *p = *p + 1;
+        Irosu.fo("val=" + *p);
+    }
+}

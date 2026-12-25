@@ -1,0 +1,3 @@
+# expect-exit: 1
+# Book: Vol I, Ch 18 — uncaught Okanran.sise assertion fails with non-zero exit.
+Okanran.sise(1 == 2, "balance must not be negative");

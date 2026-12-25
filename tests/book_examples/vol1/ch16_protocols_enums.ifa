@@ -1,0 +1,24 @@
+# expect: area=75
+# expect: point=0
+# expect: logger_ok
+# Book: Vol I, Ch 16 — iwa protocols, iru algebraic enums, and variant destructuring.
+iwa Logger {
+    log(msg: Str);
+}
+
+iru Shape {
+    Point,
+    Circle(Int),
+}
+
+ese area(s) {
+    match (s) {
+        Shape.Point => { pada 0; }
+        Shape.Circle(r) => { pada 3 * r * r; }
+        _ => { pada 0; }
+    }
+}
+
+Irosu.fo("area=" + area(Shape.Circle(5)));
+Irosu.fo("point=" + area(Shape.Point));
+Irosu.fo("logger_ok");

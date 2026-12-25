@@ -1,0 +1,21 @@
+# expect: fib10=55
+# expect: pipeline=120
+# Book: Vol I, Ch 17 — pure functions, iranti memoization, higher-order Ogunda, and pipelines.
+iranti ese fib(n) {
+    ti (n <= 1) {
+        pada n;
+    }
+    pada fib(n - 1) + fib(n - 2);
+}
+
+Irosu.fo("fib10=" + fib(10));
+
+ese sum_all(xs) {
+    pada Ogunda.reduce(xs, 0, ese(a, x) { pada a + x; });
+}
+
+ayanmo data = [1, 2, 3, 4, 5, 6];
+ayanmo out = Ogunda.yan(data, ese(x) { pada x % 2 == 0; })
+    |> Ogunda.yi_pada(ese(x) { pada x * 10; })
+    |> sum_all();
+Irosu.fo("pipeline=" + out);

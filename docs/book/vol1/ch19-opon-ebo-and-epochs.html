@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>19. Memory: Opon, Ebo and epochs — The Ifá-Lang Book</title>
+    <meta name="description" content="Memory sizing directives (#opon), scoped ebo epochs, gbe/defer LIFO cleanup, and Oyeku.gbale garbage collection in Ifá-Lang 1.3.1.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">opon_ebo.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>19. Memory: Opon, Ebo and epochs</h1>
+                <p class="subtitle"><code>#opon</code> sizing directives, scoped <code>ebo</code> memory epochs, deterministic LIFO cleanup with <code>gbe</code> / <code>defer</code>, and <code>Oyeku.gbale</code></p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> The listing is a fixture
+                under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>. Grammar rules are cited
+                from <code>crates/ifa-parser/src/grammar.pest</code>.
+            </div>
+
+            <h2 class="section-header">19.1 <code>#opon</code>, <code>ebo</code> epochs and <code>gbe</code> cleanup</h2>
+            <p>A script can declare its <code>Opon</code> memory profile at the top using <code>#opon kekere;</code>,
+                <code>arinrin</code>, <code>nla</code>, or <code>ailopin</code> (<span class="source">grammar.pest:57-65</span>).
+                Inside functions, <code>ebo "name" { ... }</code> creates a scoped memory epoch whose epoch-allocated
+                slots are invalidated on exit (<span class="source">grammar.pest:72-74</span>), while <code>gbe { ... }</code>
+                (<code>defer</code>; <span class="source">grammar.pest:214-215</span>) runs cleanup blocks in strict
+                last-in, first-out (LIFO) order across returns, breaks, continues, and throws. <code>Oyeku.gbale()</code>
+                triggers explicit garbage collection.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch19_opon_ebo_defer.ifa</span></div>
+                <pre><code># expect: inside-ebo
+# expect: defer-2
+# expect: defer-1
+# expect: gc-done
+# Book: Vol I, Ch 19 — #opon directive, ebo scoped epoch, gbe (defer) LIFO cleanup, and Oyeku.gbale.
+#opon kekere;
+
+ese run_scoped() -&gt; effects(Impure) {
+    gbe {
+        Irosu.fo("defer-1");
+    }
+    gbe {
+        Irosu.fo("defer-2");
+    }
+    ebo "request" {
+        Irosu.fo("inside-ebo");
+    }
+    pada 0;
+}
+
+run_scoped();
+Oyeku.gbale();
+Irosu.fo("gc-done");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch19_opon_ebo_defer.ifa
+inside-ebo
+defer-2
+defer-1
+gc-done</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch18-error-handling.html">← 18. Error handling: Ire, Ibi and Iwa Pele</a>
+                <a href="ch20-pointers-and-ailewu.html">20. Pointers and ailewu regions →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

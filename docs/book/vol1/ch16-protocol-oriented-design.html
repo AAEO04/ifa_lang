@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>16. Protocol-Oriented Design — The Ifá-Lang Book</title>
+    <meta name="description" content="Protocol-oriented design in Ifá-Lang 1.3.1: iwa protocol contracts, iru algebraic enums, pattern-matched dispatch, and why class-based OOP was removed.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">protocols.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>16. Protocol-Oriented Design (and Coming from OOP)</h1>
+                <p class="subtitle">Interface contracts with <code>iwa</code>, algebraic sum types with <code>iru</code>, exhaustive <code>match</code> dispatch, and data-plus-functions without <code>class</code> inheritance</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> The listing is a fixture
+                under <code>tests/book_examples/vol1/</code> verified with <code>ifa run</code>. Grammar rules are cited
+                from <code>crates/ifa-parser/src/grammar.pest</code>.
+            </div>
+
+            <h2 class="section-header">16.1 Protocols (<code>iwa</code>) and enums (<code>iru</code>)</h2>
+            <p>Ifá-Lang has no <code>class</code> or inheritance keyword—<code>class</code> syntax is explicitly rejected
+                at compile time. Instead, data and behaviour are modeled with:</p>
+            <ul>
+                <li><strong><code>iwa</code> (protocol / interface):</strong> declares method signatures
+                    (<span class="source">grammar.pest:129-131</span>).</li>
+                <li><strong><code>iru</code> (enum / sum type):</strong> declares unit and payload-carrying variants
+                    (<span class="source">grammar.pest:125-126</span>), matched structurally with <code>match</code>.</li>
+                <li><strong>Maps + functions:</strong> plain records (<code>{"x": 1, "y": 2}</code>) passed to
+                    <code>ese</code> functions or holding closure fields.</li>
+            </ul>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch16_protocols_enums.ifa</span></div>
+                <pre><code># expect: area=75
+# expect: point=0
+# expect: logger_ok
+# Book: Vol I, Ch 16 — iwa protocols, iru algebraic enums, and variant destructuring.
+iwa Logger {
+    log(msg: Str);
+}
+
+iru Shape {
+    Point,
+    Circle(Int),
+}
+
+ese area(s) {
+    match (s) {
+        Shape.Point =&gt; { pada 0; }
+        Shape.Circle(r) =&gt; { pada 3 * r * r; }
+        _ =&gt; { pada 0; }
+    }
+}
+
+Irosu.fo("area=" + area(Shape.Circle(5)));
+Irosu.fo("point=" + area(Shape.Point));
+Irosu.fo("logger_ok");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch16_protocols_enums.ifa
+area=75
+point=0
+logger_ok</code>
+            </div>
+
+            <div class="chapter-nav">
+                <a href="ch15-collections.html">← 15. Collections</a>
+                <a href="ch17-functional-programming.html">17. Functional programming in Ifá-Lang →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

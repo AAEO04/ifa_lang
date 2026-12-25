@@ -1,0 +1,14 @@
+# expect: caught=bad input
+# expect: cleanup
+# expect: verified
+# Book: Vol I, Ch 18 — gbiyanju/gba/nipari, ta (throw), and Okanran assertions.
+gbiyanju {
+    ta "bad input";
+} gba (e) {
+    Irosu.fo("caught=" + e);
+} nipari {
+    Irosu.fo("cleanup");
+}
+
+Okanran.dogba(2 + 2, 4);
+Irosu.fo("verified");

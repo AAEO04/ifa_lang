@@ -1,0 +1,23 @@
+# expect: inside-ebo
+# expect: defer-2
+# expect: defer-1
+# expect: gc-done
+# Book: Vol I, Ch 19 — #opon directive, ebo scoped epoch, gbe (defer) LIFO cleanup, and Oyeku.gbale.
+#opon kekere;
+
+ese run_scoped() -> effects(Impure) {
+    gbe {
+        Irosu.fo("defer-1");
+    }
+    gbe {
+        Irosu.fo("defer-2");
+    }
+    ebo "request" {
+        Irosu.fo("inside-ebo");
+    }
+    pada 0;
+}
+
+run_scoped();
+Oyeku.gbale();
+Irosu.fo("gc-done");
