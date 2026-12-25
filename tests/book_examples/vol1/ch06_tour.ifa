@@ -1,0 +1,35 @@
+# expect: Odù Tally
+# expect: Total: 108
+# expect: Grade: big
+# expect: First key: ogbe
+# Book: Vol I, Ch 6 — the complete tour program: values, functions,
+# effects, control flow, collections and an assertion in one listing.
+// ch06_tour.ifa — the 20-minute tour in one listing
+const TITLE = "Odù Tally";
+
+ayanmo nums = [4, 8, 15, 16, 23, 42];
+ayanmo tag = {"first": "ogbe", "second": "oyeku"};
+
+ese sum(list) {
+    ayanmo total = 0;
+    fun n in list {
+        total = total + n;
+    }
+    pada total;
+}
+
+ese grade(n) {
+    ti (n >= 100) { pada "big"; }
+    bibẹkọ { pada "small"; }
+}
+
+ese report(list) -> effects(Impure) {
+    ayanmo total = sum(list);
+    Irosu.fo(TITLE);
+    Irosu.fo("Total: " + total);
+    Irosu.fo("Grade: " + grade(total));
+    ewo total > 0, "the sum is positive";
+}
+
+report(nums);
+Irosu.fo("First key: " + tag["first"]);

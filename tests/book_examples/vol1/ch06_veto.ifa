@@ -1,0 +1,9 @@
+# expect-exit: 1
+# Book: Vol I, Ch 6 — step 0, governance first. Babalawo rejects this
+# file before anything executes: greet calls Irosu.fo (Impure) without
+# declaring -> effects(Impure), so stdout stays empty.
+ese greet() {
+    Irosu.fo("this never prints");
+}
+Irosu.fo("before the call");
+greet();

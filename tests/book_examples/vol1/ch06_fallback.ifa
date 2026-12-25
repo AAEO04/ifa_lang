@@ -1,0 +1,8 @@
+# expect: no file
+# Book: Vol I, Ch 6 — step 5: Okanran.gbiyanju turns a failing read into
+# a value, substituting the default when the operation errors.
+ayanmo content = Okanran.gbiyanju(
+    ese() { pada Odi.ka("no_such_file.txt"); },
+    "no file"
+);
+Irosu.fo(content);

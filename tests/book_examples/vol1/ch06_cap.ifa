@@ -1,0 +1,8 @@
+# expect: about to write
+# expect-exit: 1
+# Book: Vol I, Ch 6 — step 6, runtime governance. The default capability
+# set grants stdio plus read access to the program's own directory, so
+# Odi.ko is denied at the call site and the process exits 1.
+Irosu.fo("about to write");
+Odi.ko("tour_out.txt", "should not appear");
+Irosu.fo("this line never runs");

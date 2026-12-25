@@ -1,0 +1,8 @@
+# expect: first odu
+# Book: Vol I, Ch 6 — step 3: yan (match) chooses an arm by pattern;
+# the wildcard arm catches everything else.
+yan ("ogbe") {
+    "ogbe" => Irosu.fo("first odu");
+    "oyeku" => Irosu.fo("second odu");
+    _ => Irosu.fo("something else");
+}

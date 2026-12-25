@@ -26,43 +26,55 @@
         </header>
 
         <div class="warning" style="border-left-color: var(--warning-color);">
-            <div class="warning-title">Ewo implementation is partial</div>
-            <p style="margin: 0;">The parser handles <code>ewo</code> / <code>assert</code> / <code>taboo</code> statements, and the compiler compiles the condition expression. However, no runtime assertion opcode exists yet — the condition is evaluated but not enforced at the bytecode level.</p>
+            <div class="warning-title">Verified against Ifá-Lang 1.3.1</div>
+            <p style="margin: 0;">The parser accepts <code>ewo</code> / <code>&#7865;&#768;w&#7885;&#768;</code> /
+                <code>assert</code> / <code>verify</code> assertions (<code>grammar.pest:167-169</code>), and the
+                compiler emits a real runtime check: the condition is evaluated, and on failure the message (default
+                <code>"Assertion failed (Ewo)"</code>) is pushed and thrown
+                (<code>crates/ifa-compiler/src/lib.rs:1052-1068</code>). <code>ifa run</code> reports
+                <code>Runtime error: User error: Str("…")</code> with a backtrace and exits <code>1</code>
+                (<code>crates/ifa-cli/src/main.rs:2001-2002</code>).</p>
         </div>
 
         <h2>What is Ewo?</h2>
-        <p><strong>&#7864;&#768;w&#7901;&#768;</strong> (Yoruba: "taboo/prohibition") defines runtime constraints that must be satisfied. If an &#7864;&#768;w&#7901;&#768; is violated, the program panics with a clear error message. Think of them as spiritual guardrails for your code.</p>
+        <p><strong>&#7864;&#768;w&#7901;&#768;</strong> (Yoruba: "taboo/prohibition") defines runtime constraints that must be satisfied. If an &#7864;&#768;w&#7901;&#768; is violated, the program stops with a runtime error. Think of them as guardrails for your code.</p>
 
         <div class="warning">
-            <div class="warning-title">Taboo Violations = Program Panic</div>
-            <p style="margin: 0;">Unlike soft assertions, Ewo violations are fatal. Use them for invariants that must NEVER be broken.</p>
+            <div class="warning-title">Taboo Violations = Program Stop (exit 1)</div>
+            <p style="margin: 0;">An uncaught Ewo violation is fatal: the process exits <code>1</code> and shell
+                scripts or CI fail. Wrap the assertion in <code>gbiyanju { … } gba (e) { … }</code> to catch the
+                message as a string and continue. Use them for invariants that must NEVER be broken.</p>
         </div>
 
         <h2>Basic Syntax</h2>
         <div class="method">
             <h3>ewo condition;</h3>
-            <p>Assert that a condition is true. Panics if false.</p>
+            <p>Assert that a condition is true. If false, the default message
+                <code>"Assertion failed (Ewo)"</code> is thrown and the process exits <code>1</code>.</p>
             <pre><code>// Simple assertion
 ayanmo age = 25;
 ewo age >= 0;  // OK
 
 ayanmo balance = -100;
-ewo balance >= 0;  // PANIC: Taboo violated!</code></pre>
+ewo balance >= 0;  // fails: Runtime error: User error: Str("Assertion failed (Ewo)")</code></pre>
         </div>
 
         <div class="method">
             <h3>ewo condition, "message";</h3>
-            <p>Assert with a custom error message.</p>
+            <p>Assert with a custom error message; the string becomes the runtime error's payload.</p>
             <pre><code>ayanmo users = [];
 ewo Ogunda.iw&#7901;n(users) > 0, "User list cannot be empty";
 
-// If empty: PANIC: Taboo violated: User list cannot be empty</code></pre>
+// If empty: Runtime error: User error: Str("User list cannot be empty"), exit 1</code></pre>
         </div>
 
-        <h2>English Alias</h2>
+        <h2>English Aliases</h2>
         <div class="method">
             <h3>assert condition, "message";</h3>
-            <p>English alias for <code>ewo</code>.</p>
+            <p><code>assert</code> and <code>verify</code> are English aliases for <code>ewo</code>; the diacritic
+                spelling <code>&#7865;&#768;w&#7885;&#768;</code> is also accepted
+                (<code>grammar.pest:169</code>). <code>taboo</code> is <em>not</em> an assertion alias — it starts a
+                taboo declaration (<code>grammar.pest:163-165</code>).</p>
             <pre><code>// Both are equivalent:
 ewo x > 0, "x must be positive";
 assert x > 0, "x must be positive";</code></pre>
@@ -98,6 +110,21 @@ nigba (i < 100) {
     // ... loop body
     i = i + 1;
 }</code></pre>
+        </div>
+
+        <h2>Catching a Failed Assertion</h2>
+        <div class="method">
+            <h3>gbiyanju / gba</h3>
+            <p>A failed <code>ewo</code> throws a user error, so a <code>gbiyanju</code> block catches it and binds
+                the message string to the catch variable; execution then continues after the block and the program
+                exits 0.</p>
+            <pre><code>gbiyanju {
+    ewo 1 > 2, "caught by gba";
+    Irosu.fo("not reached");
+} gba (e) {
+    Irosu.fo(e);  // prints: caught by gba
+}
+Irosu.fo("after");  // prints: after</code></pre>
         </div>
 
         <div class="method">
@@ -138,7 +165,7 @@ nigba (i < 100) {
         </table>
 
         <h2>Cultural Context</h2>
-        <p>In Yoruba tradition, &#7864;&#768;w&#7901;&#768; are sacred prohibitions — things that must never be done. Breaking an &#7864;&#768;w&#7901;&#768; brings spiritual consequences. In If&aacute;-Lang, breaking an &#7864;&#768;w&#7901;&#768; brings <em>program termination</em>. Both serve the same purpose: enforcing boundaries that maintain harmony and correctness.</p>
+        <p>In Yoruba tradition, &#7864;&#768;w&#7901;&#768; are sacred prohibitions — things that must never be done. Breaking an &#7864;&#768;w&#7901;&#768; brings spiritual consequences. In If&aacute;-Lang, an uncaught &#7864;&#768;w&#7901;&#768; violation throws a runtime error and exits <code>1</code> — a hard boundary in code.</p>
 
         <footer class="doc-footer">
             <p><a href="ebo.html">Ebo (Resource Lifecycle)</a> · <a href="../api/api.html">API Reference</a></p>

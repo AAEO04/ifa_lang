@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>6. The 20-minute tour — The Ifá-Lang Book</title>
+    <meta name="description" content="A 20-minute guided tour of Ifá-Lang that starts with governance: the Babalawo analyzer's veto, then values, functions and effects, control flow, collections, errors and runtime capabilities — every listing an executable fixture.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+        .steps { counter-reset: step -1; list-style: none; padding-left: 0; }
+        .steps li { padding: 0.35rem 0 0.35rem 2.4rem; position: relative; border-bottom: 1px solid var(--border); }
+        .steps li::before { counter-increment: step; content: counter(step); position: absolute; left: 0; top: 0.35rem; color: var(--amber); font-weight: 600; min-width: 1.6rem; text-align: right; padding-right: 0.6rem; border-right: 1px solid var(--border); }
+        .steps .min { color: var(--text-dim); font-size: 0.75rem; float: right; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">tour.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>6. The 20-minute tour</h1>
+                <p class="subtitle">Governance first: watch the analyzer say no, then build one small program in six steps</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All five listings are
+                fixtures under <code>tests/book_examples/vol1/</code>; their stdout and exit codes are compared
+                byte-for-byte in CI, and every terminal session below is the real interleaved output of
+                <code>ifa run</code> / <code>ifa check</code>. The <strong>▶ Run</strong> buttons execute the same
+                source in your browser (WASM) — an extra affordance, not the verified expectation.
+            </div>
+
+            <h2 class="section-header">6.1 How to take this tour</h2>
+            <p>This chapter is one small program — an <em>Odù Tally</em> — grown in six steps. It assumes you have
+                read <a href="ch05-hello-world.html">chapter 5</a> (how to run a file and where output goes) and have
+                <a href="ch04-development-environment.html">chapter 4</a>'s daily loop open
+                (<code>ifa check</code>, <code>ifa run</code>). It does <em>not</em> assume you know what an effect
+                or a capability is — you will meet both here, in the order the language imposes them:</p>
+            <ol class="steps">
+                <li><span class="min">~4 min</span><strong>The veto.</strong> Governance first: a program the
+                    Babalawo analyzer refuses to run, and why.</li>
+                <li><span class="min">~2 min</span><strong>Values and variables.</strong> <code>const</code>,
+                    <code>ayanmo</code>, lists and maps.</li>
+                <li><span class="min">~4 min</span><strong>Functions and effects.</strong> <code>ese</code>,
+                    <code>pada</code>, and the declaration the analyzer demands.</li>
+                <li><span class="min">~3 min</span><strong>Control flow.</strong> <code>ti</code>/<code>bibẹkọ</code>,
+                    <code>fun … in</code>, <code>yan</code> (match).</li>
+                <li><span class="min">~2 min</span><strong>Collections.</strong> Lists, maps, indexing.</li>
+                <li><span class="min">~3 min</span><strong>Errors.</strong> <code>ewo</code> assertions and
+                    <code>gbiyanju</code> fallbacks.</li>
+                <li><span class="min">~3 min</span><strong>Runtime governance.</strong> Capabilities: what the
+                    sandbox denies while your program runs.</li>
+            </ol>
+            <p>Twenty minutes later you will have seen every mechanism that keeps Ifá-Lang programs honest, and the
+                complete program with its verified output.</p>
+
+            <h2 class="section-header">6.2 Step 0 — the veto (governance first)</h2>
+            <p>Most language tours start with <code>hello, world</code>. This one starts with a program that never
+                runs. Here is the entire fixture, <code>#</code> directives included — the report below cites its
+                line numbers:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_veto.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 6 — step 0, governance first. Babalawo rejects this
+# file before anything executes: greet calls Irosu.fo (Impure) without
+# declaring -> effects(Impure), so stdout stays empty.
+ese greet() {
+    Irosu.fo("this never prints");
+}
+Irosu.fo("before the call");
+greet();</code></pre>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch06_veto.ifa</p>
+
+            <p>Run it:</p>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch06_veto.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch06_veto.ifa
+
+Parsed 3 statements
+---
+
+babalawo:
+
+error (Ibi)[Ọ̀kànràn] ch06_veto.ifa:5:1
+  Function is missing effect declaration Impure for call at ch06_veto.ifa:6:5
+  Wisdom: Handle your exceptions. Errors are teachers.
+
+1 error, 0 warnings. Àṣẹ!
+
+❌ Babalawo rejected ch06_veto.ifa: 1 error(s) found. Ìdájọ́ (Judgment) invoked. Àṣẹ!</code>
+            </div>
+            <p>Three things to notice:</p>
+            <ul>
+                <li><strong>Exit code 1, stdout completely empty.</strong> The top-level
+                    <code>Irosu.fo("before the call")</code> never executed. Babalawo — the static analyzer — runs
+                    between parsing and execution, and a rejection stops the process <em>before</em> any statement
+                    runs (<span class="source">main.rs:2141-2143</span>).</li>
+                <li><strong>The charge.</strong> <code>greet</code> is a named function that calls
+                    <code>Irosu.fo</code>, which carries the <code>Impure</code> effect, without declaring
+                    <code>-&gt; effects(Impure)</code>. The analyzer tracks effects through calls: a named function
+                    must declare the effects it performs (<span class="source">effects.rs:69-73</span> —
+                    <code>Impure</code> subsumes every other effect; the six accepted names are
+                    <code>Pure | Async | Network | FileIO | State | Impure</code>,
+                    <span class="source">parser.rs:594-600</span>). Pure callees need no declaration.</li>
+                <li><strong>The same check in CI form.</strong> <code>ifa check</code> runs parse + analysis and
+                    nothing else:</li>
+            </ul>
+            <div class="output">
+                <div class="output-label">$ ifa check ch06_veto.ifa</div>
+                <code>🔍 Checking syntax of ch06_veto.ifa...
+babalawo:
+
+error (Ibi)[Ọ̀kànràn] ch06_veto.ifa:5:1
+  Function is missing effect declaration Impure for call at ch06_veto.ifa:6:5
+  Wisdom: Handle your exceptions. Errors are teachers.
+
+1 error, 0 warnings. Àṣẹ!
+
+❌ Babalawo rejected ch06_veto.ifa: 1 error(s) found. Ìdájọ́ (Judgment) invoked. Àṣẹ!</code>
+            </div>
+            <p>That is the first governance gate: <strong>code that hides what it does does not run</strong>. The
+                vocabulary is small — <code>-&gt; effects(Impure)</code> with parentheses is mandatory syntax
+                (<span class="source">grammar.pest:135</span>) — and step 2 puts it to work. (Why care? See
+                <a href="ch01-introduction.html">chapter 1</a>, deny by default; the full analysis story is
+                <a href="ch04-development-environment.html">§4.6</a>.)</p>
+
+            <h2 class="section-header">6.3 Step 1 — values and variables</h2>
+            <p>Here is the head of the tour program — these four lines are part of the
+                <code>ch06_tour</code> fixture run at the end of this chapter:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_tour.ifa (head)</span></div>
+                <pre><code>const TITLE = "Odù Tally";
+
+ayanmo nums = [4, 8, 15, 16, 23, 42];
+ayanmo tag = {"first": "ogbe", "second": "oyeku"};</code></pre>
+            </div>
+
+            <ul>
+                <li><code>const TITLE = …;</code> declares a constant — <code>const</code> is the English spelling;
+                    the Yoruba aliases are <code>loruko</code>, <code>ka</code> and <code>ayanfe</code>
+                    (<span class="source">grammar.pest:106</span>).</li>
+                <li><code>ayanmo</code> declares a mutable variable (<code>let</code>/<code>var</code> are accepted
+                    too — <span class="source">grammar.pest:352</span>).</li>
+                <li>String, integer and boolean literals; UTF-8 text is first-class, so
+                    <code>"Odù Tally"</code> is just a string.</li>
+                <li><code>[ … ]</code> is a list literal; <code>{ … }</code> with quoted keys is a map literal
+                    (<span class="source">grammar.pest:304</span>). Map keys are strings — that matters in step 4.</li>
+            </ul>
+            <p>Nothing prints yet. Variables only earn their keep once functions start moving them around.</p>
+
+            <h2 class="section-header">6.4 Step 2 — functions and effects</h2>
+            <p>Functions are declared with <code>ese</code> (<span class="source">grammar.pest:355</span>) and return
+                with <code>pada</code> (<span class="source">grammar.pest:361</span>). The tour has three. First, a
+                pure one — it only touches its arguments, so it declares nothing:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_tour.ifa (sum)</span></div>
+                <pre><code>ese sum(list) {
+    ayanmo total = 0;
+    fun n in list {
+        total = total + n;
+    }
+    pada total;
+}</code></pre>
+            </div>
+
+            <p>Second, the function that would have drawn step 0's charge — now declared:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_tour.ifa (report)</span></div>
+                <pre><code>ese report(list) -> effects(Impure) {
+    ayanmo total = sum(list);
+    Irosu.fo(TITLE);
+    Irosu.fo("Total: " + total);
+    Irosu.fo("Grade: " + grade(total));
+    ewo total > 0, "the sum is positive";
+}</code></pre>
+            </div>
+
+            <table class="field-table">
+                <tr><th>Rule</th><th>Detail</th><th>Source</th></tr>
+                <tr><td>Declare what you perform</td><td>A named function calling a method that carries
+                    <code>Impure</code>, <code>Async</code>, <code>Network</code>, <code>FileIO</code> or
+                    <code>State</code> must declare it in <code>-&gt; effects(...)</code>; parentheses required</td>
+                    <td class="source">parser.rs:594-600 · grammar.pest:135</td></tr>
+                <tr><td><code>Impure</code> subsumes</td><td>Declaring <code>Impure</code> covers all other effects —
+                    that is what <code>report</code> does; narrower declarations (<code>effects(Network)</code>) exist
+                    when you want the analyzer to hold you to less</td><td class="source">effects.rs:69-73</td></tr>
+                <tr><td>Pure callees are free</td><td>Calling <code>sum</code> needs no declaration — it declares
+                    nothing itself</td><td class="source">effects.rs:69-73</td></tr>
+                <tr><td>Top level is unchecked</td><td>The check applies to function bodies; every top-level
+                    <code>Irosu.fo</code> in this chapter's fixtures runs without a declaration</td>
+                    <td class="source">observed in all five fixtures</td></tr>
+            </table>
+
+            <p>Effect declarations are governance metadata, not ceremony: they are how the analyzer can prove a
+                function's blast radius <em>before</em> it ever runs — later chapters build on them (networking in
+                chapter 25, capabilities in step 6 below).</p>
+
+            <h2 class="section-header">6.5 Step 3 — control flow</h2>
+            <p>Conditionals spell <code>ti</code> / <code>bibẹkọ</code> (or <code>if</code> / <code>else</code>;
+                <span class="source">grammar.pest:356-357</span>, <code>if_stmt</code> at <span class="source">:142</span>).
+                The tour's <code>grade</code> function:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_tour.ifa (grade)</span></div>
+                <pre><code>ese grade(n) {
+    ti (n >= 100) { pada "big"; }
+    bibẹkọ { pada "small"; }
+}</code></pre>
+            </div>
+
+            <p>Loops spell <code>fun … in …</code> (<span class="source">grammar.pest:359-360</span>,
+                <code>for_stmt</code> at <span class="source">:152</span>) — you saw it in <code>sum</code> above.
+                Note the block statements take <strong>no semicolon after the closing brace</strong>; only simple
+                statements like <code>pada …;</code> carry <code>;</code>.</p>
+
+            <p>Pattern matching spells <code>yan</code> (<span class="source">grammar.pest:365</span>,
+                <code>match_stmt</code> at <span class="source">:187-189</span>). This fixture is standalone:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_match.ifa</span></div>
+                <pre><code>yan ("ogbe") {
+    "ogbe" => Irosu.fo("first odu");
+    "oyeku" => Irosu.fo("second odu");
+    _ => Irosu.fo("something else");
+}</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch06_match.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch06_match.ifa
+
+Parsed 1 statements
+---
+
+first odu
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch06_match.ifa — arms are statements terminated by
+                <code>;</code>; patterns can be literals, ranges (<code>80..89</code>), lists, variants,
+                <code>Ire</code>/<code>Ibi</code> results, or the <code>_</code> wildcard. The full treatment of
+                match is chapter 12.</p>
+
+            <h2 class="section-header">6.6 Step 4 — collections</h2>
+            <p>The tour already carries both collection types. A list is ordered and growable; a map is keyed —
+                and keys are strings:</p>
+            <ul>
+                <li><code>nums = [4, 8, 15, 16, 23, 42]</code> — iterate it with <code>fun n in nums { … }</code>
+                    (step 3).</li>
+                <li><code>tag = {"first": "ogbe", …}</code> — read it with brackets:
+                    <code>tag["first"]</code> evaluates to <code>"ogbe"</code>, which is exactly how the tour prints
+                    its last line: <code>Irosu.fo("First key: " + tag["first"]);</code></li>
+                <li>String concatenation with <code>+</code> coerces numbers: <code>"Total: " + total</code> prints
+                    <code>Total: 108</code> (verified in §6.9).</li>
+            </ul>
+            <p>Neither list nor map is printed whole here on purpose — <code>Irosu.fo</code> renders a map as
+                <code>{Map}</code> and a list as <code>[List]</code>; iterate or index first. The collection methods
+                live in the <strong>Ogunda</strong> domain (<a href="../../getting-started/domains.html">domain
+                reference</a>), and chapter 15 has the full treatment.</p>
+
+            <h2 class="section-header">6.7 Step 5 — errors</h2>
+            <p>Two mechanisms, both already inside the tour. First, assertions — <code>ewo</code> takes an
+                expression and an optional message (<span class="source">grammar.pest:168</span>); the tour's
+                <code>report</code> ends with:</p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_tour.ifa (assertion)</span></div>
+                <pre><code>ewo total > 0, "the sum is positive";</code></pre>
+            </div>
+            <p>The fixture's exit code 0 proves the assertion held. If <code>ewo</code> fails, the condition's
+                message — or <code>"Assertion failed (Ewo)"</code> when none was given — is thrown as a user
+                error (<span class="source">ifa-compiler/src/lib.rs:1052-1068</span> emits <code>OpCode::Throw</code>;
+                <span class="source">ifa-vm/src/vm.rs:3987-3990</span> raises <code>UserError</code>). Output already
+                printed stays on stdout, <code>ifa run</code> prints <code>Runtime error: User error: …</code> and a
+                backtrace to stderr, and the process exits <code>1</code>
+                (<span class="source">main.rs:2001-2002</span>) — so a failed assertion fails a shell script or CI
+                run. A <code>gbiyanju { … } gba (e) { … }</code> block can deliberately catch it, with <code>e</code>
+                bound to the message string, and then execution continues normally. The harness in §6.11 compares
+                stdout and exit code exactly.</p>
+
+            <p>Second, fallible operations become <em>values</em>. <code>Okanran.gbiyanju(fn, default)</code> calls
+                <code>fn</code> and substitutes <code>default</code> if it errors
+                (<span class="source">vm_registry.rs:3180-3191</span>):</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_fallback.ifa</span></div>
+                <pre><code>ayanmo content = Okanran.gbiyanju(
+    ese() { pada Odi.ka("no_such_file.txt"); },
+    "no file"
+);
+Irosu.fo(content);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch06_fallback.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch06_fallback.ifa
+
+Parsed 2 statements
+---
+
+no file
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch06_fallback.ifa — the read fails, the default
+                wins, the program continues.</p>
+            <p>There is also a statement form — <code>gbiyanju { … } gba (e) { … } nipari { … }</code>
+                (try / catch / finally; <span class="source">grammar.pest:224-229</span>) — for when you want a
+                block instead of a value. Chapter 18 covers the full error model.</p>
+
+            <h2 class="section-header">6.8 Step 6 — runtime governance: capabilities</h2>
+            <p>The analyzer is the first gate; the sandbox is the second. The default capability set grants
+                <strong>stdio</strong> and <strong>read access to the program's own directory</strong> — nothing
+                else (<span class="source">main.rs:2046, 2049-2055</span>). Writing is not on that list. The last
+                fixture, complete file:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_cap.ifa</span></div>
+                <pre><code># expect: about to write
+# expect-exit: 1
+# Book: Vol I, Ch 6 — step 6, runtime governance. The default capability
+# set grants stdio plus read access to the program's own directory, so
+# Odi.ko is denied at the call site and the process exits 1.
+Irosu.fo("about to write");
+Odi.ko("tour_out.txt", "should not appear");
+Irosu.fo("this line never runs");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch06_cap.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch06_cap.ifa
+
+Parsed 3 statements
+---
+
+about to write
+
+---
+Runtime error: Permission denied: Odi.ko needs the `write` capability (grant via --allow-* flags; ifa.toml [capabilities] acts as a ceiling) [at ch06_cap.ifa:7]
+Backtrace:
+  at <main> (ch06_cap.ifa:7)</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch06_cap.ifa — stdout stops at line 6, the process
+                exits 1, and no file was created.</p>
+            <p>Compare the two gates:</p>
+            <table class="field-table">
+                <tr><th>Gate</th><th>When</th><th>Enforces</th><th>On violation</th></tr>
+                <tr><td>Babalawo</td><td>before execution (static)</td><td>effects, types, structure</td>
+                    <td>exit 1, <em>nothing</em> runs</td></tr>
+                <tr><td>Capabilities</td><td>at the call site (runtime)</td><td>what the sandbox allows: files,
+                    network, environment, time, random…</td><td><code>Runtime error: Permission denied…</code>,
+                    exit 1</td></tr>
+            </table>
+            <p>For local experiments <code>--allow-all</code> lifts the runtime gate (the CLI warns you it is doing
+                so); in production you grant narrowly via <code>ifa.toml [capabilities]</code>, which acts as a
+                ceiling no flag can exceed. Chapter 1 has the philosophy; chapter 23 has the mechanics.</p>
+
+            <h2 class="section-header">6.9 The complete program</h2>
+            <p>Everything above, assembled — the full fixture:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch06_tour.ifa</span></div>
+                <pre><code>// ch06_tour.ifa — the 20-minute tour in one listing
+const TITLE = "Odù Tally";
+
+ayanmo nums = [4, 8, 15, 16, 23, 42];
+ayanmo tag = {"first": "ogbe", "second": "oyeku"};
+
+ese sum(list) {
+    ayanmo total = 0;
+    fun n in list {
+        total = total + n;
+    }
+    pada total;
+}
+
+ese grade(n) {
+    ti (n >= 100) { pada "big"; }
+    bibẹkọ { pada "small"; }
+}
+
+ese report(list) -> effects(Impure) {
+    ayanmo total = sum(list);
+    Irosu.fo(TITLE);
+    Irosu.fo("Total: " + total);
+    Irosu.fo("Grade: " + grade(total));
+    ewo total > 0, "the sum is positive";
+}
+
+report(nums);
+Irosu.fo("First key: " + tag["first"]);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch06_tour.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch06_tour.ifa
+
+Parsed 8 statements
+---
+
+Odù Tally
+Total: 108
+Grade: big
+First key: ogbe
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch06_tour.ifa — and it passes the gate that rejected
+                step 0:</p>
+            <div class="output">
+                <div class="output-label">$ ifa check ch06_tour.ifa</div>
+                <code>🔍 Checking syntax of ch06_tour.ifa...
+✅ No syntax or static analysis errors found in ch06_tour.ifa</code>
+            </div>
+
+            <h2 class="section-header">6.10 Where the tour goes next</h2>
+            <table class="field-table">
+                <tr><th>You saw</th><th>Deep dive</th></tr>
+                <tr><td>the veto, effects declarations</td><td>ch 4 §4.6 (analyzer), ch 18 (error model),
+                    ch 13 (functions)</td></tr>
+                <tr><td><code>const</code>, <code>ayanmo</code>, literals</td><td>ch 7 (lexical structure), ch 8
+                    (variables), ch 9 (types)</td></tr>
+                <tr><td><code>ti</code>, <code>fun … in</code>, <code>yan</code></td><td>ch 12 (control flow and
+                    pattern matching)</td></tr>
+                <tr><td>lists, maps, indexing</td><td>ch 15 (collections)</td></tr>
+                <tr><td><code>ewo</code>, <code>gbiyanju</code></td><td>ch 18 (Ire, Ibi and Iwa Pele)</td></tr>
+                <tr><td>capabilities, <code>--allow-all</code></td><td>ch 23 (files, OS and capabilities)</td></tr>
+                <tr><td>one file, top-level statements</td><td>ch 21 (modules and imports), ch 24 (concurrency)</td></tr>
+            </table>
+
+            <h2 class="section-header">6.11 How this chapter stays honest</h2>
+            <p>All five listings are executable fixtures. The <code>book_examples</code> test target discovers every
+                <code>.ifa</code> file under <code>tests/book_examples/</code>, runs each through the real
+                <code>ifa run</code> binary with no flags, and compares stdout <em>exactly</em> against the
+                <code># expect:</code> lines and the exit code against <code># expect-exit:</code>
+                (<span class="source">book_examples.rs:9-11, 40-46, 87-150</span>). A fixture with no directives is
+                a helper and is skipped. If a future release changes any output or exit code on this page, the book
+                build fails.</p>
+
+            <div class="chapter-nav">
+                <a href="ch05-hello-world.html">← 5. Your first program</a>
+                <span style="color: var(--text-dim);">7. Lexical structure (planned)</span>
+            </div>
+
+            <footer class="book-meta">
+                <p><strong>Sources for this chapter:</strong> crates/ifa-parser/src/grammar.pest:135,142,152,168,187-189,224-229,304,352,355-357,359-361,365 ·
+                    crates/ifa-babalawo/src/effects.rs:69-73 · crates/ifa-parser/src/parser.rs:594-600 ·
+                    crates/ifa-cli/src/main.rs:2001-2002,2046,2049-2055,2141-2143 ·
+                    crates/ifa-compiler/src/lib.rs:1052-1068 · crates/ifa-vm/src/vm.rs:3987-3990 ·
+                    crates/ifa-std/src/vm_registry.rs:3180-3191 ·
+                    crates/ifa-cli/tests/book_examples.rs:9-11,40-46,87-150</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> ·
+                    examples: <code>tests/book_examples/vol1/ch06_veto.ifa</code>,
+                    <code>ch06_tour.ifa</code>, <code>ch06_match.ifa</code>,
+                    <code>ch06_fallback.ifa</code>, <code>ch06_cap.ifa</code> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>
