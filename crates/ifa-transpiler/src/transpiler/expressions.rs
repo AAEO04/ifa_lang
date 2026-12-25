@@ -106,10 +106,22 @@ impl RustTranspiler {
                 match op {
                     BinaryOperator::Eq => format!("IfaValue::Bool({} == {})", l, r),
                     BinaryOperator::NotEq => format!("IfaValue::Bool({} != {})", l, r),
-                    BinaryOperator::Lt => format!("IfaValue::Bool({} < {})", l, r),
-                    BinaryOperator::LtEq => format!("IfaValue::Bool({} <= {})", l, r),
-                    BinaryOperator::Gt => format!("IfaValue::Bool({} > {})", l, r),
-                    BinaryOperator::GtEq => format!("IfaValue::Bool({} >= {})", l, r),
+                    BinaryOperator::Lt => format!(
+                        "IfaValue::Bool({}.checked_cmp(&{}) == std::cmp::Ordering::Less)",
+                        l, r
+                    ),
+                    BinaryOperator::LtEq => format!(
+                        "IfaValue::Bool({}.checked_cmp(&{}) != std::cmp::Ordering::Greater)",
+                        l, r
+                    ),
+                    BinaryOperator::Gt => format!(
+                        "IfaValue::Bool({}.checked_cmp(&{}) == std::cmp::Ordering::Greater)",
+                        l, r
+                    ),
+                    BinaryOperator::GtEq => format!(
+                        "IfaValue::Bool({}.checked_cmp(&{}) != std::cmp::Ordering::Less)",
+                        l, r
+                    ),
                     BinaryOperator::And => {
                         format!(
                             "({{ let __ifa_l = {}; if !__ifa_l.is_truthy() {{ __ifa_l }} else {{ {} }} }})",
@@ -229,7 +241,15 @@ impl RustTranspiler {
                     }
                 }
 
-                format!("{}({})", name, args_str.join(", "))
+                if self.fn_signatures.contains_key(name) {
+                    format!("{}({})", self.mangle_identifier(name), args_str.join(", "))
+                } else {
+                    let callee = self.transpile_expression(&Expression {
+                        kind: ExprKind::Identifier(name.clone()),
+                        span: Span::default(),
+                    });
+                    format!("({}).call_fn(vec![{}])", callee, args_str.join(", "))
+                }
             }
 
             ExprKind::Await(expr) => {
@@ -332,18 +352,24 @@ impl RustTranspiler {
             }
 
             ExprKind::Lambda { params, body } => {
-                let params_str: Vec<String> = params
-                    .iter()
-                    .map(|p| format!("{}: IfaValue", p.name))
-                    .collect();
+                let mut param_bindings = String::new();
+                for (idx, p) in params.iter().enumerate() {
+                    param_bindings.push_str(&format!(
+                        "let mut {} = __args.get({}).cloned().unwrap_or(IfaValue::Nil); ",
+                        self.mangle_identifier(&p.name),
+                        idx
+                    ));
+                }
+                self.fn_depth += 1;
                 let mut inner = String::new();
                 for s in body {
                     inner.push_str(&self.transpile_statement(s));
                     inner.push('\n');
                 }
+                self.fn_depth -= 1;
                 format!(
-                    "(|{}| -> IfaValue {{ {}; IfaValue::Nil }})",
-                    params_str.join(", "),
+                    "IfaValue::Fn(std::sync::Arc::new(move |__args: Vec<IfaValue>| -> IfaValue {{ {}{}; IfaValue::Nil }}))",
+                    param_bindings,
                     inner.trim()
                 )
             }

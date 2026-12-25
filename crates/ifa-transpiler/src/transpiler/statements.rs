@@ -167,7 +167,7 @@ use std::collections::BTreeMap;
 {uses}
 {module_defs}
 /// Ifá Value type for dynamic typing
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum IfaValue {{
     Int(i64),
     Float(f64),
@@ -177,9 +177,29 @@ pub enum IfaValue {{
     Map(BTreeMap<String, IfaValue>),
     Ptr {{ epoch_id: u32, offset: u32 }},
     Resource(u64),
+    Fn(std::sync::Arc<dyn Fn(Vec<IfaValue>) -> IfaValue + Send + Sync>),
     Ire(Box<IfaValue>),
     Ibi(Box<IfaValue>),
     Nil,
+}}
+
+impl std::fmt::Debug for IfaValue {{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{
+        match self {{
+            IfaValue::Int(v) => f.debug_tuple("Int").field(v).finish(),
+            IfaValue::Float(v) => f.debug_tuple("Float").field(v).finish(),
+            IfaValue::Str(v) => f.debug_tuple("Str").field(v).finish(),
+            IfaValue::Bool(v) => f.debug_tuple("Bool").field(v).finish(),
+            IfaValue::List(v) => f.debug_tuple("List").field(v).finish(),
+            IfaValue::Map(v) => f.debug_tuple("Map").field(v).finish(),
+            IfaValue::Ptr {{ epoch_id, offset }} => f.debug_struct("Ptr").field("epoch_id", epoch_id).field("offset", offset).finish(),
+            IfaValue::Resource(v) => f.debug_tuple("Resource").field(v).finish(),
+            IfaValue::Fn(_) => f.write_str("Fn(<closure>)"),
+            IfaValue::Ire(v) => f.debug_tuple("Ire").field(v).finish(),
+            IfaValue::Ibi(v) => f.debug_tuple("Ibi").field(v).finish(),
+            IfaValue::Nil => f.write_str("Nil"),
+        }}
+    }}
 }}
 
 impl PartialEq for IfaValue {{
@@ -193,6 +213,7 @@ impl PartialEq for IfaValue {{
             (IfaValue::Map(a), IfaValue::Map(b)) => a == b,
             (IfaValue::Ptr {{ epoch_id: e1, offset: o1 }}, IfaValue::Ptr {{ epoch_id: e2, offset: o2 }}) => e1 == e2 && o1 == o2,
             (IfaValue::Resource(a), IfaValue::Resource(b)) => a == b,
+            (IfaValue::Fn(a), IfaValue::Fn(b)) => std::sync::Arc::ptr_eq(a, b),
             (IfaValue::Ire(a), IfaValue::Ire(b)) => a == b,
             (IfaValue::Ibi(a), IfaValue::Ibi(b)) => a == b,
             (IfaValue::Nil, IfaValue::Nil) => true,
@@ -224,6 +245,7 @@ impl std::fmt::Display for IfaValue {{
             IfaValue::Map(m) => write!(f, "{{:?}}", m),
             IfaValue::Ptr {{ epoch_id, offset }} => write!(f, "<ptr:{{}}:{{}}>", epoch_id, offset),
             IfaValue::Resource(id) => write!(f, "<resource:{{}}>", id),
+            IfaValue::Fn(_) => write!(f, "<fn>"),
             IfaValue::Ire(v) => write!(f, "Ire({{}})", v),
             IfaValue::Ibi(v) => write!(f, "Ibi({{}})", v),
         }}
@@ -242,10 +264,24 @@ impl IfaValue {{
             IfaValue::Map(m) => !m.is_empty(),
             IfaValue::Ptr {{ .. }} => true,
             IfaValue::Resource(_) => true,
+            IfaValue::Fn(_) => true,
             IfaValue::Ire(_) => true,
             IfaValue::Ibi(_) => false,
             IfaValue::Nil => false,
         }}
+    }}
+
+    pub fn call_fn(&self, args: Vec<IfaValue>) -> IfaValue {{
+        match self {{
+            IfaValue::Fn(f) => f(args),
+            _ => panic!("Cannot call non-function value: {{:?}}", self),
+        }}
+    }}
+
+    pub fn checked_cmp(&self, other: &Self) -> std::cmp::Ordering {{
+        self.partial_cmp(other).unwrap_or_else(|| {{
+            std::panic::panic_any(IfaValue::Str("TypeError: incompatible comparison".to_string()))
+        }})
     }}
 
     pub fn as_int(&self) -> i64 {{
@@ -349,8 +385,8 @@ impl std::ops::Div for IfaValue {{
     type Output = Self;
     fn div(self, other: Self) -> Self {{
         match (self, other) {{
-            (IfaValue::Int(a), IfaValue::Int(b)) => if b != 0 {{ IfaValue::Float(a as f64 / b as f64) }} else {{ IfaValue::Nil }},
-            (IfaValue::Float(a), IfaValue::Float(b)) => if b != 0.0 {{ IfaValue::Float(a / b) }} else {{ IfaValue::Nil }},
+            (IfaValue::Int(a), IfaValue::Int(b)) => if b != 0 {{ IfaValue::Float(a as f64 / b as f64) }} else {{ std::panic::panic_any(IfaValue::Str("DivisionByZero".to_string())) }},
+            (IfaValue::Float(a), IfaValue::Float(b)) => if b != 0.0 {{ IfaValue::Float(a / b) }} else {{ std::panic::panic_any(IfaValue::Str("DivisionByZero".to_string())) }},
             _ => IfaValue::Nil,
         }}
     }}
@@ -799,10 +835,20 @@ fn __opon_load(ptr: IfaValue) -> IfaValue {{
             }
 
             Statement::Return { value, .. } => {
-                if let Some(v) = value {
-                    format!("{}return {};", indent, self.transpile_expression(v))
+                if self.fn_depth > 0 {
+                    if let Some(v) = value {
+                        format!("{}return {};", indent, self.transpile_expression(v))
+                    } else {
+                        format!("{}return IfaValue::Nil;", indent)
+                    }
+                } else if let Some(v) = value {
+                    format!(
+                        "{}{{ let __ret = {}; if !matches!(__ret, IfaValue::Nil) {{ println!(\"{{}}\", __ret); }} return; }}",
+                        indent,
+                        self.transpile_expression(v)
+                    )
                 } else {
-                    format!("{}return IfaValue::Nil;", indent)
+                    format!("{}return;", indent)
                 }
             }
 
@@ -838,6 +884,7 @@ fn __opon_load(ptr: IfaValue) -> IfaValue {{
                 );
 
                 self.indent += 1;
+                self.fn_depth += 1;
                 if *is_iranti && !is_async {
                     let inner_indent = self.indent_str();
                     let key_expr = if params.is_empty() {
@@ -883,6 +930,7 @@ fn __opon_load(ptr: IfaValue) -> IfaValue {{
                     }
                     result.push_str(&format!("{}IfaValue::Nil\n", self.indent_str()));
                 }
+                self.fn_depth -= 1;
                 self.indent -= 1;
 
                 result.push_str(&format!("{}}}", indent));

@@ -3071,6 +3071,10 @@ lto = true
                 default_features
             );
             std::fs::write(temp_dir.join("Cargo.toml"), cargo_toml)?;
+            let root_lock = workspace_root.join("Cargo.lock");
+            if root_lock.exists() {
+                let _ = std::fs::copy(&root_lock, temp_dir.join("Cargo.lock"));
+            }
 
             // Build with cargo
             println!("   Compiling (this may take a moment)...");
