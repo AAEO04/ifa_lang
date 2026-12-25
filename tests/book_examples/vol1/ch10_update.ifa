@@ -1,0 +1,35 @@
+# expect: add=15
+# expect: sub=12
+# expect: mul=24
+# expect: div=6
+# expect: mod=2
+# expect: s=ab
+# expect: u=xy
+# expect: m=1b/Str
+# expect: float=3.5
+# Book: Vol I, Ch 10 — += -= *= /= %= updates; a literal/interpolated
+# string RHS selects Concat, while a string variable RHS selects Add.
+ayanmo n = 10;
+n += 5;
+Irosu.fo("add=" + n);
+n -= 3;
+Irosu.fo("sub=" + n);
+n *= 2;
+Irosu.fo("mul=" + n);
+n /= 4;
+Irosu.fo("div=" + n);
+n %= 4;
+Irosu.fo("mod=" + n);
+ayanmo s = "a";
+ayanmo t = "b";
+s += t;
+Irosu.fo("s=" + s);
+ayanmo u = "x";
+u += "y";
+Irosu.fo("u=" + u);
+ayanmo m = 1;
+m += t;
+Irosu.fo("m=" + m + "/" + Ofun.iru(m));
+ayanmo f = 7.0;
+f /= 2;
+Irosu.fo("float=" + f);

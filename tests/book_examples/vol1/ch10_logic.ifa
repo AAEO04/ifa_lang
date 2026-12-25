@@ -1,0 +1,49 @@
+# expect: not0=true
+# expect: not1=false
+# expect: notnil=true
+# expect: notstr_empty=true
+# expect: notstr=false
+# expect: andleft=0
+# expect: orleft=1
+# expect: calls_short=0
+# expect: andright=1
+# expect: calls_eval=1
+# expect: andval=3
+# expect: orval=5
+# expect: truthyor=2
+# expect: emptyor=fallback
+# expect: strand=b
+# expect: ati=7
+# expect: tabi=6
+# expect: kii=true
+# expect: notkw=true
+# expect: andkw=2
+# expect: orkw=3
+# Book: Vol I, Ch 10 — truthiness-based !, short-circuit &&/||, operand-return
+# values and the ati/tabi/kii/and/or/not operator spellings.
+ayanmo calls = 0;
+ese bump() {
+    calls = calls + 1;
+    pada calls;
+}
+Irosu.fo("not0=" + (!0));
+Irosu.fo("not1=" + (!1));
+Irosu.fo("notnil=" + (!nil));
+Irosu.fo("notstr_empty=" + (!""));
+Irosu.fo("notstr=" + (!"a"));
+Irosu.fo("andleft=" + (0 && bump()));
+Irosu.fo("orleft=" + (1 || bump()));
+Irosu.fo("calls_short=" + calls);
+Irosu.fo("andright=" + (1 && bump()));
+Irosu.fo("calls_eval=" + calls);
+Irosu.fo("andval=" + (2 && 3));
+Irosu.fo("orval=" + (0 || 5));
+Irosu.fo("truthyor=" + (2 || 7));
+Irosu.fo("emptyor=" + ("" || "fallback"));
+Irosu.fo("strand=" + ("a" && "b"));
+Irosu.fo("ati=" + (2 ati 7));
+Irosu.fo("tabi=" + (0 tabi 6));
+Irosu.fo("kii=" + (kii 0));
+Irosu.fo("notkw=" + (not 0));
+Irosu.fo("andkw=" + (1 and 2));
+Irosu.fo("orkw=" + (0 or 3));

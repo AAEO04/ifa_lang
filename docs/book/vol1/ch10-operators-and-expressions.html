@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>10. Operators and expressions — The Ifá-Lang Book</title>
+    <meta name="description" content="How Ifá-Lang 1.3.1 parses and executes operators: precedence, associativity, arithmetic and string coercion, comparison and deep equality, truthy short-circuit logic, pipeline desugaring, postfix ?, compound updates, and unreachable ?? or unary +.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">operators.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>10. Operators and expressions</h1>
+                <p class="subtitle">Precedence and associativity, arithmetic and string coercion, comparison and deep equality, truthy short-circuit logic, pipeline desugaring, postfix <code>?</code>, compound updates, and the operators 1.3.1 only partially accepts</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All fourteen listings are
+                fixtures under <code>tests/book_examples/vol1/</code>; seven positive fixtures compare stdout and require
+                exit 0, while seven negative fixtures carry <code># expect-exit: 1</code> and verify the failure exit.
+                Every console block below is real <code>ifa run</code> output. The grammar, parser, compiler, analyzer
+                and VM rules are quoted from <code>crates/ifa-parser/src/grammar.pest</code>,
+                <code>crates/ifa-parser/src/parser.rs</code>, <code>crates/ifa-types/src/ast.rs</code>,
+                <code>crates/ifa-compiler/src/lib.rs</code>, <code>crates/ifa-babalawo/src/checks/expressions.rs</code>,
+                <code>crates/ifa-babalawo/src/checks/types.rs</code>,
+                <code>crates/ifa-vm/src/vm.rs</code>, and <code>crates/ifa-types/src/value_union.rs</code>. The
+                <strong>▶ Run</strong> buttons are an extra browser (WASM) affordance, not the verified expectation.
+            </div>
+
+            <h2 class="section-header">10.1 Precedence, associativity and the expression grammar</h2>
+            <p>The expression grammar is a chain of PEG rules
+                (<span class="source">grammar.pest:239-258</span>). From lowest to highest binding, the layers are:
+                pipeline <code>|&gt;</code>, null coalescing <code>??</code>, logical or, logical and, comparison,
+                additive, multiplicative, power <code>**</code>, unary operators, postfix operators, and atoms. The
+                grammar's own precedence comment (<span class="source">grammar.pest:239-240</span>) lists a
+                <code>not</code> layer, but the actual <code>not_expr</code> rule is just <code>comparison</code>
+                (<span class="source">grammar.pest:246</span>); unary <code>! str</code>, <code>kii</code>, and
+                <code>not</code> are tokens in <code>unary_op</code> inside <code>factor</code>
+                (<span class="source">grammar.pest:253,337,342</span>). That makes unary <code>!</code> bind tighter than
+                comparisons and power, not looser. The fixtures confirm this: <code>!0 == false</code> is
+                <code>false</code> because it groups as <code>(!0) == false</code>, and <code>!0 &amp;&amp; 3</code>
+                returns <code>3</code>.</p>
+
+            <table class="field-table">
+                <tr><th>Level (low → high)</th><th>Operators / forms</th><th>Associativity and parser shape</th><th>Source</th></tr>
+                <tr><td>Pipeline</td><td><code>|&gt;</code></td><td>Left-to-right chain; parser folds each right item into the left expression</td><td class="source">grammar.pest:241-242 · parser.rs:1044-1055,1854-1909</td></tr>
+                <tr><td>Null coalescing</td><td><code>??</code></td><td>Grammar and parser loop are left-associative; unreachable from source in 1.3.1 (§10.8)</td><td class="source">grammar.pest:243,336 · parser.rs:1179-1200,1726 · lib.rs:1964-1976</td></tr>
+                <tr><td>Logical or</td><td><code>||</code>, <code>or</code>, <code>tabi</code></td><td>Left-associative loop; short-circuit and returns an operand</td><td class="source">grammar.pest:244,341 · parser.rs:1179-1200 · lib.rs:1956-1962</td></tr>
+                <tr><td>Logical and</td><td><code>&amp;&amp;</code>, <code>and</code>, <code>ati</code></td><td>Left-associative loop; short-circuit and returns an operand</td><td class="source">grammar.pest:245,340 · parser.rs:1179-1200 · lib.rs:1948-1954</td></tr>
+                <tr><td>Comparison</td><td><code>==</code>, <code>!=</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&gt;</code></td><td>Left-associative loop, so comparisons do not chain into range tests</td><td class="source">grammar.pest:248,339 · parser.rs:1179-1200,1727-1735</td></tr>
+                <tr><td>Additive</td><td><code>+</code>, <code>-</code></td><td>Left-associative loop</td><td class="source">grammar.pest:249,330-331 · parser.rs:1179-1200</td></tr>
+                <tr><td>Multiplicative</td><td><code>*</code>, <code>/</code>, <code>%</code></td><td>Left-associative loop</td><td class="source">grammar.pest:250,332-334 · parser.rs:1179-1200</td></tr>
+                <tr><td>Power</td><td><code>**</code></td><td>Right-associative: the parser pops the last operand and folds leftward into <code>left ** right</code></td><td class="source">grammar.pest:251,335 · parser.rs:1057-1080</td></tr>
+                <tr><td>Unary</td><td><code>-</code>, <code>!</code>, <code>kii</code>, <code>not</code>, <code>&amp;</code>, <code>&amp;mut</code>, <code>*</code></td><td>Prefix; collected and applied right-to-left. Because <code>factor</code> is the operand of <code>pow_expr</code>, unary binds tighter than <code>**</code></td><td class="source">grammar.pest:251-253,337 · parser.rs:1096-1177,1120-1146</td></tr>
+                <tr><td>Postfix / atom</td><td>calls, <code>.</code>, <code>?.</code>, <code>[]</code>, <code>?</code>, parentheses</td><td>Tightest; <code>factor = unary_op* ~ atom ~ postfix_op* ~ try_op?</code></td><td class="source">grammar.pest:252-258,260-280,292-312 · parser.rs:1182-1185,1911-2007</td></tr>
+            </table>
+
+            <p>Only the power parser reverses its operand list (<span class="source">parser.rs:1068-1079</span>); every
+                other binary layer consumes <code>left op right</code> pairs from left to right
+                (<span class="source">parser.rs:1180-1200</span>). Parentheses are atoms
+                (<span class="source">grammar.pest:279</span>) and override the table. The fixture below records a
+                representative expression at each interesting boundary: arithmetic precedence and parentheses,
+                left-associative subtraction, right-associative power, unary-minus binding, comparison versus logical
+                operators, and logical-and versus logical-or.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_precedence.ifa</span></div>
+                <pre><code># expect: mul=14
+# expect: paren=20
+# expect: left=9
+# expect: power_right=512
+# expect: unary_power=4
+# expect: neg_power=-4
+# expect: cmp_logic=true
+# expect: or_and=2
+# expect: not_cmp=true
+# expect: not_cmp_false=false
+# expect: not_and=3
+# Book: Vol I, Ch 10 — precedence, associativity, right-associative power,
+# unary binding and logical/comparison precedence.
+Irosu.fo("mul=" + (2 + 3 * 4));
+Irosu.fo("paren=" + ((2 + 3) * 4));
+Irosu.fo("left=" + (10 - 3 + 2));
+Irosu.fo("power_right=" + (2 ** 3 ** 2));
+Irosu.fo("unary_power=" + (-2 ** 2));
+Irosu.fo("neg_power=" + (-(2 ** 2)));
+Irosu.fo("cmp_logic=" + (1 &lt; 2 &amp;&amp; 2 &lt; 3));
+Irosu.fo("or_and=" + (0 || 1 &amp;&amp; 2));
+Irosu.fo("not_cmp=" + (!0 == true));
+Irosu.fo("not_cmp_false=" + (!0 == false));
+Irosu.fo("not_and=" + (!0 &amp;&amp; 3));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_precedence.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_precedence.ifa
+
+Parsed 11 statements
+---
+
+mul=14
+paren=20
+left=9
+power_right=512
+unary_power=4
+neg_power=-4
+cmp_logic=true
+or_and=2
+not_cmp=true
+not_cmp_false=false
+not_and=3
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_precedence.ifa — <code>2 + 3 * 4 = 14</code> while
+                <code>(2 + 3) * 4 = 20</code>; <code>10 - 3 + 2 = 9</code>, so subtraction is left-associative;
+                <code>2 ** 3 ** 2 = 512</code>, so power is right-associative; <code>-2 ** 2 = 4</code> because unary
+                minus is part of the factor and binds tighter than power, while <code>-(2 ** 2) = -4</code>;
+                <code>1 &lt; 2 &amp;&amp; 2 &lt; 3</code> is true because comparisons bind tighter than
+                <code>&amp;&amp;</code>; <code>0 || 1 &amp;&amp; 2 = 2</code> because <code>&amp;&amp;</code> binds
+                tighter than <code>||</code>; <code>!0 == false</code> is false and <code>!0 &amp;&amp; 3 = 3</code>,
+                confirming that <code>!</code> is inside the factor; and <code>!0 == true</code> is true.</p>
+
+            <h2 class="section-header">10.2 Arithmetic operators</h2>
+            <p>The grammar defines <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>, and
+                <code>**</code> (<span class="source">grammar.pest:330-335</span>), mapped to the arithmetic variants of
+                <code>BinaryOperator</code> (<span class="source">ast.rs:600-608</span>). Aside from a
+                <code>SubLocalInt</code> fast path for subtracting a literal from a local
+                (<span class="source">lib.rs:1978-1988</span>), the compiler emits <code>Add</code>, <code>Sub</code>,
+                <code>Mul</code>, <code>Div</code>, <code>Mod</code>, or <code>Pow</code>
+                (<span class="source">lib.rs:1993-2015</span>).</p>
+
+            <p>At runtime the numeric rules are implemented per opcode
+                (<span class="source">vm.rs:3547-3844</span>). <code>Int</code> arithmetic is checked: integer
+                <code>+</code>, <code>-</code>, <code>*</code>, and <code>/</code> use Rust's checked operations and
+                raise <code>Numeric overflow</code> rather than wrapping
+                (<span class="source">vm.rs:3550-3579,3652-3660,3700-3708,3748-3761</span>). Mixing <code>Int</code> and
+                <code>Float</code> promotes the operation to <code>Float</code> for <code>+</code>, <code>-</code>,
+                <code>*</code>, and <code>/</code> (<span class="source">vm.rs:3580-3588,3661-3669,3709-3717,3762-3778</span>).
+                Integer <code>/</code> truncates toward zero, so <code>5 / 2</code> is <code>2</code> and
+                <code>-5 / 2</code> is <code>-2</code>; integer <code>%</code> is Rust remainder, so
+                <code>-7 % 3</code> is <code>-1</code> and <code>7 % -3</code> is <code>1</code>
+                (<span class="source">vm.rs:3748-3761,3845-3867</span>). <code>Mod</code> accepts only
+                <code>Int % Int</code>; a float or mixed pair raises <code>Type mismatch: expected Int % Int</code>
+                (<span class="source">vm.rs:3861-3874</span>). <code>Div</code> returns <code>IfaError::DivisionByZero</code> when
+                an integer or float divisor is zero (<span class="source">vm.rs:3748-3778</span>), and <code>Mod</code>
+                returns it with the message <code>Modulus by zero</code> for an integer zero divisor
+                (<span class="source">vm.rs:3845-3866,3868-3873</span>).</p>
+
+            <p><code>Pow</code> has four numeric arms (<span class="source">vm.rs:3818-3844</span>). An
+                <code>Int</code> base with an <code>Int</code> exponent converts the exponent to <code>u32</code>, so a
+                negative integer exponent raises <code>Pow: negative exponent with integer base</code>, and the result
+                uses <code>checked_pow</code>, raising <code>Pow: Integer overflow</code> when it does not fit. Float
+                bases or float exponents use <code>powf</code> (and <code>Float ** Int</code> uses <code>powi</code>
+                after an <code>i32</code> conversion). The fixture records <code>2 ** 10 = 1024</code>,
+                <code>2 ** 0.5 = 1.4142135623730951</code>, and <code>2.0 ** -1 = 0.5</code>.</p>
+
+            <p>Binary <code>+</code> also concatenates when either operand is a <code>Str</code>
+                (<span class="source">vm.rs:3589-3608</span>): <code>Str + Str</code> appends directly, and
+                <code>Str + other</code> or <code>other + Str</code> renders the non-string side with
+                <code>Display</code> (<span class="source">value_union.rs:656-685</span>). Because <code>+</code> is
+                left-associative, <code>"a" + 1 + true</code> is <code>("a" + 1) + true</code> and prints
+                <code>a1true</code>; <code>1 + 2 + "x"</code> first adds the integers and yields
+                <code>3x</code>; <code>1 + (2 + "x")</code> concatenates the right side first and yields
+                <code>12x</code>. Mixed arithmetic returns a <code>Float</code>, while string concatenation returns a
+                <code>Str</code>, as the <code>Ofun.iru</code> checks show.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_arithmetic.ifa</span></div>
+                <pre><code># expect: intadd=7
+# expect: intsub=-1
+# expect: intmul=6
+# expect: intdiv=2
+# expect: negdiv=-2
+# expect: intmod=1
+# expect: negmod=-1
+# expect: modneg=1
+# expect: floatdiv=2.5
+# expect: mixed=3.5
+# expect: pow=1024
+# expect: powf=1.4142135623730951
+# expect: powneg=0.5
+# expect: strplus=a1true
+# expect: nested=3x
+# expect: nestedr=12x
+# expect: strnum=n4
+# expect: strtype=Str
+# expect: mixedtype=Float
+# Book: Vol I, Ch 10 — Int/Float arithmetic, truncating division, signed
+# remainder, mixed promotion, powers and string coercion under +.
+Irosu.fo("intadd=" + (3 + 4));
+Irosu.fo("intsub=" + (3 - 4));
+Irosu.fo("intmul=" + (2 * 3));
+Irosu.fo("intdiv=" + (5 / 2));
+Irosu.fo("negdiv=" + (-5 / 2));
+Irosu.fo("intmod=" + (7 % 3));
+Irosu.fo("negmod=" + (-7 % 3));
+Irosu.fo("modneg=" + (7 % -3));
+Irosu.fo("floatdiv=" + (5.0 / 2));
+Irosu.fo("mixed=" + (1 + 2.5));
+Irosu.fo("pow=" + (2 ** 10));
+Irosu.fo("powf=" + (2 ** 0.5));
+Irosu.fo("powneg=" + (2.0 ** -1));
+Irosu.fo("strplus=" + ("a" + 1 + true));
+Irosu.fo("nested=" + (1 + 2 + "x"));
+Irosu.fo("nestedr=" + (1 + (2 + "x")));
+Irosu.fo("strnum=" + ("n" + 4));
+Irosu.fo("strtype=" + Ofun.iru("a" + 1));
+Irosu.fo("mixedtype=" + Ofun.iru(1 + 2.5));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_arithmetic.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_arithmetic.ifa
+
+Parsed 19 statements
+---
+
+intadd=7
+intsub=-1
+intmul=6
+intdiv=2
+negdiv=-2
+intmod=1
+negmod=-1
+modneg=1
+floatdiv=2.5
+mixed=3.5
+pow=1024
+powf=1.4142135623730951
+powneg=0.5
+strplus=a1true
+nested=3x
+nestedr=12x
+strnum=n4
+strtype=Str
+mixedtype=Float
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_arithmetic.ifa — integer <code>+ - * / %</code> and
+                signed division/remainder; mixed <code>5.0 / 2</code>, <code>1 + 2.5</code>; powers; and string coercion
+                under left-associative <code>+</code>. <code>Ofun.iru("a" + 1)</code> is <code>Str</code> and
+                <code>Ofun.iru(1 + 2.5)</code> is <code>Float</code>. The chapter's earlier literals discussion is in
+                <a href="ch09-data-types.html">Chapter 9, §9.2</a>.</p>
+
+            <h3>Babalawo rejects literal division or modulus by zero</h3>
+            <p>Before bytecode executes, Babalawo walks every binary expression
+                (<span class="source">babalawo/checks/expressions.rs:126-145</span>) and reports
+                <code>DIVISION_BY_ZERO</code> when the operator is <code>Div</code> or <code>Mod</code> and the right
+                operand is the integer literal <code>0</code>. It also reports <code>DIVISION_BY_ZERO</code> for an Odù
+                call named <code>pin</code> or <code>div</code> whose second argument is the integer literal
+                <code>0</code> (<span class="source">babalawo/checks/expressions.rs:409-420</span>). The analyzer walks
+                both sides of every binary expression (<span class="source">babalawo/checks/expressions.rs:129-130</span>),
+                so this is a static check even inside a branch that runtime short-circuiting might skip. In
+                <code>ifa run</code>, Babalawo and the compiler run in parallel and a Babalawo error exits 1 before the
+                VM runs (<span class="source">main.rs:2148-2167</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_divzero_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 10 — Babalawo rejects literal division or modulus by zero
+# before the VM runs; both errors are reported in one pass.
+ayanmo a = 10 / 0;
+ayanmo b = 10 % 0;
+Irosu.fo(a);
+Irosu.fo(b);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_divzero_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_divzero_error.ifa
+
+Parsed 4 statements
+---
+
+babalawo:
+
+error (Ibi)[Òtúúrúpọ̀n] ch10_divzero_error.ifa:4:1
+  Division by zero in expression
+  Wisdom: Watch for division by zero. Subtraction requires substance.
+
+error (Ibi)[Òtúúrúpọ̀n] ch10_divzero_error.ifa:5:1
+  Division by zero in expression
+  Wisdom: Watch for division by zero. Subtraction requires substance.
+
+2 errors, 0 warnings. Àṣẹ!
+
+❌ Babalawo rejected ch10_divzero_error.ifa: 2 error(s) found. Ìdájọ́ (Judgment) invoked. Àṣẹ!</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_divzero_error.ifa — both <code>10 / 0</code> and
+                <code>10 % 0</code> are reported at their source lines with the <code>Òtúúrúpọ̀n</code> wisdom note;
+                nothing executes and the process exits 1. Runtime division and modulus by a computed zero are still
+                guarded by the VM opcodes (<span class="source">vm.rs:3748-3778,3845-3866</span>).</p>
+
+            <h3>Checked overflow at runtime and constant folding</h3>
+            <p>A variable or expression that computes at runtime goes through the VM's checked integer operations, so
+                adding 1 to the maximum <code>i64</code> exits 1 with the <code>Numeric overflow</code> diagnostic in
+                the fixture below. Babalawo also checks literal integer pairs for overflow with
+                <code>checked_add</code>/<code>checked_sub</code>/<code>checked_mul</code>/<code>checked_div</code>/<code>checked_rem</code>
+                and reports <code>INTEGER_OVERFLOW</code> with advice to use Obara BigInt arithmetic
+                (<span class="source">babalawo/checks/expressions.rs:146-165</span>).</p>
+
+            <p>There is a compiler sharp edge for literal constants: <code>fold_expression</code> pre-evaluates literal
+                binary operations in the compiler (<span class="source">lib.rs:2473-2637</span>). Its integer
+                <code>+</code>, <code>-</code>, and <code>*</code> arms use plain Rust <code>l + r</code>,
+                <code>l - r</code>, and <code>l * r</code> (<span class="source">lib.rs:2480-2494</span>), which panic on
+                overflow in debug builds and wrap in release builds instead of returning a compile error; division and modulus arms skip folding when
+                the literal divisor is zero. Non-literal expressions such as <code>max + 1</code> are left for the VM,
+                which is why the fixture reaches the checked runtime path. Power folding only folds integer exponents in
+                <code>0..=30</code> (<span class="source">lib.rs:2495-2514</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_overflow_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 10 — Int addition is checked in the VM, so a computed
+# i64 overflow exits 1 with the numeric overflow diagnostic.
+ayanmo max = 9223372036854775807;
+ayanmo next = max + 1;
+Irosu.fo(next);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_overflow_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_overflow_error.ifa
+
+Parsed 3 statements
+---
+
+
+---
+Runtime error: Numeric overflow: 9223372036854775807 + 1 (use explicit Float conversion for large numbers) [at ch10_overflow_error.ifa:5]
+Backtrace:
+  at &lt;main&gt; (ch10_overflow_error.ifa:5)</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_overflow_error.ifa — <code>max</code> is the
+                <code>i64</code> maximum literal; <code>max + 1</code> is not folded and reaches <code>OpCode::Add</code>,
+                whose <code>checked_add</code> returns <code>Numeric overflow: 9223372036854775807 + 1</code>
+                (<span class="source">vm.rs:3547-3579</span>). The process exits 1 at line 5.</p>
+
+            <h2 class="section-header">10.3 Comparison and equality</h2>
+            <p>The comparison grammar has six tokens (<span class="source">grammar.pest:339</span>), mapped by the parser
+                to <code>Eq</code>, <code>NotEq</code>, <code>Lt</code>, <code>LtEq</code>, <code>Gt</code>, and
+                <code>GtEq</code> (<span class="source">parser.rs:1727-1735</span>). They sit in one left-associative
+                level, so an expression with several comparisons is folded from the left
+                (<span class="source">parser.rs:1180-1200</span>); there is no special chaining support.</p>
+
+            <p>The VM implements ordering separately from equality. <code>Lt</code>, <code>Le</code>, <code>Gt</code>,
+                and <code>Ge</code> accept <code>Int</code>/<code>Int</code>, <code>Float</code>/<code>Float</code>,
+                mixed <code>Int</code>/<code>Float</code> compared as <code>f64</code>, or
+                <code>Str</code>/<code>Str</code> compared lexicographically; anything else raises
+                <code>Type mismatch: expected Int/Float/String, got A and B</code>
+                (<span class="source">vm.rs:3876-3952</span>). That is why chaining fails at runtime:
+                <code>1 &lt; 2 &lt; 3</code> evaluates the first comparison to a <code>Bool</code> and then tries
+                <code>Bool &lt; Int</code>.</p>
+
+            <p><code>Eq</code> and <code>Ne</code> special-case a mixed <code>Int</code>/<code>Float</code> pair by
+                comparing as <code>f64</code>; otherwise they use Rust equality on <code>IfaValue</code>
+                (<span class="source">vm.rs:3953-3972</span>). <code>PartialEq for IfaValue</code> delegates to
+                <code>is_equal</code> (<span class="source">value_union.rs:630-635</span>), which implements deep
+                structural equality (<span class="source">value_union.rs:433-510</span>): lists compare length and
+                elements recursively; maps compare length and, for each key in the left map, compare the right map's value recursively; sets compare length
+                and membership (order-insensitive); and two <code>Result</code> values are equal only when both are
+                <code>Ire</code> or both are <code>Ibi</code> with equal payloads. Values of different non-numeric types
+                are unequal rather than coerced: <code>true == 1</code>, <code>false == 0</code>, <code>nil == 0</code>,
+                and <code>1 == "1"</code> are all false. The fixtures below record both the successful equality matrix
+                and the comparison-chain failure.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_compare.ifa</span></div>
+                <pre><code># expect: lt=true
+# expect: le=true
+# expect: gt=true
+# expect: ge=true
+# expect: mixlt=true
+# expect: strlt=true
+# expect: streq=true
+# expect: eqmixed=true
+# expect: neqmixed=false
+# expect: neqstr=true
+# expect: boolint=false
+# expect: boolzero=false
+# expect: nilint=false
+# expect: listeq=true
+# expect: listneq=false
+# expect: mapeq=true
+# expect: mapneq=false
+# expect: seteq=true
+# expect: resulteq=true
+# expect: resultneq=false
+# Book: Vol I, Ch 10 — ordering and equality across numbers, strings,
+# booleans, nil, nested collections and Result values.
+Irosu.fo("lt=" + (1 &lt; 2));
+Irosu.fo("le=" + (2 &lt;= 2));
+Irosu.fo("gt=" + (3 &gt; 2));
+Irosu.fo("ge=" + (3 &gt;= 3));
+Irosu.fo("mixlt=" + (1 &lt; 1.5));
+Irosu.fo("strlt=" + ("apple" &lt; "banana"));
+Irosu.fo("streq=" + ("a" == "a"));
+Irosu.fo("eqmixed=" + (1 == 1.0));
+Irosu.fo("neqmixed=" + (1 != 1.0));
+Irosu.fo("neqstr=" + (1 != "1"));
+Irosu.fo("boolint=" + (true == 1));
+Irosu.fo("boolzero=" + (false == 0));
+Irosu.fo("nilint=" + (nil == 0));
+Irosu.fo("listeq=" + ([1, [2]] == [1, [2]]));
+Irosu.fo("listneq=" + ([1, 2] == [2, 1]));
+Irosu.fo("mapeq=" + ({"a": [1]} == {"a": [1]}));
+Irosu.fo("mapneq=" + ({"a": 1} == {"a": 2}));
+Irosu.fo("seteq=" + (Set {1, 2} == Set {2, 1}));
+Irosu.fo("resulteq=" + (ire(1) == ire(1)));
+Irosu.fo("resultneq=" + (ire(1) == ibi(1)));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_compare.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_compare.ifa
+
+Parsed 20 statements
+---
+
+lt=true
+le=true
+gt=true
+ge=true
+mixlt=true
+strlt=true
+streq=true
+eqmixed=true
+neqmixed=false
+neqstr=true
+boolint=false
+boolzero=false
+nilint=false
+listeq=true
+listneq=false
+mapeq=true
+mapneq=false
+seteq=true
+resulteq=true
+resultneq=false
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_compare.ifa — ordering of integers, mixed
+                <code>Int</code>/<code>Float</code>, and strings; <code>1 == 1.0</code> true and
+                <code>1 != 1.0</code> false; boolean, zero, nil, and string/number combinations false; nested list,
+                map, set, and Result equality using <code>is_equal</code>; same-variant Results equal and
+                <code>ire(1)</code> versus <code>ibi(1)</code> false. Chapter 9, §9.4 introduced collection equality and
+                §9.5 introduced Result equality.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_compare_chain_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 10 — comparison operators are left-associative, so
+# 1 &lt; 2 &lt; 3 parses as (1 &lt; 2) &lt; 3 and fails at runtime with Bool vs Int.
+ayanmo ok = 1 &lt; 2 &lt; 3;
+Irosu.fo(ok);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_compare_chain_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_compare_chain_error.ifa
+
+Parsed 2 statements
+---
+
+
+---
+Runtime error: Type mismatch: expected Int/Float/String, got Bool and Int  [at ch10_compare_chain_error.ifa:4]
+Backtrace:
+  at &lt;main&gt; (ch10_compare_chain_error.ifa:4)</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_compare_chain_error.ifa — the parser groups
+                <code>1 &lt; 2 &lt; 3</code> as <code>(1 &lt; 2) &lt; 3</code>; the VM's ordering match rejects
+                <code>Bool</code> against <code>Int</code> with
+                <code>Type mismatch: expected Int/Float/String, got Bool and Int</code> and exits 1
+                (<span class="source">vm.rs:3897-3909</span>). Write separate comparisons with <code>&amp;&amp;</code>
+                instead.</p>
+
+            <h2 class="section-header">10.4 Logical operators, truthiness and short-circuiting</h2>
+            <p>The logical operator tokens are <code>&amp;&amp;</code> or <code>ati</code>/<code>and</code>,
+                <code>||</code> or <code>tabi</code>/<code>or</code>, and <code>!</code> or
+                <code>kii</code>/<code>not</code> (<span class="source">grammar.pest:340-342</span>). The Yoruba and
+                English keyword alternatives are atomic and use a negative lookahead <code>!ident_cont</code>, so they
+                only match as complete tokens rather than prefixes of longer identifiers
+                (<span class="source">grammar.pest:340-342,407-408</span>).</p>
+
+            <p>The compiler does not turn <code>&amp;&amp;</code> and <code>||</code> into Boolean-only operations. It
+                emits short-circuit branches that preserve the chosen operand
+                (<span class="source">lib.rs:1947-1963</span>): for <code>And</code>, evaluate left, <code>Dup</code>,
+                <code>JumpIfFalse</code> to the end, otherwise <code>Pop</code> and evaluate right; for <code>Or</code>,
+                evaluate left, <code>Dup</code>, <code>JumpIfTrue</code> to the end, otherwise <code>Pop</code> and
+                evaluate right. <code>JumpIfFalse</code> and <code>JumpIfTrue</code> test
+                <code>is_truthy()</code> (<span class="source">vm.rs:2617-2637</span>), whose rules were covered in
+                Chapter 9, §9.3: zero integers and floats, NaN, empty strings, empty lists/maps/sets, <code>nil</code>,
+                and <code>Moved</code> are falsy; non-zero numbers, non-empty strings/collections, functions, closures,
+                and every <code>Result</code> (including <code>ire(0)</code>) are truthy
+                (<span class="source">value_union.rs:393-426</span>).</p>
+
+            <p>Consequences: <code>0 &amp;&amp; bump()</code> returns <code>0</code> and never calls <code>bump</code>;
+                <code>1 || bump()</code> returns <code>1</code> and never calls <code>bump</code>;
+                <code>1 &amp;&amp; bump()</code> calls <code>bump</code> and returns its result; <code>2 &amp;&amp; 3</code>
+                returns <code>3</code>; <code>0 || 5</code> returns <code>5</code>; <code>2 || 7</code> returns
+                <code>2</code> because the left operand is already truthy; <code>"" || "fallback"</code> returns
+                <code>"fallback"</code>; and <code>"a" &amp;&amp; "b"</code> returns <code>"b"</code>. Unary
+                <code>!</code> (and its aliases) is truthiness-based: the compiler evaluates the operand, emits
+                <code>ToBool</code> and then <code>Not</code> (<span class="source">lib.rs:2025-2029</span>).
+                <code>ToBool</code> pushes <code>is_truthy()</code> (<span class="source">vm.rs:3806-3809</span>), and
+                <code>Not</code> inverts the resulting <code>Bool</code> (<span class="source">vm.rs:3379-3394</span>);
+                <code>IfaValue</code> also implements <code>Not</code> as <code>!self.is_truthy()</code>
+                (<span class="source">value_union.rs:687-693</span>). The fixture records the truthiness results,
+                operand-return values, call counts, and all six keyword/operator alias spellings.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_logic.ifa</span></div>
+                <pre><code># expect: not0=true
+# expect: not1=false
+# expect: notnil=true
+# expect: notstr_empty=true
+# expect: notstr=false
+# expect: andleft=0
+# expect: orleft=1
+# expect: calls_short=0
+# expect: andright=1
+# expect: calls_eval=1
+# expect: andval=3
+# expect: orval=5
+# expect: truthyor=2
+# expect: emptyor=fallback
+# expect: strand=b
+# expect: ati=7
+# expect: tabi=6
+# expect: kii=true
+# expect: notkw=true
+# expect: andkw=2
+# expect: orkw=3
+# Book: Vol I, Ch 10 — truthiness-based !, short-circuit &amp;&amp;/||, operand-return
+# values and the ati/tabi/kii/and/or/not operator spellings.
+ayanmo calls = 0;
+ese bump() {
+    calls = calls + 1;
+    pada calls;
+}
+Irosu.fo("not0=" + (!0));
+Irosu.fo("not1=" + (!1));
+Irosu.fo("notnil=" + (!nil));
+Irosu.fo("notstr_empty=" + (!""));
+Irosu.fo("notstr=" + (!"a"));
+Irosu.fo("andleft=" + (0 &amp;&amp; bump()));
+Irosu.fo("orleft=" + (1 || bump()));
+Irosu.fo("calls_short=" + calls);
+Irosu.fo("andright=" + (1 &amp;&amp; bump()));
+Irosu.fo("calls_eval=" + calls);
+Irosu.fo("andval=" + (2 &amp;&amp; 3));
+Irosu.fo("orval=" + (0 || 5));
+Irosu.fo("truthyor=" + (2 || 7));
+Irosu.fo("emptyor=" + ("" || "fallback"));
+Irosu.fo("strand=" + ("a" &amp;&amp; "b"));
+Irosu.fo("ati=" + (2 ati 7));
+Irosu.fo("tabi=" + (0 tabi 6));
+Irosu.fo("kii=" + (kii 0));
+Irosu.fo("notkw=" + (not 0));
+Irosu.fo("andkw=" + (1 and 2));
+Irosu.fo("orkw=" + (0 or 3));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_logic.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_logic.ifa
+
+Parsed 23 statements
+---
+
+not0=true
+not1=false
+notnil=true
+notstr_empty=true
+notstr=false
+andleft=0
+orleft=1
+calls_short=0
+andright=1
+calls_eval=1
+andval=3
+orval=5
+truthyor=2
+emptyor=fallback
+strand=b
+ati=7
+tabi=6
+kii=true
+notkw=true
+andkw=2
+orkw=3
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_logic.ifa — <code>!0</code>, <code>!1</code>,
+                <code>!nil</code>, <code>!""</code>, and <code>!"a"</code> follow truthiness; short-circuiting leaves
+                <code>calls</code> at 0 after <code>0 &amp;&amp; bump()</code> and <code>1 || bump()</code>, then 1 after
+                <code>1 &amp;&amp; bump()</code>; <code>2 &amp;&amp; 3</code> returns 3, <code>0 || 5</code> returns 5,
+                <code>2 || 7</code> returns 2, and <code>"a" &amp;&amp; "b"</code> returns <code>"b"</code>;
+                <code>ati</code>, <code>tabi</code>, <code>kii</code>, <code>not</code>, <code>and</code>, and
+                <code>or</code> all work as operator spellings. Compare <code>calls_short=0</code> with
+                <code>calls_eval=1</code>.</p>
+
+            <h2 class="section-header">10.5 The pipeline operator <code>|&gt;</code></h2>
+            <p>The grammar defines <code>pipeline_expr = { null_coalesce_expr ~ ("|&gt;" ~ null_coalesce_expr)* }</code>
+                (<span class="source">grammar.pest:242</span>). The parser parses the left expression and then, for each
+                <code>|&gt;</code> right item, calls <code>desugar_pipeline(left, right)</code>
+                (<span class="source">parser.rs:1044-1055</span>). There is no pipeline opcode: desugaring rewrites the
+                tree into an ordinary call before compilation (<span class="source">parser.rs:1854-1909</span>).</p>
+
+            <table class="field-table">
+                <tr><th>RHS syntactic form</th><th>Desugared AST</th><th>Effect</th><th>Source</th></tr>
+                <tr><td>Function call <code>f(args...)</code></td><td><code>Call { name: f, args: [lhs, args...] }</code></td><td>Left value becomes the first argument; existing arguments shift right</td><td class="source">parser.rs:1855-1862</td></tr>
+                <tr><td>Bare identifier <code>f</code></td><td><code>Call { name: f, args: [lhs] }</code></td><td>Calls <code>f(lhs)</code> with one argument</td><td class="source">parser.rs:1863-1869</td></tr>
+                <tr><td>Method/domain call <code>obj.m(args...)</code></td><td><code>MethodCall { object: obj, method: m, args: [lhs, args...] }</code></td><td>Left value becomes the first argument of the method/domain call</td><td class="source">parser.rs:1870-1886</td></tr>
+                <tr><td>Odù call <code>Ofun.iru(args...)</code></td><td><code>OduCall</code> with <code>lhs</code> inserted at <code>args[0]</code></td><td>Left value is passed as the first Odù-domain argument</td><td class="source">parser.rs:1887-1890</td></tr>
+                <tr><td>Property access <code>obj.field</code></td><td><code>MethodCall { object: obj, method: field, args: [lhs] }</code></td><td>Rewritten into a one-argument method call named after the field</td><td class="source">parser.rs:1891-1903</td></tr>
+                <tr><td>Anything else</td><td>Parse error</td><td><code>RHS of pipeline operator must be a function, method, or domain call. Found: ...</code></td><td class="source">parser.rs:1904-1907</td></tr>
+            </table>
+
+            <p>Because the parser folds the chain from left to right, <code>1 |&gt; inc |&gt; add2(10)</code> first
+                becomes <code>inc(1)</code> and then <code>add2(inc(1), 10)</code>. The fixture uses
+                <code>5 |&gt; inc = 6</code>, <code>2 |&gt; add2(3) = 5</code>, the chain <code>1 |&gt; inc |&gt; add2(10) = 12</code>,
+                a pipeline inside a function body via <code>9 |&gt; via</code> yielding <code>9:tag</code>, and two Odù
+                calls: <code>1 |&gt; Ofun.iru()</code> gives <code>Int</code>, while
+                <code>5 |&gt; Obara.fikun(3)</code> gives <code>8</code> (the Odù method receives <code>5</code> and
+                <code>3</code>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_pipeline.ifa</span></div>
+                <pre><code># expect: pipe=6
+# expect: arg=5
+# expect: chain=12
+# expect: via=9:tag
+# expect: dom=Int
+# expect: domargs=8
+# Book: Vol I, Ch 10 — pipeline |&gt; inserts its left operand as the first
+# argument of a call, chained call, identifier call, domain call or method.
+ese inc(x) {
+    pada x + 1;
+}
+ese add2(a, b) {
+    pada a + b;
+}
+ese pair(a, b) {
+    pada a + ":" + b;
+}
+ese via(x) {
+    pada x |&gt; pair("tag");
+}
+Irosu.fo("pipe=" + (5 |&gt; inc));
+Irosu.fo("arg=" + (2 |&gt; add2(3)));
+Irosu.fo("chain=" + (1 |&gt; inc |&gt; add2(10)));
+Irosu.fo("via=" + (9 |&gt; via));
+Irosu.fo("dom=" + (1 |&gt; Ofun.iru()));
+Irosu.fo("domargs=" + (5 |&gt; Obara.fikun(3)));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_pipeline.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_pipeline.ifa
+
+Parsed 10 statements
+---
+
+pipe=6
+arg=5
+chain=12
+via=9:tag
+dom=Int
+domargs=8
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_pipeline.ifa — all six outputs are produced after
+                <code>desugar_pipeline</code> rewrites the <code>|&gt;</code> forms into ordinary calls; the compiler
+                sees no pipeline node. Functions themselves are Chapter 13's subject; this chapter covers only the
+                desugaring visible at the call site.</p>
+
+            <h2 class="section-header">10.6 The postfix <code>?</code> propagation operator</h2>
+            <p>The grammar attaches <code>try_op = "?"</code> to the end of a <code>factor</code>
+                (<span class="source">grammar.pest:252-258</span>). The parser turns a <code>try_op</code> into
+                <code>ExprKind::Try(Box&lt;Expression&gt;)</code>
+                (<span class="source">parser.rs:1917-1918 · ast.rs:557</span>), and the compiler compiles the inner
+                expression and emits <code>OpCode::PropagateError</code>
+                (<span class="source">lib.rs:2209-2216</span>). At runtime <code>PropagateError</code> pops the value and
+                branches on it (<span class="source">vm.rs:4015-4024</span>):</p>
+            <ul>
+                <li><code>Result(Ire(v))</code> pushes <code>v</code>;</li>
+                <li><code>Result(Ibi(e))</code> returns <code>IfaError::UserError</code> carrying the frozen payload (<code>err.freeze()?</code>);</li>
+                <li>any other value is pushed back unchanged.</li>
+            </ul>
+
+            <p>Thus <code>ire(7)?</code> unwraps to <code>7</code>, <code>5?</code> is a runtime no-op returning
+                <code>5</code>, and <code>ire(2)? + 3</code> parses as <code>(ire(2)?) + 3</code> and yields
+                <code>5</code> because <code>?</code> is postfix and binds tighter than <code>+</code>. Babalawo warns
+                with <code>TRY_ON_NON_RESULT</code> when the inner expression's inferred type is one of
+                <code>Int</code>, <code>Float</code>, <code>Str</code>, <code>Bool</code>, <code>List</code>, or
+                <code>Map</code>, explaining that the operator is a silent no-op at runtime
+                (<span class="source">babalawo/checks/expressions.rs:534-558</span>). Inference returning
+                <code>None</code> (for example an unknown expression or <code>Nil</code>) does not trigger that warning (<span class="source">babalawo/checks/types.rs:105-155</span>).
+                Because <code>ifa run</code> runs Babalawo before executing the VM and prints its warnings to stderr,
+                the warning in the fixture appears before the program's stdout in the interleaved console
+                (<span class="source">main.rs:2148-2167,2222-2229</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_try.ifa</span></div>
+                <pre><code># expect: ok=8
+# expect: plain=6
+# expect: nested=5
+# Book: Vol I, Ch 10 — postfix ? unwraps Result(Ire), leaves non-Results
+# unchanged (with a Babalawo warning), and binds tightly in expressions.
+ese ok() {
+    ayanmo v = ire(7)?;
+    pada v + 1;
+}
+Irosu.fo("ok=" + ok());
+ese plain() {
+    ayanmo v = 5?;
+    pada v + 1;
+}
+Irosu.fo("plain=" + plain());
+Irosu.fo("nested=" + (ire(2)? + 3));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_try.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_try.ifa
+
+Parsed 5 statements
+---
+
+babalawo:
+
+warning (Ire)[Ọ̀kànràn] ch10_try.ifa:12:5
+  '?' applied to non-Result expression of type Int; this is a silent no-op at runtime
+
+0 errors, 1 warning. Àṣẹ!
+
+ok=8
+plain=6
+nested=5
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_try.ifa — <code>ire(7)?</code> unwraps and adds 1
+                (<code>ok=8</code>); <code>5?</code> is a no-op (<code>plain=6</code>) and Babalawo warns at line 12;
+                <code>ire(2)? + 3</code> gives <code>nested=5</code>. The process still exits 0 because warnings are not
+                errors.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_try_ibi_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 10 — ? propagates Result(Ibi) as a runtime user error.
+ese bad() {
+    ayanmo v = ibi("boom")?;
+    pada v;
+}
+Irosu.fo(bad());</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_try_ibi_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_try_ibi_error.ifa
+
+Parsed 2 statements
+---
+
+
+---
+Runtime error: User error: Str("boom") [at ch10_try_ibi_error.ifa:5]
+Backtrace:
+  at bad (ch10_try_ibi_error.ifa:5)
+  at &lt;main&gt; (ch10_try_ibi_error.ifa:7)</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_try_ibi_error.ifa — unwrapping
+                <code>ibi("boom")</code> raises the payload as a runtime user error, printed as
+                <code>User error: Str("boom")</code> with a backtrace through <code>bad</code> and
+                <code>&lt;main&gt;</code>; the process exits 1 (<span class="source">vm.rs:4015-4024</span>).</p>
+
+            <h2 class="section-header">10.7 Compound update operators</h2>
+            <p>The grammar defines five update operators, <code>+=</code>, <code>-=</code>, <code>*=</code>,
+                <code>/=</code>, and <code>%=</code> (<span class="source">grammar.pest:111-113</span>), with lvalues
+                that can be a dereference (<code>*expr</code>), an indexed name, a property access, or a bare identifier
+                (<span class="source">grammar.pest:115-117</span>). The parser maps these tokens to
+                <code>UpdateOp</code> and builds <code>Statement::Update</code>
+                (<span class="source">parser.rs:190-236 · ast.rs:328-337</span>). The compiler's
+                <code>compile_update_statement</code> loads the target value, calls <code>compile_update_op</code>, and
+                stores the result back (<span class="source">lib.rs:1591-1739</span>).</p>
+
+            <p>The important sharp edge is in <code>compile_update_op</code>
+                (<span class="source">lib.rs:1848-1870</span>). For <code>+=</code>, it inspects the RHS syntax: if the
+                RHS is an <code>ExprKind::String</code> or <code>ExprKind::InterpolatedString</code>, it emits
+                <code>OpCode::Concat</code>; otherwise it emits <code>OpCode::Add</code>. The other four update
+                operators emit <code>Sub</code>, <code>Mul</code>, <code>Div</code>, and <code>Mod</code> respectively.
+                <code>Concat</code> accepts only <code>Str ++ Str</code>
+                (<span class="source">vm.rs:3630-3647</span>); there is no <code>++</code> operator token in the grammar,
+                and <code>Concat</code> is only emitted by the compiler for string update/interpolation paths
+                (<span class="source">grammar.pest:330-343 · lib.rs:1860,2291</span>). <code>Add</code>, by contrast, handles
+                strings with coercion (<span class="source">vm.rs:3589-3608</span>). The result is a syntax-sensitive
+                family of behaviors:</p>
+
+            <ul>
+                <li><code>n = 1; n += "x"</code> selects <code>Concat</code> with an <code>Int</code> left operand and
+                    fails at runtime with <code>Type mismatch: expected Str ++ Str, got Int ++ Str</code>.</li>
+                <li><code>u = "x"; u += "y"</code> selects <code>Concat</code> with two strings and produces
+                    <code>xy</code>.</li>
+                <li><code>s = "a"; t = "b"; s += t</code> selects <code>Add</code> because the RHS is an identifier, and
+                    <code>Add</code> concatenates <code>Str</code> with <code>Str</code> to produce <code>ab</code>.</li>
+                <li><code>m = 1; m += t</code> also selects <code>Add</code>; the <code>(other, Str)</code> arm renders
+                    <code>1</code> and concatenates, producing the string <code>1b</code> and changing the runtime
+                    type to <code>Str</code>.</li>
+                <li>Using <code>n = n + "x"</code> instead of <code>n += "x"</code> compiles ordinary binary
+                    <code>+</code> to <code>Add</code> (<span class="source">lib.rs:1994</span>), so the string
+                    coercion path applies.</li>
+            </ul>
+
+            <p>The numeric cases in the fixture exercise all five update operators plus a float division:
+                starting from <code>n = 10</code>, <code>n += 5</code> gives 15, <code>n -= 3</code> gives 12,
+                <code>n *= 2</code> gives 24, <code>n /= 4</code> gives 6, and <code>n %= 4</code> gives 2; <code>f = 7.0; f /= 2</code> gives 3.5. Indexed, field, and
+                dereference update branches exist in the compiler (<span class="source">lib.rs:1634-1736</span>), but
+                <a href="ch08-variables-constants-mutability.html">Chapter 8</a> already documented the verified
+                index-update and const-target sharp edges; this chapter stays on the variable-update path and the
+                string-RHS split.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_update.ifa</span></div>
+                <pre><code># expect: add=15
+# expect: sub=12
+# expect: mul=24
+# expect: div=6
+# expect: mod=2
+# expect: s=ab
+# expect: u=xy
+# expect: m=1b/Str
+# expect: float=3.5
+# Book: Vol I, Ch 10 — += -= *= /= %= updates; a literal/interpolated
+# string RHS selects Concat, while a string variable RHS selects Add.
+ayanmo n = 10;
+n += 5;
+Irosu.fo("add=" + n);
+n -= 3;
+Irosu.fo("sub=" + n);
+n *= 2;
+Irosu.fo("mul=" + n);
+n /= 4;
+Irosu.fo("div=" + n);
+n %= 4;
+Irosu.fo("mod=" + n);
+ayanmo s = "a";
+ayanmo t = "b";
+s += t;
+Irosu.fo("s=" + s);
+ayanmo u = "x";
+u += "y";
+Irosu.fo("u=" + u);
+ayanmo m = 1;
+m += t;
+Irosu.fo("m=" + m + "/" + Ofun.iru(m));
+ayanmo f = 7.0;
+f /= 2;
+Irosu.fo("float=" + f);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_update.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_update.ifa
+
+Parsed 24 statements
+---
+
+add=15
+sub=12
+mul=24
+div=6
+mod=2
+s=ab
+u=xy
+m=1b/Str
+float=3.5
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_update.ifa — five numeric updates on an
+                <code>Int</code>, a float <code>/=</code>, <code>s += t</code> through <code>Add</code> producing
+                <code>ab</code>, <code>u += "y"</code> through <code>Concat</code> producing <code>xy</code>, and
+                <code>m += t</code> through <code>Add</code> producing the <code>Str</code> <code>1b</code> (reported by
+                <code>Ofun.iru(m)</code> as <code>Str</code>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_update_concat_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 10 — an Int += a string literal selects OpCode::Concat,
+# which requires Str ++ Str and fails at runtime.
+ayanmo n = 1;
+n += "x";
+Irosu.fo(n);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_update_concat_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_update_concat_error.ifa
+
+Parsed 3 statements
+---
+
+
+---
+Runtime error: Type mismatch: expected Str ++ Str, got Int ++ Str  [at ch10_update_concat_error.ifa:5]
+Backtrace:
+  at &lt;main&gt; (ch10_update_concat_error.ifa:5)</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_update_concat_error.ifa — <code>n += "x"</code>
+                emits <code>Concat</code> because the RHS is a string literal, and the VM rejects
+                <code>Int ++ Str</code> at runtime; the process exits 1. Use <code>n = n + "x"</code> or a string-typed
+                variable on the right if coercion is intended.</p>
+
+            <h2 class="section-header">10.8 Sharp edges: <code>??</code> and unary <code>+</code></h2>
+            <p><strong><code>??</code> is implemented below the grammar surface but unreachable from source.</strong>
+                The grammar declares <code>null_coalesce_op = "??"</code> (<span class="source">grammar.pest:336</span>)
+                and a <code>null_coalesce_expr</code> layer (<span class="source">grammar.pest:243</span>); the parser
+                maps the token to <code>BinaryOperator::NullCoalesce</code>
+                (<span class="source">parser.rs:1726 · ast.rs:622-623</span>); and the compiler has a lowering that
+                evaluates the left side, tests it against <code>null</code>, and otherwise pops and evaluates the right
+                side (<span class="source">lib.rs:1964-1976</span>). However, <code>factor</code> ends with an optional
+                single <code>try_op = "?"</code> (<span class="source">grammar.pest:253,258</span>). In a PEG parser the
+                greedy <code>try_op?</code> consumes the first question mark of <code>??</code> as a postfix try
+                expression (<span class="source">parser.rs:1917-1918</span>), leaving the second question mark where the
+                expression expects an operator. The parse fails before the compiler or VM ever sees a
+                <code>NullCoalesce</code> node; the error's expected-token list even mentions
+                <code>null_coalesce_op</code>, but the input cannot reach that production.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_coalesce_parse_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 10 — ?? is unreachable in 1.3.1: factor's trailing ?
+# consumes the first question mark, so the parser rejects the second.
+ayanmo x = nil ?? 7;
+Irosu.fo(x);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_coalesce_parse_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_coalesce_parse_error.ifa
+
+Error: 
+   0: Parse error: Parse error:  --&gt; 4:17
+        |
+      4 | ayanmo x = nil ?? 7;
+        |                 ^---
+        |
+        = expected add_op, sub_op, mul_op, div_op, mod_op, pow_op, null_coalesce_op, comp_op, and_op, or or_op
+
+Location:
+   crates\ifa-cli\src\main.rs:2142
+
+Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.
+Run with RUST_BACKTRACE=full to include source snippets.</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_coalesce_parse_error.ifa — <code>nil ?? 7</code>
+                fails at column 17 (the second <code>?</code>) with a parse error listing the binary operators,
+                including <code>null_coalesce_op</code>; exit code 1. In 1.3.1 there is no source syntax that executes
+                the compiler's <code>NullCoalesce</code> branch.</p>
+
+            <p><strong>Unary <code>+</code> is in the grammar but rejected by the parser.</strong> The grammar includes
+                <code>"+"</code> in <code>unary_op</code> (<span class="source">grammar.pest:337</span>), but the
+                parser's unary match returns <code>Err(IfaError::Parse("Unary plus not supported"))</code> for it
+                (<span class="source">parser.rs:1128-1139</span>). Unary minus, <code>!</code>, <code>kii</code>,
+                <code>not</code>, <code>&amp;</code>, <code>&amp;mut</code>, and <code>*</code> have real parser arms;
+                unary <code>+</code> does not act as identity in 1.3.1.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch10_unary_plus_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 10 — unary + is in the grammar but the parser rejects it
+# with "Unary plus not supported".
+ayanmo x = +1;
+Irosu.fo(x);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch10_unary_plus_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch10_unary_plus_error.ifa
+
+Error: 
+   0: Parse error: Parse error: Unary plus not supported
+
+Location:
+   crates\ifa-cli\src\main.rs:2142
+
+Backtrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.
+Run with RUST_BACKTRACE=full to include source snippets.</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch10_unary_plus_error.ifa — <code>+1</code> fails during
+                parsing with <code>Parse error: Parse error: Unary plus not supported</code> and exit code 1; no
+                bytecode is produced.</p>
+
+            <h2 class="section-header">10.9 Sharp edges at a glance</h2>
+            <table class="field-table">
+                <tr><th>Watch out for</th><th>Observed 1.3.1 behaviour</th><th>Source / fixture</th></tr>
+                <tr><td><code>??</code></td><td>Grammar, AST and compiler support exist, but <code>factor</code>'s <code>try_op?</code> consumes the first <code>?</code>; every source <code>??</code> expression fails parsing</td><td class="source">grammar.pest:243,253,258,336 · parser.rs:1726,1917-1918 · lib.rs:1964-1976 · ch10_coalesce_parse_error.ifa</td></tr>
+                <tr><td>Unary <code>+</code></td><td>Token is in <code>unary_op</code>, but parser returns <code>Unary plus not supported</code>; it is not identity</td><td class="source">grammar.pest:337 · parser.rs:1128-1139 · ch10_unary_plus_error.ifa</td></tr>
+                <tr><td>Comparison chaining</td><td><code>1 &lt; 2 &lt; 3</code> parses as <code>(1 &lt; 2) &lt; 3</code> and fails at runtime with <code>Bool and Int</code>; no range-chain semantics</td><td class="source">grammar.pest:248 · parser.rs:1180-1200 · vm.rs:3897-3909 · ch10_compare_chain_error.ifa</td></tr>
+                <tr><td>Equality coercion</td><td>Only mixed <code>Int</code>/<code>Float</code> compares as <code>f64</code>; <code>true == 1</code>, <code>false == 0</code>, <code>nil == 0</code>, and <code>1 == "1"</code> are false; collections and Results compare deeply</td><td class="source">vm.rs:3953-3972 · value_union.rs:433-510,630-635 · ch10_compare.ifa</td></tr>
+                <tr><td><code>&amp;&amp;</code> and <code>||</code></td><td>Truthiness-based short-circuit operators that return an operand, not a coerced Boolean; <code>0 &amp;&amp; f()</code> returns 0 without calling <code>f</code>; <code>2 || 7</code> returns 2</td><td class="source">lib.rs:1947-1963 · vm.rs:2617-2637 · ch10_logic.ifa</td></tr>
+                <tr><td>Unary <code>!</code> binding</td><td><code>!</code>/<code>kii</code>/<code>not</code> compile to <code>ToBool</code> + <code>Not</code> and live inside <code>factor</code>, so they bind tighter than comparison and power; <code>!0 == false</code> is false</td><td class="source">grammar.pest:246,253,337,342 · lib.rs:2025-2029 · vm.rs:3806-3809 · ch10_precedence.ifa, ch10_logic.ifa</td></tr>
+                <tr><td><code>**</code> and unary minus</td><td><code>**</code> is right-associative; unary minus is inside <code>factor</code>, so <code>-2 ** 2</code> is 4 while <code>-(2 ** 2)</code> is -4; negative integer exponents are a runtime error</td><td class="source">grammar.pest:251-253 · parser.rs:1057-1080,1096-1177 · vm.rs:3818-3844 · ch10_precedence.ifa, ch10_arithmetic.ifa</td></tr>
+                <tr><td>String <code>+=</code> vs <code>Add</code></td><td><code>+=</code> with a string literal picks strict <code>Concat</code>; a variable RHS picks coercing <code>Add</code>; <code>n = 1; n += "x"</code> fails, while <code>n = n + "x"</code> and <code>m += t</code> coerce to <code>Str</code></td><td class="source">lib.rs:1848-1870,1994 · vm.rs:3589-3647 · ch10_update.ifa, ch10_update_concat_error.ifa</td></tr>
+                <tr><td>Literal div/mod by zero</td><td>Babalawo reports <code>DIVISION_BY_ZERO</code> before execution for literal right-hand zero, and for <code>pin</code>/<code>div</code> Odù calls; runtime opcodes also guard computed zeros</td><td class="source">babalawo/checks/expressions.rs:126-145,409-420 · vm.rs:3748-3778,3845-3866 · ch10_divzero_error.ifa</td></tr>
+                <tr><td>Overflow</td><td>Runtime <code>Int</code> operations are checked and exit 1 with <code>Numeric overflow</code>; compiler literal folding uses unchecked Rust ops for <code>+ - *</code> (debug-build panic, release-build wrap on literal overflow), while Babalawo independently reports <code>INTEGER_OVERFLOW</code> for literal pairs</td><td class="source">vm.rs:3547-3579 · lib.rs:2473-2500 · babalawo/checks/expressions.rs:146-165 · ch10_overflow_error.ifa</td></tr>
+                <tr><td>Postfix <code>?</code></td><td>Unwraps <code>ire(v)</code>; raises <code>ibi(e)</code> as a runtime user error; leaves non-Results unchanged with a Babalawo warning for inferred primitive/collection types</td><td class="source">lib.rs:2209-2216 · vm.rs:4015-4024 · babalawo/checks/expressions.rs:534-558 · ch10_try.ifa, ch10_try_ibi_error.ifa</td></tr>
+                <tr><td><code>%</code> types</td><td><code>Mod</code> accepts only <code>Int % Int</code>; a <code>Float</code> modulus raises <code>Type mismatch: expected Int % Int</code></td><td class="source">vm.rs:3845-3874 · ch10_arithmetic.ifa</td></tr>
+                <tr><td>Pipeline RHS</td><td>RHS must be a call, identifier, method/domain/Odù call, or property access; other RHS values are parse errors; chains fold left-to-right</td><td class="source">grammar.pest:242 · parser.rs:1044-1055,1854-1909 · ch10_pipeline.ifa</td></tr>
+                <tr><td>Other unary forms</td><td>Babalawo and the compiler reject <code>&amp;mut</code> (<code>UNSUPPORTED_BORROW</code> / hosted-mode compile error), and <code>&amp;</code> accepts only literal integer addresses; <code>*</code> compiles to <code>Load8</code>; non-numeric unary negation raises <code>Invalid type for negation</code></td><td class="source">babalawo/checks/expressions.rs:699-719 · lib.rs:2031-2052 · vm.rs:3286-3295,3810-3817</td></tr>
+            </table>
+
+            <h2 class="section-header">10.10 Where this goes next</h2>
+            <table class="field-table">
+                <tr><th>You saw</th><th>Next</th></tr>
+                <tr><td>variables, assignment, update targets, const and indexing</td><td><a href="ch08-variables-constants-mutability.html">Chapter 8 — Variables, constants and mutability</a></td></tr>
+                <tr><td>type tags, truthiness, collections and Results</td><td><a href="ch09-data-types.html">Chapter 9 — Data types</a></td></tr>
+                <tr><td>stdout, input and formatting</td><td>Chapter 11 — Input and output (planned)</td></tr>
+                <tr><td>conditionals, loops and pattern matching</td><td>Chapter 12 — Control flow and pattern matching (planned)</td></tr>
+                <tr><td>defining functions, closures and using pipelines in bodies</td><td>Chapter 13 — Functions, closures and pipelines (planned)</td></tr>
+                <tr><td>string building and interpolation</td><td>Chapter 14 — Strings and text processing (planned)</td></tr>
+                <tr><td><code>ire</code>/<code>ibi</code> error handling with <code>?</code> and catch blocks</td><td>Chapter 18 — Error handling: Ire, Ibi and Iwa Pele (planned)</td></tr>
+                <tr><td>pointers, <code>&amp;</code>, <code>&amp;mut</code> and <code>*</code></td><td>Chapter 20 — Pointers and ailewu regions (planned)</td></tr>
+            </table>
+
+            <h2 class="section-header">10.11 How this chapter stays honest</h2>
+            <p>All fourteen listings are executable fixtures under <code>tests/book_examples/vol1/</code>:
+                <code>ch10_precedence.ifa</code>, <code>ch10_arithmetic.ifa</code>, <code>ch10_divzero_error.ifa</code>,
+                <code>ch10_overflow_error.ifa</code>, <code>ch10_compare.ifa</code>,
+                <code>ch10_compare_chain_error.ifa</code>, <code>ch10_logic.ifa</code>,
+                <code>ch10_pipeline.ifa</code>, <code>ch10_try.ifa</code>, <code>ch10_try_ibi_error.ifa</code>,
+                <code>ch10_update.ifa</code>, <code>ch10_update_concat_error.ifa</code>,
+                <code>ch10_coalesce_parse_error.ifa</code>, and <code>ch10_unary_plus_error.ifa</code>. The
+                <code>book_examples</code> test target discovers every <code>.ifa</code> file under
+                <code>tests/book_examples/</code>, runs each through the real <code>ifa run</code> binary with no flags,
+                takes the substring of stdout between <code>---</code> lines when present (otherwise trimmed stdout),
+                compares it <em>exactly</em> against the <code># expect:</code> lines, and compares the exit code
+                against <code># expect-exit:</code> when present (<span class="source">book_examples.rs:9-11,29-61,87-150</span>).
+                Seven positive fixtures compare stdout and require exit 0; the seven negative fixtures carry
+                <code># expect-exit: 1</code> and verify rejection/failure exit code. Every console block above was
+                produced by running the fixture with the shipped binary and includes both streams where diagnostics
+                appeared on stderr. Rules are cited to <code>grammar.pest</code>, <code>parser.rs</code>,
+                <code>ast.rs</code>, <code>value_union.rs</code>, <code>lib.rs</code>, <code>ifa-babalawo</code>,
+                <code>vm.rs</code> and <code>main.rs</code>, so a future compiler or VM change that breaks this page
+                fails review.</p>
+
+            <div class="chapter-nav">
+                <a href="ch09-data-types.html">← 9. Data types</a>
+                <span style="color: var(--text-dim);">11. Input and output (planned)</span>
+            </div>
+
+            <footer class="book-meta">
+                <p><strong>Sources for this chapter:</strong>
+                    crates/ifa-parser/src/grammar.pest:111-117,239-280,292-312,330-343,407-408 ·
+                    crates/ifa-parser/src/parser.rs:190-236,1044-1055,1057-1080,1096-1200,1128-1139,1160-1162,1718-1743,1854-1909,1911-2007 ·
+                    crates/ifa-types/src/ast.rs:328-337,482-560,598-624,626-634,636-655 ·
+                    crates/ifa-types/src/value_union.rs:363-426,433-510,630-635,656-693 ·
+                    crates/ifa-compiler/src/lib.rs:1591-1739,1848-1870,1947-2054,2209-2216,2473-2637 ·
+                    crates/ifa-babalawo/src/checks/expressions.rs:126-167,409-420,534-558,699-719 ·
+                    crates/ifa-babalawo/src/checks/types.rs:105-155 ·
+                    crates/ifa-vm/src/vm.rs:2617-2637,3286-3295,3379-3394,3547-3875,3876-3972,4015-4024 ·
+                    crates/ifa-cli/src/main.rs:2148-2167,2222-2239 ·
+                    crates/ifa-cli/tests/book_examples.rs:9-11,29-61,87-150</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> ·
+                    examples: <code>tests/book_examples/vol1/ch10_precedence.ifa</code>,
+                    <code>ch10_arithmetic.ifa</code>, <code>ch10_divzero_error.ifa</code>,
+                    <code>ch10_overflow_error.ifa</code>, <code>ch10_compare.ifa</code>,
+                    <code>ch10_compare_chain_error.ifa</code>, <code>ch10_logic.ifa</code>,
+                    <code>ch10_pipeline.ifa</code>, <code>ch10_try.ifa</code>, <code>ch10_try_ibi_error.ifa</code>,
+                    <code>ch10_update.ifa</code>, <code>ch10_update_concat_error.ifa</code>,
+                    <code>ch10_coalesce_parse_error.ifa</code>, <code>ch10_unary_plus_error.ifa</code> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

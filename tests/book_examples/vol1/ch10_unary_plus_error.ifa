@@ -1,0 +1,5 @@
+# expect-exit: 1
+# Book: Vol I, Ch 10 — unary + is in the grammar but the parser rejects it
+# with "Unary plus not supported".
+ayanmo x = +1;
+Irosu.fo(x);

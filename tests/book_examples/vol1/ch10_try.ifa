@@ -1,0 +1,16 @@
+# expect: ok=8
+# expect: plain=6
+# expect: nested=5
+# Book: Vol I, Ch 10 — postfix ? unwraps Result(Ire), leaves non-Results
+# unchanged (with a Babalawo warning), and binds tightly in expressions.
+ese ok() {
+    ayanmo v = ire(7)?;
+    pada v + 1;
+}
+Irosu.fo("ok=" + ok());
+ese plain() {
+    ayanmo v = 5?;
+    pada v + 1;
+}
+Irosu.fo("plain=" + plain());
+Irosu.fo("nested=" + (ire(2)? + 3));

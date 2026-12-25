@@ -1,0 +1,24 @@
+# expect: mul=14
+# expect: paren=20
+# expect: left=9
+# expect: power_right=512
+# expect: unary_power=4
+# expect: neg_power=-4
+# expect: cmp_logic=true
+# expect: or_and=2
+# expect: not_cmp=true
+# expect: not_cmp_false=false
+# expect: not_and=3
+# Book: Vol I, Ch 10 — precedence, associativity, right-associative power,
+# unary binding and logical/comparison precedence.
+Irosu.fo("mul=" + (2 + 3 * 4));
+Irosu.fo("paren=" + ((2 + 3) * 4));
+Irosu.fo("left=" + (10 - 3 + 2));
+Irosu.fo("power_right=" + (2 ** 3 ** 2));
+Irosu.fo("unary_power=" + (-2 ** 2));
+Irosu.fo("neg_power=" + (-(2 ** 2)));
+Irosu.fo("cmp_logic=" + (1 < 2 && 2 < 3));
+Irosu.fo("or_and=" + (0 || 1 && 2));
+Irosu.fo("not_cmp=" + (!0 == true));
+Irosu.fo("not_cmp_false=" + (!0 == false));
+Irosu.fo("not_and=" + (!0 && 3));

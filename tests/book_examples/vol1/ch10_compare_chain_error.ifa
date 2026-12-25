@@ -1,0 +1,5 @@
+# expect-exit: 1
+# Book: Vol I, Ch 10 — comparison operators are left-associative, so
+# 1 < 2 < 3 parses as (1 < 2) < 3 and fails at runtime with Bool vs Int.
+ayanmo ok = 1 < 2 < 3;
+Irosu.fo(ok);

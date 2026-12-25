@@ -1,0 +1,26 @@
+# expect: pipe=6
+# expect: arg=5
+# expect: chain=12
+# expect: via=9:tag
+# expect: dom=Int
+# expect: domargs=8
+# Book: Vol I, Ch 10 — pipeline |> inserts its left operand as the first
+# argument of a call, chained call, identifier call, domain call or method.
+ese inc(x) {
+    pada x + 1;
+}
+ese add2(a, b) {
+    pada a + b;
+}
+ese pair(a, b) {
+    pada a + ":" + b;
+}
+ese via(x) {
+    pada x |> pair("tag");
+}
+Irosu.fo("pipe=" + (5 |> inc));
+Irosu.fo("arg=" + (2 |> add2(3)));
+Irosu.fo("chain=" + (1 |> inc |> add2(10)));
+Irosu.fo("via=" + (9 |> via));
+Irosu.fo("dom=" + (1 |> Ofun.iru()));
+Irosu.fo("domargs=" + (5 |> Obara.fikun(3)));

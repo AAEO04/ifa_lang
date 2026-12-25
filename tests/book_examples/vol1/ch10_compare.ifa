@@ -1,0 +1,42 @@
+# expect: lt=true
+# expect: le=true
+# expect: gt=true
+# expect: ge=true
+# expect: mixlt=true
+# expect: strlt=true
+# expect: streq=true
+# expect: eqmixed=true
+# expect: neqmixed=false
+# expect: neqstr=true
+# expect: boolint=false
+# expect: boolzero=false
+# expect: nilint=false
+# expect: listeq=true
+# expect: listneq=false
+# expect: mapeq=true
+# expect: mapneq=false
+# expect: seteq=true
+# expect: resulteq=true
+# expect: resultneq=false
+# Book: Vol I, Ch 10 — ordering and equality across numbers, strings,
+# booleans, nil, nested collections and Result values.
+Irosu.fo("lt=" + (1 < 2));
+Irosu.fo("le=" + (2 <= 2));
+Irosu.fo("gt=" + (3 > 2));
+Irosu.fo("ge=" + (3 >= 3));
+Irosu.fo("mixlt=" + (1 < 1.5));
+Irosu.fo("strlt=" + ("apple" < "banana"));
+Irosu.fo("streq=" + ("a" == "a"));
+Irosu.fo("eqmixed=" + (1 == 1.0));
+Irosu.fo("neqmixed=" + (1 != 1.0));
+Irosu.fo("neqstr=" + (1 != "1"));
+Irosu.fo("boolint=" + (true == 1));
+Irosu.fo("boolzero=" + (false == 0));
+Irosu.fo("nilint=" + (nil == 0));
+Irosu.fo("listeq=" + ([1, [2]] == [1, [2]]));
+Irosu.fo("listneq=" + ([1, 2] == [2, 1]));
+Irosu.fo("mapeq=" + ({"a": [1]} == {"a": [1]}));
+Irosu.fo("mapneq=" + ({"a": 1} == {"a": 2}));
+Irosu.fo("seteq=" + (Set {1, 2} == Set {2, 1}));
+Irosu.fo("resulteq=" + (ire(1) == ire(1)));
+Irosu.fo("resultneq=" + (ire(1) == ibi(1)));

@@ -1,0 +1,7 @@
+# expect-exit: 1
+# Book: Vol I, Ch 10 — Babalawo rejects literal division or modulus by zero
+# before the VM runs; both errors are reported in one pass.
+ayanmo a = 10 / 0;
+ayanmo b = 10 % 0;
+Irosu.fo(a);
+Irosu.fo(b);
