@@ -1263,6 +1263,8 @@ fn cli_args_value(args: Vec<String>) -> IfaValue {
 struct WitnessFile {
     bytecode_format_version: u16,
     bytecode_hash: u64,
+    #[serde(default)]
+    cert_chain_hash: Option<[u8; 32]>,
     chain_head: [u8; 32],
     events_bincode: Vec<u8>,
     #[serde(default)]
@@ -1369,7 +1371,11 @@ fn load_verified_witness(
     }
     let events = ifa_vm::witness::WitnessLog::decode_events(&wf.events_bincode)
         .map_err(|e| color_eyre::eyre::eyre!("Invalid witness event payload: {}", e))?;
-    let log = ifa_vm::witness::WitnessLog::replay(wf.bytecode_hash, events);
+    let log = ifa_vm::witness::WitnessLog::replay_with_authority(
+        wf.bytecode_hash,
+        wf.cert_chain_hash,
+        events,
+    );
     Ok((log, wf.chain_head))
 }
 
@@ -1426,6 +1432,7 @@ fn persist_witness_file(
     let wf = WitnessFile {
         bytecode_format_version: ifa_bytecode::format::VERSION,
         bytecode_hash: log.bytecode_hash,
+        cert_chain_hash: log.cert_chain_hash,
         chain_head: log.chain_head,
         events_bincode,
         algorithm,
@@ -1457,6 +1464,37 @@ fn execute_vm_with_options(
     replay: Option<&std::path::Path>,
     verify_key: Option<&std::path::Path>,
 ) -> Result<std::result::Result<Option<String>, (Option<i32>, String)>> {
+    execute_vm_with_options_authority(
+        bytecode,
+        entry_file,
+        caps,
+        args,
+        fuel,
+        quantum,
+        witness,
+        sign_witness,
+        sign_key,
+        replay,
+        verify_key,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn execute_vm_with_options_authority(
+    bytecode: &ifa_vm::Bytecode,
+    entry_file: Option<&std::path::Path>,
+    caps: ifa_sandbox::CapabilitySet,
+    args: Vec<String>,
+    fuel: Option<u64>,
+    quantum: Option<usize>,
+    witness: Option<&std::path::Path>,
+    sign_witness: bool,
+    sign_key: Option<&std::path::Path>,
+    replay: Option<&std::path::Path>,
+    verify_key: Option<&std::path::Path>,
+    cert_chain_hash: Option<[u8; 32]>,
+) -> Result<std::result::Result<Option<String>, (Option<i32>, String)>> {
     let mut vm = match entry_file {
         Some(path) => ifa_vm::IfaVM::with_file(path),
         None => ifa_vm::IfaVM::new(),
@@ -1478,7 +1516,7 @@ fn execute_vm_with_options(
         registry.set_args(args.clone());
         vm = vm.with_registry(Box::new(registry));
         if witness.is_some() {
-            vm = vm.with_witness_record(bytecode);
+            vm = vm.with_witness_record_with_authority(bytecode, cert_chain_hash);
         }
         None
     };
@@ -1962,6 +2000,20 @@ fn try_run_packed_binary() -> Result<bool> {
         return Ok(true);
     }
 
+    let cert_chain_hash = if manifest.cert_chain.is_empty() {
+        None
+    } else {
+        let chain_bytes = bincode::serialize(&manifest.cert_chain)
+            .map_err(|e| color_eyre::eyre::eyre!("Failed to serialize Àṣẹ cert_chain: {e}"))?;
+        Some(sha256_bytes(&chain_bytes))
+    };
+    let pack_witness = std::env::var_os("IFA_PACK_WITNESS")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from);
+    let pack_replay = std::env::var_os("IFA_PACK_REPLAY")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from);
+
     let mut caps = ifa_sandbox::CapabilitySet::new();
     for c in manifest.capabilities {
         caps.grant(c);
@@ -1978,18 +2030,19 @@ fn try_run_packed_binary() -> Result<bool> {
     }
 
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match execute_vm_with_options(
+    match execute_vm_with_options_authority(
         &bytecode,
         None,
         caps,
         args,
         manifest.fuel,
         manifest.quantum,
-        None,
+        pack_witness.as_deref(),
         false,
         None,
+        pack_replay.as_deref(),
         None,
-        None,
+        cert_chain_hash,
     )? {
         Ok(Some(s)) => {
             println!("{s}");

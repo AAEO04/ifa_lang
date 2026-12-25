@@ -262,6 +262,177 @@ mod disassemble_tests {
     }
 }
 
+/// Compute the `(pops, pushes)` operand-stack effect of the instruction at `ip`.
+///
+/// Unlike [`OpCode::stack_effect`], this reads variable-arity instruction operands
+/// (`Call`, `CallMethod`, `CallOdu`, `CallOduFast`, `BuildList`, `BuildMap`, `BuildSet`).
+pub fn stack_effect_at(bytecode: &[u8], ip: usize) -> Result<(usize, usize), ErrorCode> {
+    if ip >= bytecode.len() {
+        return Err(ErrorCode::InvalidBytecode);
+    }
+    let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+    match opcode {
+        OpCode::Call | OpCode::TailCall => {
+            let argc = *bytecode.get(ip + 1).ok_or(ErrorCode::InvalidBytecode)? as usize;
+            Ok((argc + 1, 1))
+        }
+        OpCode::CallMethod => {
+            let argc = *bytecode.get(ip + 3).ok_or(ErrorCode::InvalidBytecode)? as usize;
+            Ok((argc + 1, 1))
+        }
+        OpCode::CallOdu | OpCode::CallOduFast => {
+            let arity = *bytecode.get(ip + 4).ok_or(ErrorCode::InvalidBytecode)? as usize;
+            Ok((arity, 1))
+        }
+        OpCode::BuildList | OpCode::BuildSet => {
+            let count = *bytecode.get(ip + 1).ok_or(ErrorCode::InvalidBytecode)? as usize;
+            Ok((count, 1))
+        }
+        OpCode::BuildMap => {
+            let count = *bytecode.get(ip + 1).ok_or(ErrorCode::InvalidBytecode)? as usize;
+            Ok((count * 2, 1))
+        }
+        OpCode::MakeClosure => Ok((1, 1)),
+        OpCode::Import => Ok((0, 1)),
+        OpCode::Yield => Ok((0, 0)),
+        OpCode::PropagateError => Ok((1, 1)),
+        OpCode::Return => Ok((0, 0)),
+        OpCode::Throw => Ok((1, 0)),
+        OpCode::Halt => Ok((0, 0)),
+        _ => opcode.stack_effect().ok_or(ErrorCode::InvalidOpCode),
+    }
+}
+
+#[cfg(feature = "alloc")]
+fn next_instruction_ip(bytecode: &[u8], ip: usize) -> Result<usize, ErrorCode> {
+    let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+    match opcode {
+        OpCode::DefineClass => Err(ErrorCode::InvalidOpCode),
+        OpCode::MakeClosure => {
+            let upvalues = *bytecode.get(ip + 1).ok_or(ErrorCode::InvalidBytecode)? as usize;
+            let next = ip + 2 + upvalues * 3;
+            if next > bytecode.len() {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            Ok(next)
+        }
+        _ => {
+            let operand_len = opcode.operand_bytes().ok_or(ErrorCode::InvalidOpCode)?;
+            let next = ip + 1 + operand_len;
+            if next > bytecode.len() {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            Ok(next)
+        }
+    }
+}
+
+#[cfg(feature = "alloc")]
+fn verify_region_stack_depths(bytecode: &[u8], start: usize, end: usize) -> Result<(), ErrorCode> {
+    if start >= end {
+        return Ok(());
+    }
+    let mut depths: Vec<Option<usize>> = alloc::vec![None; bytecode.len()];
+    let mut worklist: Vec<(usize, usize)> = alloc::vec![(start, 0)];
+
+    while let Some((ip, depth)) = worklist.pop() {
+        if ip < start || ip >= end {
+            continue;
+        }
+        if let Some(prev) = depths[ip] {
+            if prev != depth {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            continue;
+        }
+        depths[ip] = Some(depth);
+
+        let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+        let (pops, pushes) = stack_effect_at(bytecode, ip)?;
+        if depth < pops {
+            return Err(ErrorCode::InvalidBytecode);
+        }
+        let next_depth = depth - pops + pushes;
+        let fallthrough = next_instruction_ip(bytecode, ip)?;
+
+        match opcode {
+            OpCode::Halt | OpCode::Return | OpCode::TailCall | OpCode::Throw => {}
+            OpCode::Jump => {
+                let target = u32::from_le_bytes([
+                    bytecode[ip + 1],
+                    bytecode[ip + 2],
+                    bytecode[ip + 3],
+                    bytecode[ip + 4],
+                ]) as usize;
+                worklist.push((target, next_depth));
+            }
+            OpCode::JumpIfTrue | OpCode::JumpIfFalse => {
+                let target = u32::from_le_bytes([
+                    bytecode[ip + 1],
+                    bytecode[ip + 2],
+                    bytecode[ip + 3],
+                    bytecode[ip + 4],
+                ]) as usize;
+                worklist.push((target, next_depth));
+                worklist.push((fallthrough, next_depth));
+            }
+            OpCode::LtLocalIntJumpIfFalse => {
+                let target = u32::from_le_bytes([
+                    bytecode[ip + 11],
+                    bytecode[ip + 12],
+                    bytecode[ip + 13],
+                    bytecode[ip + 14],
+                ]) as usize;
+                worklist.push((target, next_depth));
+                worklist.push((fallthrough, next_depth));
+            }
+            OpCode::TryBegin => {
+                let handler = u32::from_le_bytes([
+                    bytecode[ip + 1],
+                    bytecode[ip + 2],
+                    bytecode[ip + 3],
+                    bytecode[ip + 4],
+                ]) as usize;
+                worklist.push((handler, next_depth + 1));
+                worklist.push((fallthrough, next_depth));
+            }
+            OpCode::FinallyBegin => {
+                let handler = u32::from_le_bytes([
+                    bytecode[ip + 1],
+                    bytecode[ip + 2],
+                    bytecode[ip + 3],
+                    bytecode[ip + 4],
+                ]) as usize;
+                worklist.push((handler, next_depth));
+                worklist.push((fallthrough, next_depth));
+            }
+            _ => {
+                worklist.push((fallthrough, next_depth));
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Validates instruction boundaries, jump targets, local-slot bounds, and
+/// operand-stack heights across all reachable blocks in `bytecode`.
+#[cfg(feature = "alloc")]
+pub fn validate_stack_depths(bytecode: &[u8], frames: &[FnFrameSpan]) -> Result<(), ErrorCode> {
+    validate_bytecode_frames(bytecode, frames)?;
+    if bytecode.is_empty() {
+        return Ok(());
+    }
+    if frames.is_empty() {
+        return verify_region_stack_depths(bytecode, 0, bytecode.len());
+    }
+    for frame in frames {
+        verify_region_stack_depths(bytecode, frame.start_ip as usize, frame.end_ip as usize)?;
+    }
+    // Also verify top-level entry from IP 0 up to the first frame (or end if top-level jumps past frames).
+    verify_region_stack_depths(bytecode, 0, bytecode.len())
+}
+
 /// Walk instruction boundaries and report whether any opcode satisfies `predicate`.
 ///
 /// Uses the same traversal rules as [`validate_bytecode`] but needs no

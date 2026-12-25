@@ -1725,8 +1725,10 @@ fn test_cli_ase_cert_chain_mint_delegate_pack_and_verify() {
         "pack-verify with non-root key must fail"
     );
 
+    let witness_path = dir.join("ase_witness.json");
     let run_ok = Command::new(&packed_exe)
         .env("IFA_PACK_TRUST_KEY", &root_pub)
+        .env("IFA_PACK_WITNESS", &witness_path)
         .output()
         .expect("running Àṣẹ packed executable failed");
     assert!(
@@ -1735,6 +1737,47 @@ fn test_cli_ase_cert_chain_mint_delegate_pack_and_verify() {
         String::from_utf8_lossy(&run_ok.stderr)
     );
     assert!(String::from_utf8_lossy(&run_ok.stdout).contains("ase-ok"));
+
+    let witness_raw = fs::read_to_string(&witness_path).expect("witness file should be written");
+    let mut witness_json: serde_json::Value =
+        serde_json::from_str(&witness_raw).expect("witness JSON should parse");
+    assert!(
+        witness_json
+            .get("cert_chain_hash")
+            .and_then(|v| v.as_array())
+            .is_some_and(|a| a.len() == 32),
+        "witness file must record 32-byte cert_chain_hash: {witness_raw}"
+    );
+
+    let replay_ok = Command::new(&packed_exe)
+        .env("IFA_PACK_TRUST_KEY", &root_pub)
+        .env("IFA_PACK_REPLAY", &witness_path)
+        .output()
+        .expect("packed exe IFA_PACK_REPLAY failed");
+    assert!(
+        replay_ok.status.success(),
+        "replay with matching cert_chain_hash must succeed: {}",
+        String::from_utf8_lossy(&replay_ok.stderr)
+    );
+
+    // Tampering cert_chain_hash must invalidate chain_head verification on replay.
+    witness_json["cert_chain_hash"][0] =
+        serde_json::json!((witness_json["cert_chain_hash"][0].as_u64().unwrap() ^ 0xFF) as u8);
+    let tampered_path = dir.join("ase_witness_tampered.json");
+    fs::write(
+        &tampered_path,
+        serde_json::to_string_pretty(&witness_json).unwrap(),
+    )
+    .unwrap();
+    let replay_tampered = Command::new(&packed_exe)
+        .env("IFA_PACK_TRUST_KEY", &root_pub)
+        .env("IFA_PACK_REPLAY", &tampered_path)
+        .output()
+        .expect("packed exe IFA_PACK_REPLAY on tampered cert_chain_hash failed");
+    assert!(
+        !replay_tampered.status.success(),
+        "tampered cert_chain_hash must fail witness replay"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

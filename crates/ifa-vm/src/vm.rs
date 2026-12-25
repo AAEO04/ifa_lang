@@ -2255,6 +2255,19 @@ impl IfaVM {
         self
     }
 
+    /// Enable witnessed recording bound to an Àṣẹ `cert_chain` SHA-256 digest.
+    pub fn with_witness_record_with_authority(
+        mut self,
+        bytecode: &Bytecode,
+        cert_chain_hash: Option<[u8; 32]>,
+    ) -> Self {
+        self.witness = Some(crate::witness::WitnessLog::record_with_authority(
+            bytecode.hash(),
+            cert_chain_hash,
+        ));
+        self
+    }
+
     /// Enable deterministic witnessed replay (bypasses host `OduRegistry` calls).
     pub fn with_witness_replay(mut self, log: crate::witness::WitnessLog) -> Self {
         self.witness = Some(log);

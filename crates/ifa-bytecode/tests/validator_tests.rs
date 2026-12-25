@@ -78,3 +78,62 @@ fn fn_frame_local_slot_bounds_checked() {
         Err(ErrorCode::InvalidBytecode)
     );
 }
+
+#[test]
+fn stack_effect_at_reads_operand_arities() {
+    use ifa_bytecode::stack_effect_at;
+
+    // Call with argc=2 -> pops 3 (callee + 2 args), pushes 1
+    let call_code = [OpCode::Call as u8, 2];
+    assert_eq!(stack_effect_at(&call_code, 0), Ok((3, 1)));
+
+    // BuildMap with 3 pairs -> pops 6, pushes 1
+    let map_code = [OpCode::BuildMap as u8, 3];
+    assert_eq!(stack_effect_at(&map_code, 0), Ok((6, 1)));
+
+    // CallOduFast with arity=2 -> pops 2, pushes 1
+    let odu_code = [OpCode::CallOduFast as u8, 6, 0x06, 0x01, 2];
+    assert_eq!(stack_effect_at(&odu_code, 0), Ok((2, 1)));
+}
+
+#[test]
+fn validate_stack_depths_accepts_valid_and_rejects_underflow_or_mismatch() {
+    use ifa_bytecode::validate_stack_depths;
+
+    // Valid: PushInt(1), PushInt(2), Add, Pop, Halt
+    let mut ok_code = Vec::new();
+    ok_code.push(OpCode::PushInt as u8);
+    ok_code.extend_from_slice(&1i64.to_le_bytes());
+    ok_code.push(OpCode::PushInt as u8);
+    ok_code.extend_from_slice(&2i64.to_le_bytes());
+    ok_code.push(OpCode::Add as u8);
+    ok_code.push(OpCode::Pop as u8);
+    ok_code.push(OpCode::Halt as u8);
+    assert_eq!(validate_stack_depths(&ok_code, &[]), Ok(()));
+
+    // Underflow: PushInt(1), Add (needs 2) -> InvalidBytecode
+    let mut underflow = Vec::new();
+    underflow.push(OpCode::PushInt as u8);
+    underflow.extend_from_slice(&1i64.to_le_bytes());
+    underflow.push(OpCode::Add as u8);
+    underflow.push(OpCode::Halt as u8);
+    assert_eq!(
+        validate_stack_depths(&underflow, &[]),
+        Err(ErrorCode::InvalidBytecode)
+    );
+
+    // Mismatched merge depth: PushTrue, JumpIfFalse -> Halt (depth 0) else PushTrue -> Halt
+    // JumpIfFalse @ 1 -> target 12 (Halt at depth 0), fallthrough 6 pushes 1 then Jump -> 12 (depth 1 != 0)
+    let mut mismatch = Vec::new();
+    mismatch.push(OpCode::PushTrue as u8); // 0
+    mismatch.push(OpCode::JumpIfFalse as u8); // 1..6
+    mismatch.extend_from_slice(&12u32.to_le_bytes());
+    mismatch.push(OpCode::PushTrue as u8); // 6
+    mismatch.push(OpCode::Jump as u8); // 7..12
+    mismatch.extend_from_slice(&12u32.to_le_bytes());
+    mismatch.push(OpCode::Halt as u8); // 12
+    assert_eq!(
+        validate_stack_depths(&mismatch, &[]),
+        Err(ErrorCode::InvalidBytecode)
+    );
+}

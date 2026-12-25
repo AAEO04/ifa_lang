@@ -122,6 +122,7 @@ pub enum WitnessMode {
 #[derive(Debug, Clone)]
 pub struct WitnessLog {
     pub bytecode_hash: u64,
+    pub cert_chain_hash: Option<[u8; 32]>,
     pub events: Vec<CrossroadsEvent>,
     pub chain_head: [u8; 32],
     pub mode: WitnessMode,
@@ -133,11 +134,21 @@ pub struct WitnessLog {
 impl WitnessLog {
     /// Start recording a new witnessed run for `bytecode_hash`.
     pub fn record(bytecode_hash: u64) -> Self {
+        Self::record_with_authority(bytecode_hash, None)
+    }
+
+    /// Start recording a new witnessed run bound to an optional Àṣẹ `cert_chain` SHA-256 digest.
+    pub fn record_with_authority(bytecode_hash: u64, cert_chain_hash: Option<[u8; 32]>) -> Self {
         let mut hasher = Sha256::new();
         hasher.update(b"IFA_WITNESS_V1");
         hasher.update(bytecode_hash.to_le_bytes());
+        if let Some(cert_hash) = cert_chain_hash {
+            hasher.update(b"IFA_ASE_CHAIN_V1");
+            hasher.update(cert_hash);
+        }
         Self {
             bytecode_hash,
+            cert_chain_hash,
             events: Vec::new(),
             chain_head: hasher.finalize().into(),
             mode: WitnessMode::Record,
@@ -151,7 +162,16 @@ impl WitnessLog {
     /// Recomputes `chain_head` incrementally during replay so callers can
     /// verify `replayed.verify_head(&expected_head)` after execution.
     pub fn replay(bytecode_hash: u64, events: Vec<CrossroadsEvent>) -> Self {
-        let mut base = Self::record(bytecode_hash);
+        Self::replay_with_authority(bytecode_hash, None, events)
+    }
+
+    /// Create a replay log bound to an optional Àṣẹ `cert_chain` SHA-256 digest.
+    pub fn replay_with_authority(
+        bytecode_hash: u64,
+        cert_chain_hash: Option<[u8; 32]>,
+        events: Vec<CrossroadsEvent>,
+    ) -> Self {
+        let mut base = Self::record_with_authority(bytecode_hash, cert_chain_hash);
         base.events = events;
         base.mode = WitnessMode::Replay(0);
         base
@@ -461,5 +481,34 @@ mod tests {
             err.to_string().contains("unwitnessed ResourceToken"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn cert_chain_hash_binds_witness_chain_head() {
+        let cert_a = [0xAAu8; 32];
+        let cert_b = [0xBBu8; 32];
+
+        let mut rec = WitnessLog::record_with_authority(0x9999, Some(cert_a));
+        rec.record_event(1, 4, "fo", &[IfaValue::str("hello")], &IfaValue::null())
+            .expect("record should succeed");
+
+        let mut replay_ok =
+            WitnessLog::replay_with_authority(0x9999, Some(cert_a), rec.events.clone());
+        let _ = replay_ok
+            .next_replay_event(1, 4, "fo", &[IfaValue::str("hello")])
+            .expect("matching authority replay should succeed");
+        assert!(replay_ok.verify_head(&rec.chain_head));
+
+        let mut replay_none = WitnessLog::replay(0x9999, rec.events.clone());
+        let _ = replay_none
+            .next_replay_event(1, 4, "fo", &[IfaValue::str("hello")])
+            .unwrap();
+        assert!(!replay_none.verify_head(&rec.chain_head));
+
+        let mut replay_wrong = WitnessLog::replay_with_authority(0x9999, Some(cert_b), rec.events);
+        let _ = replay_wrong
+            .next_replay_event(1, 4, "fo", &[IfaValue::str("hello")])
+            .unwrap();
+        assert!(!replay_wrong.verify_head(&rec.chain_head));
     }
 }

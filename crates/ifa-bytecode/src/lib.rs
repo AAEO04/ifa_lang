@@ -30,7 +30,8 @@ pub mod validator;
 pub use validator::{FnFrameSpan, any_opcode};
 #[cfg(feature = "alloc")]
 pub use validator::{
-    collect_opcodes, disassemble_bytecode, validate_bytecode, validate_bytecode_frames,
+    collect_opcodes, disassemble_bytecode, stack_effect_at, validate_bytecode,
+    validate_bytecode_frames, validate_stack_depths,
 };
 
 /// Target profile determining operand widths and supported instruction set
@@ -801,7 +802,7 @@ impl OpCode {
             OpCode::JumpIfTrue | OpCode::JumpIfFalse => Some((1, 0)),
             OpCode::Call | OpCode::TailCall | OpCode::CallMethod | OpCode::CallOdu => Some((0, 0)),
             OpCode::Return | OpCode::Halt => Some((0, 0)),
-            OpCode::Yield => Some((1, 0)),
+            OpCode::Yield => Some((0, 0)),
             OpCode::Await => Some((1, 1)),
             // Type conversions
             OpCode::ToInt | OpCode::ToFloat | OpCode::ToString | OpCode::ToBool => Some((1, 1)),
@@ -823,7 +824,9 @@ impl OpCode {
             // IO
             OpCode::Print | OpCode::PrintRaw => Some((1, 0)),
             OpCode::Input => Some((0, 1)),
-            OpCode::Import | OpCode::DefineClass | OpCode::MakeClosure => Some((0, 0)), // Side effects or dynamic.
+            OpCode::MakeClosure => Some((1, 1)),
+            OpCode::Import => Some((0, 1)),
+            OpCode::DefineClass => Some((0, 0)), // Side effects or dynamic.
 
             // Exception Handling
             OpCode::TryBegin => Some((0, 0)), // Pushes internal frame, no value stack effect
@@ -831,7 +834,7 @@ impl OpCode {
             OpCode::Throw => Some((1, 0)),    // [err] -> [] (unwinds)
             OpCode::FinallyBegin => Some((0, 0)), // Registers finally IP in recovery frame
             OpCode::FinallyEnd => Some((0, 0)), // Resume continuation; no net stack effect
-            OpCode::PropagateError => None,   // [val] -> [val] on success, unwind on error
+            OpCode::PropagateError => Some((1, 1)), // [val] -> [val] on Ire, unwind on Ibi
             OpCode::CallOduFast => Some((0, 0)),
             // ParallelFor pops iterable and closure, pushes list of results
             OpCode::ParallelFor => Some((2, 1)),
