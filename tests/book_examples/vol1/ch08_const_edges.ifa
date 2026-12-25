@@ -1,0 +1,23 @@
+# expect: pick=2
+# expect: outer=2
+# expect: redeclared=3
+# expect: write=1
+# expect: Y=1
+# Book: Vol I, Ch 8 — constants share one compile-time name table;
+# shadowing, redeclaration and nested-function writes leak across scopes.
+const X = 1;
+ese pick() {
+    const X = 2;
+    pada X;
+}
+Irosu.fo("pick=" + pick());
+Irosu.fo("outer=" + X);
+const X = 3;
+Irosu.fo("redeclared=" + X);
+const Y = 1;
+ese write_y() {
+    Y = 2;
+    pada Y;
+}
+Irosu.fo("write=" + write_y());
+Irosu.fo("Y=" + Y);

@@ -1,0 +1,33 @@
+# expect: aliases=15
+# expect: C1=10
+# expect: C2=20
+# expect: calls=2
+# expect: K=11
+# expect: L0=1
+# expect: ys0=9
+# Book: Vol I, Ch 8 — const bindings are inlined expressions: each use
+# re-evaluates them and collection literals rebuild each time.
+const A = 1;
+loruko B = 2;
+ka C = 3;
+ayanfe D = 4;
+àyànfẹ́ E = 5;
+Irosu.fo("aliases=" + (A + B + C + D + E));
+ayanmo calls = 0;
+ese bump() {
+    calls = calls + 1;
+    pada calls * 10;
+}
+const T = bump();
+Irosu.fo("C1=" + T);
+Irosu.fo("C2=" + T);
+Irosu.fo("calls=" + calls);
+ayanmo n = 1;
+const K = n + 1;
+n = 10;
+Irosu.fo("K=" + K);
+const L = [1, 2];
+ayanmo ys = L;
+ys[0] = 9;
+Irosu.fo("L0=" + L[0]);
+Irosu.fo("ys0=" + ys[0]);

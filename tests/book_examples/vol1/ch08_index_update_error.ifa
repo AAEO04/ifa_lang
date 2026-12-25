@@ -1,0 +1,6 @@
+# expect-exit: 1
+# Book: Vol I, Ch 8 — indexed compound update (xs[i] += n) is a verified
+# 1.3.1 sharp edge; use explicit read-modify-write instead.
+ayanmo xs = [1, 2, 3];
+xs[2] += 5;
+Irosu.fo(xs[2]);

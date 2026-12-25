@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>8. Variables, constants and mutability — The Ifá-Lang Book</title>
+    <meta name="description" content="How Ifá-Lang 1.3.1 declares variables and constants, assigns and updates them, scopes names, applies optional type hints, aliases collections, and where const and indexed updates behave unexpectedly.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .banner { border-left: 3px solid var(--amber); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .field-table td.source { color: var(--text-dim); font-size: 0.75rem; }
+        .steps { counter-reset: step -1; list-style: none; padding-left: 0; }
+        .steps li { padding: 0.35rem 0 0.35rem 2.4rem; position: relative; border-bottom: 1px solid var(--border); }
+        .steps li::before { counter-increment: step; content: counter(step); position: absolute; left: 0; top: 0.35rem; color: var(--amber); font-weight: 600; min-width: 1.6rem; text-align: right; padding-right: 0.6rem; border-right: 1px solid var(--border); }
+        .steps .min { color: var(--text-dim); font-size: 0.75rem; float: right; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">variables.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>8. Variables, constants and mutability</h1>
+                <p class="subtitle">Declaring names with ayanmo/let/var, binding expressions with const, and how assignment, type hints and scopes behave in 1.3.1</p>
+            </header>
+
+            <div class="banner">
+                <strong>Everything in this chapter was run against the shipped binary.</strong> All nine listings are
+                fixtures under <code>tests/book_examples/vol1/</code>; their stdout and exit codes are compared
+                byte-for-byte in CI, and every console block below is real <code>ifa run</code> output. The syntax and
+                semantics are quoted from <code>crates/ifa-parser/src/grammar.pest</code>,
+                <code>crates/ifa-compiler/src/lib.rs</code> and <code>crates/ifa-babalawo/src/</code>. The
+                <strong>▶ Run</strong> buttons are an extra browser (WASM) affordance, not the verified expectation.
+            </div>
+
+            <h2 class="section-header">8.1 Declaring a variable</h2>
+            <p>A variable declaration has the grammar shape
+                <code>public_mod? ~ var_kw ~ ident ~ type_hint? ~ "=" ~ expression ~ ";"</code>
+                (<span class="source">grammar.pest:77</span>). The initializer is not optional: the <code>=</code> and
+                expression are inside the rule, so <code>ayanmo x;</code> is a parse error rather than a declaration
+                with a nil-like default. The six accepted <code>var_kw</code> spellings are
+                <code>ayanmo</code>, <code>ayanmọ</code>, <code>àyànmọ́</code>,
+                <code>variable</code>, <code>let</code>, and <code>var</code>
+                (<span class="source">grammar.pest:352</span>). An optional visibility modifier uses one of
+                <code>gbangba</code>, <code>public</code>, <code>fi</code>, or <code>export</code>
+                (<span class="source">grammar.pest:366</span>).</p>
+
+            <p>The parser turns each declaration into a <code>Statement::VarDecl</code> carrying
+                <code>name</code>, optional <code>type_hint</code>, <code>value</code>, and
+                <code>visibility</code> (<span class="source">parser.rs:79-118 · ast.rs:83-90</span>). The compiler
+                evaluates the initializer once. At top level (<code>scope_depth == 0</code>) it emits
+                <code>StoreGlobal</code> with the name; inside a function it allocates a local slot and leaves the
+                value on the stack (<span class="source">lib.rs:506-515</span>).</p>
+
+            <h2 class="section-header">8.2 Assignment, update operators and the variables fixture</h2>
+            <p>Plain assignment and augmented update are separate statement rules:</p>
+            <ul>
+                <li><code>assignment_stmt = { lvalue ~ "=" ~ expression ~ ";" }</code>
+                    (<span class="source">grammar.pest:109</span>).</li>
+                <li><code>update_stmt = { lvalue ~ update_op ~ expression ~ ";" }</code>, where
+                    <code>update_op</code> is <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>, or
+                    <code>%=</code> (<span class="source">grammar.pest:112-113</span>).</li>
+                <li>An <code>lvalue</code> is a dereference (<code>*p</code>), an indexed name
+                    (<code>a[i]</code>, with optional <code>?.</code> in the grammar), a property access
+                    (<code>a.b</code>), or a bare identifier (<span class="source">grammar.pest:115-117 ·
+                    parser.rs:978-1034</span>).</li>
+            </ul>
+            <p>Both forms parse to <code>Statement::Assignment</code> or <code>Statement::Update</code>, with the
+                target represented by <code>AssignTarget</code> and the operator by <code>UpdateOp</code>
+                (<span class="source">ast.rs:92-97,221-226,313-337</span>). The compiler resolves a variable target to
+                a local slot, an upvalue, or a global, and emits the matching store
+                (<span class="source">lib.rs:591-633</span>). An index target evaluates the container, index, and value
+                and emits <code>SetIndex</code> (<span class="source">lib.rs:570-589</span>); an augmented update loads
+                the target, applies the operator, and stores it back (<span class="source">lib.rs:1591-1633</span>).
+                For <code>+=</code> with a string literal or interpolated string on the right, the compiler emits
+                <code>Concat</code> instead of numeric <code>Add</code> (<span class="source">lib.rs:1848-1869</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch08_variables.ifa</span></div>
+                <pre><code># expect: sum=21
+# expect: add=15
+# expect: sub=12
+# expect: mul=24
+# expect: div=6
+# expect: mod=2
+# expect: str=hi!
+# expect: after=31
+# Book: Vol I, Ch 8 — variable declarations (ayanmo family), assignment,
+# and the +=, -=, *=, /=, %= update operators.
+ayanmo a = 1;
+ayanmọ b = 2;
+àyànmọ́ c = 3;
+variable d = 4;
+let e = 5;
+var f = 6;
+Irosu.fo("sum=" + (a + b + c + d + e + f));
+ayanmo n = 10;
+n += 5;
+Irosu.fo("add=" + n);
+n -= 3;
+Irosu.fo("sub=" + n);
+n *= 2;
+Irosu.fo("mul=" + n);
+n /= 4;
+Irosu.fo("div=" + n);
+n %= 4;
+Irosu.fo("mod=" + n);
+ayanmo s = "hi";
+s += "!";
+Irosu.fo("str=" + s);
+a = a + 30;
+Irosu.fo("after=" + a);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch08_variables.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch08_variables.ifa
+
+Parsed 23 statements
+---
+
+sum=21
+add=15
+sub=12
+mul=24
+div=6
+mod=2
+str=hi!
+after=31
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch08_variables.ifa — all six variable spellings,
+                direct assignment, every update operator, and string <code>+=</code>. The program exits 0 and its
+                stdout matches the eight <code># expect:</code> lines exactly.</p>
+
+            <h2 class="section-header">8.3 Constants are inlined expressions</h2>
+            <p>Constants use a narrower rule: <code>const_stmt = { public_mod? ~ const_kw ~ ident ~ "=" ~
+                expression ~ ";" }</code> with no <code>type_hint</code> slot
+                (<span class="source">grammar.pest:105</span>). The accepted spellings are <code>const</code>,
+                <code>loruko</code>, <code>ka</code>, <code>ayanfe</code>, and <code>àyànfẹ́</code>
+                (<span class="source">grammar.pest:106</span>). That missing hint is real: <code>const X: Int = 1;</code>
+                is a parse error, while <code>ayanmo X: Int = 1;</code> is fine. The parser builds
+                <code>Statement::Const</code> with only <code>name</code>, <code>value</code>, and
+                <code>visibility</code> (<span class="source">parser.rs:121-154 · ast.rs:106-112</span>).</p>
+
+            <p>More important than the syntax is what the compiler does with a constant.
+                <code>Statement::Const</code> stores the AST expression in the compiler-wide
+                <code>constants: HashMap&lt;String, Expression&gt;</code> map and records the name in the current
+                scope's set on the current function's <code>const_locals</code> stack; it emits no runtime instruction
+                at all (<span class="source">lib.rs:29-30,70,517-533</span>). When an identifier is compiled, the compiler
+                checks aliases first, then <code>constants</code>, and re-compiles the stored expression at every
+                occurrence before it even looks for a local, upvalue, or global
+                (<span class="source">lib.rs:1906-1917</span>). A <code>const</code> in 1.3.1 is therefore an expression
+                macro, not an immutable box: each use re-evaluates the expression. That is observable with side
+                effects, with mutable variables read by the expression, and with collection literals, which are rebuilt
+                each time they are inlined.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch08_const.ifa</span></div>
+                <pre><code># expect: aliases=15
+# expect: C1=10
+# expect: C2=20
+# expect: calls=2
+# expect: K=11
+# expect: L0=1
+# expect: ys0=9
+# Book: Vol I, Ch 8 — const bindings are inlined expressions: each use
+# re-evaluates them and collection literals rebuild each time.
+const A = 1;
+loruko B = 2;
+ka C = 3;
+ayanfe D = 4;
+àyànfẹ́ E = 5;
+Irosu.fo("aliases=" + (A + B + C + D + E));
+ayanmo calls = 0;
+ese bump() {
+    calls = calls + 1;
+    pada calls * 10;
+}
+const T = bump();
+Irosu.fo("C1=" + T);
+Irosu.fo("C2=" + T);
+Irosu.fo("calls=" + calls);
+ayanmo n = 1;
+const K = n + 1;
+n = 10;
+Irosu.fo("K=" + K);
+const L = [1, 2];
+ayanmo ys = L;
+ys[0] = 9;
+Irosu.fo("L0=" + L[0]);
+Irosu.fo("ys0=" + ys[0]);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch08_const.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch08_const.ifa
+
+Parsed 21 statements
+---
+
+aliases=15
+C1=10
+C2=20
+calls=2
+K=11
+L0=1
+ys0=9
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch08_const.ifa — <code>T</code> calls
+                <code>bump()</code> twice (C1=10, C2=20, calls=2); <code>K = n + 1</code> reads the later value
+                <code>n = 10</code> and prints K=11; and <code>L</code>'s list literal is rebuilt on each read, so
+                mutating <code>ys</code> leaves <code>L[0]</code> at 1.</p>
+
+            <h2 class="section-header">8.4 Reassigning a constant and the mutability guard</h2>
+            <p>Direct assignment to a constant in the same function <em>is</em> detected by the compiler. In the
+                assignment branch for <code>AssignTarget::Variable</code>, after compiling the right-hand expression,
+                the compiler checks <code>is_const_binding(name)</code>; if true it emits <code>Pop</code> to drop the
+                new value, pushes the literal message <code>"Type mismatch: expected Mutable binding, got const
+                X"</code>, and emits <code>Throw</code> (<span class="source">lib.rs:438-444,591-603</span>). Caught by
+                <code>gbiyanju</code>/<code>gba</code>, that message arrives as a string; uncaught, <code>ifa run</code>
+                prints it as a runtime error and exits 1
+                (<span class="source">main.rs:2234-2239</span>).</p>
+
+            <p>The guard has limits worth knowing before relying on it:</p>
+            <ul>
+                <li><strong>Static analysis does not reject const reassignment.</strong> Babalawo's
+                    <code>check_assign_target</code> only checks that the name is defined and, inside parallel
+                    bodies, that it is not a captured non-local; it never consults constant status
+                    (<span class="source">statements.rs:947-1019</span>). The definition collector registers
+                    <code>Statement::Const</code> as an ordinary variable
+                    (<span class="source">checks/mod.rs:371-378</span>), and the scope chain's
+                    <code>is_const</code> helpers have no callers anywhere in the crate
+                    (<span class="source">scope.rs:71-75,121-123</span>). The failure is a runtime failure emitted
+                    by the compiler.</li>
+                <li><strong>Augmented updates and index assignments miss the guard.</strong> The update path loads the
+                    target's storage and applies the operator without checking <code>is_const_binding</code>
+                    (<span class="source">lib.rs:1591-1633</span>), and an index target loads the container as a
+                    variable before <code>SetIndex</code> (<span class="source">lib.rs:570-589</span>). Because
+                    <code>const</code> emits no storage at all, both forms throw <code>Undefined variable</code> at
+                    runtime instead of the <code>Mutable binding</code> message.</li>
+                <li><strong>A failed write does not damage the binding.</strong> Since reads still inline the original
+                    expression, <code>X</code> and <code>L[0]</code> keep their original values after each caught
+                    failure.</li>
+            </ul>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch08_const_guard.ifa</span></div>
+                <pre><code># expect: assign=Type mismatch: expected Mutable binding, got const X
+# expect: X=1
+# expect: update=Undefined variable: X
+# expect: index=Undefined variable: L
+# expect: L0=1
+# Book: Vol I, Ch 8 — direct assignment to a const throws the mutability
+# guard; compound and index updates hit the missing variable storage instead.
+const X = 1;
+ayanmo caught = "";
+gbiyanju {
+    X = 2;
+} gba (e) {
+    caught = e;
+}
+Irosu.fo("assign=" + caught);
+Irosu.fo("X=" + X);
+gbiyanju {
+    X += 1;
+} gba (e) {
+    caught = e;
+}
+Irosu.fo("update=" + caught);
+const L = [1, 2];
+gbiyanju {
+    L[0] = 9;
+} gba (e) {
+    caught = e;
+}
+Irosu.fo("index=" + caught);
+Irosu.fo("L0=" + L[0]);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch08_const_guard.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch08_const_guard.ifa
+
+Parsed 11 statements
+---
+
+assign=Type mismatch: expected Mutable binding, got const X
+X=1
+update=Undefined variable: X
+index=Undefined variable: L
+L0=1
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch08_const_guard.ifa — all three errors are caught as
+                user-error strings by <code>gba</code>, so the process exits 0. The original constant values remain
+                visible when inlined after each failure.</p>
+
+            <h2 class="section-header">8.5 Scope, shadowing and closures</h2>
+            <p>Lexical scopes are compiled with stacked maps. <code>begin_scope</code> pushes a fresh locals map, a
+                symbol table, a <code>const_locals</code> set, and a deferred list; <code>end_scope</code> pops the
+                scope's locals and emits one <code>Pop</code> per local slot
+                (<span class="source">lib.rs:287-329</span>). A <code>ti</code> (if) branch opens and closes its own
+                scope (<span class="source">lib.rs:638-656</span>). Identifier resolution searches the current
+                function's local and upvalue chains and then falls back to <code>LoadGlobal</code>
+                (<span class="source">lib.rs:462-488,1919-1942</span>), and assignment uses the same order with
+                <code>StoreLocal</code>/<code>StoreUpvalue</code>/<code>StoreGlobal</code>
+                (<span class="source">lib.rs:604-618</span>).</p>
+
+            <p>Three consequences are visible in the next fixture. A declaration inside a block creates a new shadow
+                binding and leaves the outer binding unchanged. Assigning to a function parameter changes the local
+                parameter slot, not the caller's argument (for the numeric value used here). And a closure captures
+                the outer mutable binding through an upvalue, so repeated calls of <code>inc</code> see the same
+                incrementing counter. The helper <code>scope_demo</code> calls <code>Irosu.fo</code>, so it declares
+                <code>-&gt; effects(Impure)</code>; the analyzer reports a missing effect declaration when a function
+                calls an impure callee without one (<span class="source">grammar.pest:134-135 ·
+                ifa-babalawo/src/effects.rs:69-79</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch08_scope.ifa</span></div>
+                <pre><code># expect: inner=2
+# expect: outer=6
+# expect: param ret=6
+# expect: arg=5
+# expect: closure=1
+# expect: closure=2
+# Book: Vol I, Ch 8 — block shadowing, parameter copies and closure upvalues.
+ese scope_demo() -&gt; effects(Impure) {
+    ayanmo x = 1;
+    ti (true) {
+        ayanmo x = 2;
+        Irosu.fo("inner=" + x);
+    }
+    x = x + 5;
+    Irosu.fo("outer=" + x);
+}
+scope_demo();
+ese bump(x) {
+    x = x + 1;
+    pada x;
+}
+ayanmo n = 5;
+Irosu.fo("param ret=" + bump(n));
+Irosu.fo("arg=" + n);
+ayanmo c = 0;
+ayanmo inc = ese() {
+    c = c + 1;
+    pada c;
+};
+Irosu.fo("closure=" + inc());
+Irosu.fo("closure=" + inc());</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch08_scope.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch08_scope.ifa
+
+Parsed 10 statements
+---
+
+inner=2
+outer=6
+param ret=6
+arg=5
+closure=1
+closure=2
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch08_scope.ifa — inner <code>x</code> shadows
+                outer <code>x</code> only inside the <code>ti</code> block; outer <code>x</code> becomes 6 after
+                <code>x = x + 5</code>; <code>bump(n)</code> returns 6 while <code>n</code> stays 5; and the closure
+                <code>inc</code> returns 1 then 2 as it mutates captured <code>c</code>.</p>
+
+            <h2 class="section-header">8.6 Optional type hints and Babalawo checks</h2>
+            <p>The grammar gives a variable an optional <code>:</code> type hint after its name
+                (<span class="source">grammar.pest:77-78</span>). The shape covers dynamic primitive names
+                (<code>Int</code>, <code>Float</code>, <code>Str</code>, <code>Bool</code>, <code>List</code>,
+                <code>Map</code>, <code>Any</code>, plus lowercase aliases), generic spellings such as
+                <code>List&lt;Int&gt;</code>, low-level names such as <code>i8</code>, <code>u64</code>,
+                <code>f32</code>, and <code>void</code>, <code>Iwa&lt;Name&gt;</code>, references
+                <code>&amp;T</code> / <code>&amp;mut T</code> (with <code>mut_keyword</code> spellings
+                <code>ayipada</code>, <code>ààyípadà</code>, or <code>mut</code>), and pointers
+                <code>*T</code> (<span class="source">grammar.pest:78-102</span>). The type hint is stored on
+                <code>Statement::VarDecl</code> as <code>Option&lt;TypeHint&gt;</code>
+                (<span class="source">ast.rs:83-90,347-415</span>).</p>
+
+            <p>The bytecode compiler's <code>VarDecl</code> branch does not inspect the hint; it evaluates the
+                initializer and stores the value (<span class="source">lib.rs:506-515</span>). Enforcement here comes
+                from Babalawo, the static analyzer that <code>ifa run</code> launches alongside compilation; if the
+                analyzer reports errors, the CLI exits 1 before executing the bytecode
+                (<span class="source">main.rs:2148-2164</span>). The variable declaration checker infers the
+                initializer's type and compares it with the declared hint, and the assignment checker does the same on
+                later assignments to that variable
+                (<span class="source">statements.rs:65-126,146-171</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch08_types.ifa</span></div>
+                <pre><code># expect: count=7
+# expect: ratio=1.5
+# expect: label=ok
+# expect: ready=true
+# expect: nums=3
+# expect: table=1
+# Book: Vol I, Ch 8 — optional type hints: Int, Float, Str, Bool,
+# List&lt;Int&gt; and Map&lt;Str, Int&gt;; compatible reassignment passes.
+ayanmo count: Int = 1;
+ayanmo ratio: Float = 1.5;
+ayanmo label: Str = "ok";
+ayanmo ready: Bool = true;
+ayanmo nums: List&lt;Int&gt; = [1, 2, 3];
+ayanmo table: Map&lt;Str, Int&gt; = {"a": 1};
+count = 7;
+Irosu.fo("count=" + count);
+Irosu.fo("ratio=" + ratio);
+Irosu.fo("label=" + label);
+Irosu.fo("ready=" + ready);
+Irosu.fo("nums=" + Ogunda.len(nums));
+Irosu.fo("table=" + Ogunda.len(table));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch08_types.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch08_types.ifa
+
+Parsed 13 statements
+---
+
+count=7
+ratio=1.5
+label=ok
+ready=true
+nums=3
+table=1
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch08_types.ifa — six typed declarations, including
+                generic <code>List&lt;Int&gt;</code> and <code>Map&lt;Str, Int&gt;</code>, and a compatible
+                <code>count = 7</code> reassignment. No analyzer warnings or errors are emitted.</p>
+
+            <p>When a hint and a value disagree, Babalawo reports the mismatch and returns exit code 1. The fixture
+                contains two errors at once: a mismatched initializer at line 4 and a mismatched assignment at line 6.
+                Its <code># expect-exit: 1</code> directive verifies the failure code.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch08_type_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 8 — type hints are checked by Babalawo; mismatched
+# declarations and assignments are rejected before execution.
+ayanmo name: Str = 42;
+ayanmo age: Int = 5;
+age = "old";
+Irosu.fo(name);
+Irosu.fo(age);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch08_type_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch08_type_error.ifa
+
+Parsed 5 statements
+---
+
+babalawo:
+
+error (Ibi)[Ọ̀kànràn] ch08_type_error.ifa:4:1
+  Type mismatch: variable 'name' declared as 'Str' but assigned 'Int'
+  Wisdom: Handle your exceptions. Errors are teachers.
+
+error (Ibi)[Ọ̀kànràn] ch08_type_error.ifa:6:1
+  Type mismatch: variable 'age' is type 'Int' but assigned 'Str'
+  Wisdom: Handle your exceptions. Errors are teachers.
+
+2 errors, 0 warnings. Àṣẹ!
+
+❌ Babalawo rejected ch08_type_error.ifa: 2 error(s) found. Ìdájọ́ (Judgment) invoked. Àṣẹ!</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch08_type_error.ifa — the declaration check at
+                <code>statements.rs:98-124</code> reports the first mismatch; the assignment check at
+                <code>statements.rs:154-171</code> reports the second; the CLI exits 1 before execution
+                (<code>main.rs:2148-2164</code>).</p>
+
+            <h2 class="section-header">8.7 Collections, aliasing and sharp edges</h2>
+            <p>Lists and maps are shared heap handles, not copied when assigned. In <code>IfaValue</code>,
+                <code>List</code> holds <code>IfaGc&lt;Vec&lt;IfaValue&gt;&gt;</code> and <code>Map</code> holds
+                <code>IfaGc&lt;HashMap&lt;…&gt;&gt;</code>, while <code>Str</code> is a boxed string
+                (<span class="source">value_union.rs:45-57</span>); <code>IfaGc&lt;T&gt;</code> is a reference-counted
+                heap pointer (<span class="source">gc.rs:92-102</span>). <code>SetIndex</code> mutates the list or map
+                through a mutable borrow (<span class="source">vm.rs:2987-3036</span>), so two variables holding the
+                same list handle observe each other's indexed writes. A string variable updated with
+                <code>s += "!"</code> compiles to <code>Concat</code> and the update statement stores the resulting
+                string back into the variable's slot
+                (<span class="source">lib.rs:1591-1633,1854-1863</span>).</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch08_collections.ifa</span></div>
+                <pre><code># expect: xs0=9
+# expect: xs2=8
+# expect: ys0=9
+# expect: m=7
+# expect: readback=7
+# expect: s=hi!
+# Book: Vol I, Ch 8 — lists and maps are shared references; += on a
+# string variable produces the concatenated string.
+ayanmo xs = [1, 2, 3];
+ayanmo ys = xs;
+ys[0] = 9;
+xs[2] = xs[2] + 5;
+Irosu.fo("xs0=" + xs[0]);
+Irosu.fo("xs2=" + xs[2]);
+Irosu.fo("ys0=" + ys[0]);
+ayanmo m = {"a": 1};
+ayanmo n = m;
+n["a"] = 7;
+Irosu.fo("m=" + m["a"]);
+Irosu.fo("readback=" + n["a"]);
+ayanmo s = "hi";
+s += "!";
+Irosu.fo("s=" + s);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch08_collections.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch08_collections.ifa
+
+Parsed 15 statements
+---
+
+xs0=9
+xs2=8
+ys0=9
+m=7
+readback=7
+s=hi!
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch08_collections.ifa — <code>ys = xs</code> aliases
+                the list, so <code>ys[0] = 9</code> changes <code>xs[0]</code>; <code>n = m</code> aliases the map in the
+                same way; the explicit read-modify-write <code>xs[2] = xs[2] + 5</code> yields 8; and string
+                <code>+=</code> produces <code>hi!</code>.</p>
+
+            <h3>Sharp edge: constants share one compile-time name table</h3>
+            <p>Because <code>constants</code> is a single map on the compiler rather than a stack of lexical scopes
+                (<span class="source">lib.rs:29-30</span>), and <code>Statement::Const</code> inserts into it every
+                time (<span class="source">lib.rs:529</span>), constants do not stay inside the function or block that
+                declared them. Identifier compilation checks that map before locals
+                (<span class="source">lib.rs:1913-1917</span>), so a <code>const X</code> inside a function overwrites
+                an outer <code>const X</code> for every reference compiled later; redeclaring a top-level
+                <code>const X</code> is accepted and the last declaration wins. The mutability check
+                <code>is_const_binding</code> looks only at the current function's <code>const_locals</code>
+                (<span class="source">lib.rs:438-444</span>), so assigning an outer <code>Y</code> from a nested
+                function compiles a global store instead of the const throw, while reads of <code>Y</code> still
+                inline 1. <strong>Practical rule:</strong> treat every <code>const</code> name as globally unique and do
+                not reassign one from a nested function.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch08_const_edges.ifa</span></div>
+                <pre><code># expect: pick=2
+# expect: outer=2
+# expect: redeclared=3
+# expect: write=1
+# expect: Y=1
+# Book: Vol I, Ch 8 — constants share one compile-time name table;
+# shadowing, redeclaration and nested-function writes leak across scopes.
+const X = 1;
+ese pick() {
+    const X = 2;
+    pada X;
+}
+Irosu.fo("pick=" + pick());
+Irosu.fo("outer=" + X);
+const X = 3;
+Irosu.fo("redeclared=" + X);
+const Y = 1;
+ese write_y() {
+    Y = 2;
+    pada Y;
+}
+Irosu.fo("write=" + write_y());
+Irosu.fo("Y=" + Y);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch08_const_edges.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch08_const_edges.ifa
+
+Parsed 10 statements
+---
+
+pick=2
+outer=2
+redeclared=3
+write=1
+Y=1
+
+---
+Program completed successfully</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch08_const_edges.ifa — the inner <code>const X = 2</code>
+                changes top-level <code>X</code> to 2; a later top-level <code>const X = 3</code> replaces it again;
+                <code>write_y()</code> executes a global store of 2 but both <code>pada Y</code> and the top-level read
+                inline <code>Y</code> as 1.</p>
+
+            <h3>Sharp edge: indexed compound update fails at runtime</h3>
+            <p>Use the explicit read-modify-write form shown above (<code>xs[2] = xs[2] + 5</code>). The indexed
+                branch of <code>compile_update_statement</code> still contains earlier draft stack setup: it loads
+                the container and index, duplicating them, then conditionally pushes more values and emits
+                <code>GetIndex</code> before reaching its final sequence
+                (<span class="source">lib.rs:1637-1684,1710-1718</span>). For the top-level global list in the
+                fixture, the stack at that first <code>GetIndex</code> holds <code>[xs, 2, 2, 2]</code>, so the VM
+                pops <code>Int</code> 2 as the collection and fails at runtime with
+                <code>Type mismatch: expected Collection, got Int</code>
+                (<span class="source">vm.rs:2910-2912,2978-2983</span>). The next fixture records the failure with
+                <code># expect-exit: 1</code>.</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch08_index_update_error.ifa</span></div>
+                <pre><code># expect-exit: 1
+# Book: Vol I, Ch 8 — indexed compound update (xs[i] += n) is a verified
+# 1.3.1 sharp edge; use explicit read-modify-write instead.
+ayanmo xs = [1, 2, 3];
+xs[2] += 5;
+Irosu.fo(xs[2]);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (both streams interleaved):</div>
+                <code>$ ifa run ch08_index_update_error.ifa
+Ifa-Lang Interpreter v1.3.1
+
+Running: ch08_index_update_error.ifa
+
+Parsed 3 statements
+---
+
+
+---
+Runtime error: Type mismatch: expected Collection, got Int  [at ch08_index_update_error.ifa:5]
+Backtrace:
+  at &lt;main&gt; (ch08_index_update_error.ifa:5)</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol1/ch08_index_update_error.ifa — the compound indexed
+                update on line 5 never reaches <code>Irosu.fo</code>; the process exits 1 with the runtime error
+                shown.</p>
+
+            <h3>Sharp edges at a glance</h3>
+            <table class="field-table">
+                <tr><th>Watch out for</th><th>Observed 1.3.1 behaviour</th><th>Source / fixture</th></tr>
+                <tr><td>What <code>const</code> means</td><td>An inlined AST expression re-evaluated at every read, not a stored immutable value; calls repeat and list literals rebuild</td><td class="source">lib.rs:517-533,1906-1917 · ch08_const.ifa</td></tr>
+                <tr><td>Direct const reassignment</td><td>Compiles a runtime <code>Throw</code> with <code>Type mismatch: expected Mutable binding, got const NAME</code>; the static checker does not reject it</td><td class="source">lib.rs:594-603 · statements.rs:947-1019 · ch08_const_guard.ifa</td></tr>
+                <tr><td>Const <code>+=</code> or <code>const[i] = …</code></td><td>Fails with <code>Undefined variable</code> because the guard is skipped and const declarations have no storage</td><td class="source">lib.rs:570-589,1591-1633 · ch08_const_guard.ifa</td></tr>
+                <tr><td>Const names across scopes</td><td>One compiler-wide table: inner declarations and top-level redeclarations overwrite outer names; assigning outer const from a nested function is not caught as a const error</td><td class="source">lib.rs:29-30,438-444,529,1913-1917 · ch08_const_edges.ifa</td></tr>
+                <tr><td>Type hints</td><td>Checked by Babalawo at declaration and assignment; mismatches exit 1 before execution; <code>const</code> cannot take a hint</td><td class="source">grammar.pest:77,105 · statements.rs:98-124,154-171 · ch08_types.ifa, ch08_type_error.ifa</td></tr>
+                <tr><td>Aliasing collections</td><td>Lists and maps share handles; mutating through one variable is visible through its alias, while string <code>+=</code> stores a new string</td><td class="source">value_union.rs:45-57 · vm.rs:2987-3036 · ch08_collections.ifa</td></tr>
+                <tr><td>Indexed compound update</td><td><code>xs[i] += n</code> fails at runtime; use <code>xs[i] = xs[i] + n</code></td><td class="source">lib.rs:1637-1684,1710-1718 · vm.rs:2910-2912,2978-2983 · ch08_index_update_error.ifa</td></tr>
+            </table>
+
+            <h2 class="section-header">8.8 Where this goes next</h2>
+            <table class="field-table">
+                <tr><th>You saw</th><th>Next</th></tr>
+                <tr><td><code>Int</code>, <code>Str</code>, <code>List&lt;Int&gt;</code> hints</td><td>Chapter 9 — Data types (existing <a href="../../language/types-crate.html">Data types page</a>; rewrite planned)</td></tr>
+                <tr><td>operators and precedence</td><td>Chapter 10 — Operators and expressions (planned)</td></tr>
+                <tr><td>blocks, loops, functions and closures</td><td>Chapters 12–13 — Control flow and pattern matching; Functions, closures and pipelines (planned)</td></tr>
+                <tr><td>lists, maps and their methods</td><td>Chapter 15 — Collections (planned); existing <a href="../../domains/index.html">Domain reference</a></td></tr>
+                <tr><td>memory handles, epochs and pointers</td><td>Chapters 19–20 (existing <a href="../../language/opon.html">Opon</a> and <a href="../../language/yanda.html">Yanda</a> pages; rewrite planned)</td></tr>
+                <tr><td>all keyword spellings and lexical rules</td><td><a href="ch07-lexical-structure.html">Chapter 7 — Lexical structure and bilingual keywords</a></td></tr>
+            </table>
+
+            <h2 class="section-header">8.9 How this chapter stays honest</h2>
+            <p>All nine listings are executable fixtures under <code>tests/book_examples/vol1/</code>:
+                <code>ch08_variables.ifa</code>, <code>ch08_const.ifa</code>,
+                <code>ch08_const_guard.ifa</code>, <code>ch08_const_edges.ifa</code>,
+                <code>ch08_scope.ifa</code>, <code>ch08_collections.ifa</code>, <code>ch08_types.ifa</code>,
+                <code>ch08_type_error.ifa</code>, and <code>ch08_index_update_error.ifa</code>. The
+                <code>book_examples</code> test target discovers every <code>.ifa</code> file under
+                <code>tests/book_examples/</code>, runs each through the real <code>ifa run</code> binary with no flags,
+                takes the substring of stdout between <code>---</code> lines when present (otherwise trimmed stdout),
+                compares it <em>exactly</em> against the <code># expect:</code> lines, and compares the exit code
+                against <code># expect-exit:</code> when present
+                (<span class="source">book_examples.rs:9-11,29-61,87-150</span>). The seven positive fixtures
+                compare stdout and require exit 0; the two negative fixtures carry <code># expect-exit: 1</code> and
+                verify the rejection/failure exit code. Every console block above was produced by running the fixture
+                with the shipped binary; diagnostics on stderr are included where they appeared. The rules are cited
+                to <code>grammar.pest</code>, <code>parser.rs</code>, <code>ifa-compiler</code>,
+                <code>ifa-babalawo</code>, <code>ifa-types</code> and <code>ifa-vm</code>, so a future compiler or VM
+                change that breaks this page fails review.</p>
+
+            <div class="chapter-nav">
+                <a href="ch07-lexical-structure.html">← 7. Lexical structure and bilingual keywords</a>
+                <span style="color: var(--text-dim);">9. Data types (planned)</span>
+            </div>
+
+            <footer class="book-meta">
+                <p><strong>Sources for this chapter:</strong>
+                    crates/ifa-parser/src/grammar.pest:77-117,134-135,352,366 ·
+                    crates/ifa-parser/src/parser.rs:79-118,121-154,170-236,978-1034 ·
+                    crates/ifa-types/src/ast.rs:83-112,221-226,313-337,347-415 ·
+                    crates/ifa-compiler/src/lib.rs:29-30,70,287-329,438-444,462-488,506-533,550-656,1591-1633,1637-1718,1854-1869,1906-1942 ·
+                    crates/ifa-types/src/value_union.rs:45-57 ·
+                    crates/ifa-types/src/gc.rs:92-102 ·
+                    crates/ifa-vm/src/vm.rs:2910-2912,2978-2983,2987-3036 ·
+                    crates/ifa-babalawo/src/checks/statements.rs:65-126,146-171,947-1019 ·
+                    crates/ifa-babalawo/src/checks/mod.rs:371-378 ·
+                    crates/ifa-babalawo/src/scope.rs:71-75,121-123 ·
+                    crates/ifa-babalawo/src/effects.rs:69-79 ·
+                    crates/ifa-cli/src/main.rs:2148-2164,2234-2239 ·
+                    crates/ifa-cli/tests/book_examples.rs:9-11,29-61,87-150</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> ·
+                    examples: <code>tests/book_examples/vol1/ch08_variables.ifa</code>,
+                    <code>ch08_const.ifa</code>, <code>ch08_const_guard.ifa</code>,
+                    <code>ch08_const_edges.ifa</code>, <code>ch08_scope.ifa</code>,
+                    <code>ch08_collections.ifa</code>, <code>ch08_types.ifa</code>,
+                    <code>ch08_type_error.ifa</code>, <code>ch08_index_update_error.ifa</code> · updated 2026-12-25</p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

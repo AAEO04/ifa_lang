@@ -1,0 +1,31 @@
+# expect: inner=2
+# expect: outer=6
+# expect: param ret=6
+# expect: arg=5
+# expect: closure=1
+# expect: closure=2
+# Book: Vol I, Ch 8 — block shadowing, parameter copies and closure upvalues.
+ese scope_demo() -> effects(Impure) {
+    ayanmo x = 1;
+    ti (true) {
+        ayanmo x = 2;
+        Irosu.fo("inner=" + x);
+    }
+    x = x + 5;
+    Irosu.fo("outer=" + x);
+}
+scope_demo();
+ese bump(x) {
+    x = x + 1;
+    pada x;
+}
+ayanmo n = 5;
+Irosu.fo("param ret=" + bump(n));
+Irosu.fo("arg=" + n);
+ayanmo c = 0;
+ayanmo inc = ese() {
+    c = c + 1;
+    pada c;
+};
+Irosu.fo("closure=" + inc());
+Irosu.fo("closure=" + inc());

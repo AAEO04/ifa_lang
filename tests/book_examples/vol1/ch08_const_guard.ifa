@@ -1,0 +1,30 @@
+# expect: assign=Type mismatch: expected Mutable binding, got const X
+# expect: X=1
+# expect: update=Undefined variable: X
+# expect: index=Undefined variable: L
+# expect: L0=1
+# Book: Vol I, Ch 8 — direct assignment to a const throws the mutability
+# guard; compound and index updates hit the missing variable storage instead.
+const X = 1;
+ayanmo caught = "";
+gbiyanju {
+    X = 2;
+} gba (e) {
+    caught = e;
+}
+Irosu.fo("assign=" + caught);
+Irosu.fo("X=" + X);
+gbiyanju {
+    X += 1;
+} gba (e) {
+    caught = e;
+}
+Irosu.fo("update=" + caught);
+const L = [1, 2];
+gbiyanju {
+    L[0] = 9;
+} gba (e) {
+    caught = e;
+}
+Irosu.fo("index=" + caught);
+Irosu.fo("L0=" + L[0]);

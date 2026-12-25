@@ -1,0 +1,33 @@
+# expect: sum=21
+# expect: add=15
+# expect: sub=12
+# expect: mul=24
+# expect: div=6
+# expect: mod=2
+# expect: str=hi!
+# expect: after=31
+# Book: Vol I, Ch 8 — variable declarations (ayanmo family), assignment,
+# and the +=, -=, *=, /=, %= update operators.
+ayanmo a = 1;
+ayanmọ b = 2;
+àyànmọ́ c = 3;
+variable d = 4;
+let e = 5;
+var f = 6;
+Irosu.fo("sum=" + (a + b + c + d + e + f));
+ayanmo n = 10;
+n += 5;
+Irosu.fo("add=" + n);
+n -= 3;
+Irosu.fo("sub=" + n);
+n *= 2;
+Irosu.fo("mul=" + n);
+n /= 4;
+Irosu.fo("div=" + n);
+n %= 4;
+Irosu.fo("mod=" + n);
+ayanmo s = "hi";
+s += "!";
+Irosu.fo("str=" + s);
+a = a + 30;
+Irosu.fo("after=" + a);

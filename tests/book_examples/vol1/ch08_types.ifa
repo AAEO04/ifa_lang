@@ -1,0 +1,21 @@
+# expect: count=7
+# expect: ratio=1.5
+# expect: label=ok
+# expect: ready=true
+# expect: nums=3
+# expect: table=1
+# Book: Vol I, Ch 8 — optional type hints: Int, Float, Str, Bool,
+# List<Int> and Map<Str, Int>; compatible reassignment passes.
+ayanmo count: Int = 1;
+ayanmo ratio: Float = 1.5;
+ayanmo label: Str = "ok";
+ayanmo ready: Bool = true;
+ayanmo nums: List<Int> = [1, 2, 3];
+ayanmo table: Map<Str, Int> = {"a": 1};
+count = 7;
+Irosu.fo("count=" + count);
+Irosu.fo("ratio=" + ratio);
+Irosu.fo("label=" + label);
+Irosu.fo("ready=" + ready);
+Irosu.fo("nums=" + Ogunda.len(nums));
+Irosu.fo("table=" + Ogunda.len(table));

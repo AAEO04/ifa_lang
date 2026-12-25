@@ -1,0 +1,23 @@
+# expect: xs0=9
+# expect: xs2=8
+# expect: ys0=9
+# expect: m=7
+# expect: readback=7
+# expect: s=hi!
+# Book: Vol I, Ch 8 — lists and maps are shared references; += on a
+# string variable produces the concatenated string.
+ayanmo xs = [1, 2, 3];
+ayanmo ys = xs;
+ys[0] = 9;
+xs[2] = xs[2] + 5;
+Irosu.fo("xs0=" + xs[0]);
+Irosu.fo("xs2=" + xs[2]);
+Irosu.fo("ys0=" + ys[0]);
+ayanmo m = {"a": 1};
+ayanmo n = m;
+n["a"] = 7;
+Irosu.fo("m=" + m["a"]);
+Irosu.fo("readback=" + n["a"]);
+ayanmo s = "hi";
+s += "!";
+Irosu.fo("s=" + s);
