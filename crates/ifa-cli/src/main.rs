@@ -223,7 +223,7 @@ enum Commands {
         verify_key: Option<PathBuf>,
     },
 
-    /// Build trusted, OS-signable, cross-compilable native executable (AOT)
+    /// [Experimental, ungoverned] Transpile to Rust native executable (use 'ifa pack' for full VM parity & governance)
     Build {
         /// Path to .ifa source file
         file: PathBuf,
@@ -1921,6 +1921,146 @@ fn verify_pack_manifest(manifest: &PackManifest, trust_key: Option<&[u8]>) -> Re
     Ok(())
 }
 
+fn check_aot_expr(expr: &ifa_types::ast::Expression) -> Result<()> {
+    use ifa_types::ast::ExprKind;
+    use ifa_types::domain::OduDomain;
+    match &expr.kind {
+        ExprKind::OduCall(call)
+            if call.domain == OduDomain::Osa
+                && matches!(
+                    call.method.as_str(),
+                    "egbe"
+                        | "ẹgbẹ"
+                        | "spawn_actor"
+                        | "ran"
+                        | "send"
+                        | "oju_ona"
+                        | "fi_sinu"
+                        | "gba_lati"
+                ) =>
+        {
+            return Err(color_eyre::eyre::eyre!(
+                "'ifa build' does not support Osa actor/channel primitives ('Osa.{}'); use 'ifa pack' instead.",
+                call.method
+            ));
+        }
+        ExprKind::OduCall(call) => {
+            for a in &call.args {
+                check_aot_expr(a)?;
+            }
+        }
+        ExprKind::Call { args, .. } => {
+            for a in args {
+                check_aot_expr(a)?;
+            }
+        }
+        ExprKind::BinaryOp { left, right, .. } => {
+            check_aot_expr(left)?;
+            check_aot_expr(right)?;
+        }
+        ExprKind::UnaryOp { expr, .. } => check_aot_expr(expr)?,
+        ExprKind::List(items) | ExprKind::Set(items) => {
+            for item in items {
+                check_aot_expr(item)?;
+            }
+        }
+        ExprKind::Map(pairs) => {
+            for (k, v) in pairs {
+                check_aot_expr(k)?;
+                check_aot_expr(v)?;
+            }
+        }
+        ExprKind::Index { object, index, .. } => {
+            check_aot_expr(object)?;
+            check_aot_expr(index)?;
+        }
+        ExprKind::Lambda { body, .. } => check_aot_stmts(body, false)?,
+        ExprKind::Await(inner) | ExprKind::MoveExpr(inner) | ExprKind::Iso(inner) => {
+            check_aot_expr(inner)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn check_aot_stmts(stmts: &[ifa_types::ast::Statement], in_try: bool) -> Result<()> {
+    use ifa_types::ast::Statement;
+    for stmt in stmts {
+        match stmt {
+            Statement::Taboo { .. } => {
+                return Err(color_eyre::eyre::eyre!(
+                    "'ifa build' does not enforce 'taboo:' directives; use 'ifa pack' instead."
+                ));
+            }
+            Statement::Defer { .. } if in_try => {
+                return Err(color_eyre::eyre::eyre!(
+                    "'ifa build' does not support 'defer' inside 'gbiyanju' blocks; use 'ifa pack' instead."
+                ));
+            }
+            Statement::Defer { body, .. } | Statement::Ailewu { body, .. } => {
+                check_aot_stmts(body, in_try)?
+            }
+            Statement::Ebo {
+                body: Some(body), ..
+            } => check_aot_stmts(body, in_try)?,
+            Statement::VarDecl { value, .. }
+            | Statement::Const { value, .. }
+            | Statement::Assignment { value, .. } => check_aot_expr(value)?,
+            Statement::Expr { expr, .. } => check_aot_expr(expr)?,
+            Statement::Return { value: Some(v), .. } => check_aot_expr(v)?,
+            Statement::If {
+                condition,
+                then_body,
+                else_body,
+                ..
+            } => {
+                check_aot_expr(condition)?;
+                check_aot_stmts(then_body, in_try)?;
+                if let Some(eb) = else_body {
+                    check_aot_stmts(eb, in_try)?;
+                }
+            }
+            Statement::While {
+                condition, body, ..
+            } => {
+                check_aot_expr(condition)?;
+                check_aot_stmts(body, in_try)?;
+            }
+            Statement::For { iterable, body, .. } => {
+                check_aot_expr(iterable)?;
+                check_aot_stmts(body, in_try)?;
+            }
+            Statement::EseDef { body, .. } => check_aot_stmts(body, false)?,
+            Statement::Try {
+                try_body,
+                catch_body,
+                finally_body,
+                ..
+            } => {
+                check_aot_stmts(try_body, true)?;
+                check_aot_stmts(catch_body, in_try)?;
+                if let Some(fb) = finally_body {
+                    check_aot_stmts(fb, in_try)?;
+                }
+            }
+            Statement::Match {
+                condition, arms, ..
+            } => {
+                check_aot_expr(condition)?;
+                for arm in arms {
+                    check_aot_stmts(&arm.body, in_try)?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn check_aot_supported_subset(program: &ifa_types::ast::Program) -> Result<()> {
+    check_aot_stmts(&program.statements, false)
+}
+
 fn print_pack_manifest_summary(path: &Path, manifest: &PackManifest, trusted: bool) {
     let sig_status = match (&manifest.signature, &manifest.public_key) {
         (Some(_), Some(pk)) => {
@@ -2892,6 +3032,9 @@ fn run_cli() -> Result<()> {
                 PathBuf::from(stem)
             });
             println!("🔨 Building: {} -> {}", file.display(), out.display());
+            eprintln!(
+                "Note: 'ifa build' is an experimental, ungoverned AOT path; use 'ifa pack' for full VM parity and capability/fuel/witness governance."
+            );
 
             // Check if rustc is available
             let rustc_check = Command::new("rustc").arg("--version").output();
@@ -2918,6 +3061,7 @@ fn run_cli() -> Result<()> {
                 Some(ctx) => ctx,
                 None => std::process::exit(1),
             };
+            check_aot_supported_subset(&program)?;
 
             println!("   🔄 Transpiling to Rust...");
 
