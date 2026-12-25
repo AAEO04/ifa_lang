@@ -536,6 +536,216 @@ impl fmt::Display for Babalawo {
     }
 }
 
+/// Structured documentation for a Babalawo diagnostic rule (`ifa explain`).
+#[derive(Debug, Clone, Copy)]
+pub struct RuleDoc {
+    pub code: &'static str,
+    pub title: &'static str,
+    pub summary: &'static str,
+    pub remedy: &'static str,
+    pub example_bad: &'static str,
+    pub example_good: &'static str,
+}
+
+/// Full resolved explanation for a diagnostic rule, enriched with Odù wisdom and mitigation.
+#[derive(Debug, Clone)]
+pub struct RuleExplanation {
+    pub doc: &'static RuleDoc,
+    pub odu: &'static str,
+    pub wisdom: Option<&'static str>,
+    pub mitigation: Option<Mitigation>,
+}
+
+const RULE_DOCS: &[RuleDoc] = &[
+    RuleDoc {
+        code: "UNDEFINED_VARIABLE",
+        title: "Use of undeclared variable",
+        summary: "An identifier was referenced before any 'ayanmo' or 'ayanfe' declaration in the active scope.",
+        remedy: "Declare the variable with 'ayanmo name = ...;' before reading or assigning it.",
+        example_bad: "Irosu.fo(x);",
+        example_good: "ayanmo x = 42;\nIrosu.fo(x);",
+    },
+    RuleDoc {
+        code: "UNUSED_VARIABLE",
+        title: "Unused local binding",
+        summary: "A declared variable is never read in its scope.",
+        remedy: "Use the binding, remove it, or prefix its name with '_' if intentionally unused.",
+        example_bad: "ayanmo temp = 10;",
+        example_good: "ayanmo _temp = 10;",
+    },
+    RuleDoc {
+        code: "EXPLICIT_MOVE_REQUIRED",
+        title: "Actor boundary requires explicit ownership transfer",
+        summary: "Passing a non-scalar identifier to Osa.ran/send or Osa.ise/spawn requires an explicit 'yanda' (or 'free') move.",
+        remedy: "Wrap the argument in 'yanda <var>' (or annotate scalar parameters with ': Int' / ': Float' / ': Bool').",
+        example_bad: "Osa.send(worker, payload);",
+        example_good: "Osa.send(worker, yanda payload);",
+    },
+    RuleDoc {
+        code: "UNUSED_FUTURE",
+        title: "Discarded async future will not execute",
+        summary: "A future returned by Osa.* or a 'daro ese' call was dropped as a statement without awaiting.",
+        remedy: "Wrap the call in Osa.duro(...) or await it with 'reti' inside a 'daro ese' function.",
+        example_bad: "Osa.sun(100);",
+        example_good: "Osa.duro(Osa.sun(100));",
+    },
+    RuleDoc {
+        code: "AWAIT_OUTSIDE_ASYNC",
+        title: "'reti' used outside an async function",
+        summary: "The 'reti' await keyword is only valid inside functions declared with 'daro ese'.",
+        remedy: "Move the await into a 'daro ese' function, or use Osa.duro(...) at synchronous call sites.",
+        example_bad: "ayanmo x = reti Osa.sun(50);",
+        example_good: "daro ese wait() -> effects(Impure, Async) {\n    reti Osa.sun(50);\n}",
+    },
+    RuleDoc {
+        code: "NON_EXHAUSTIVE_MATCH",
+        title: "Match expression/statement does not cover all variants",
+        summary: "A 'match'/'yàn' block over Ire/Ibi or an enum omits one or more variants and has no '_' wildcard arm.",
+        remedy: "Handle every variant explicitly or add a '_' wildcard fallback arm.",
+        example_bad: "match res {\n    Ire(v) => { Irosu.fo(v); }\n}",
+        example_good: "match res {\n    Ire(v) => { Irosu.fo(v); }\n    Ibi(e) => { Irosu.fo(e); }\n}",
+    },
+    RuleDoc {
+        code: "NON_ITERABLE",
+        title: "'fun ... ninu' requires an iterable value",
+        summary: "For-in loops only iterate over List and Str values.",
+        remedy: "Iterate over a List/Str directly, or use Ogunda.awon_kokoro(map) for Map keys.",
+        example_bad: "fun k ninu my_map { Irosu.fo(k); }",
+        example_good: "fun k ninu Ogunda.awon_kokoro(my_map) { Irosu.fo(k); }",
+    },
+    RuleDoc {
+        code: "USE_AFTER_MOVE",
+        title: "Variable used after explicit move",
+        summary: "A binding transferred via 'yanda' or 'free' cannot be read again along that control-flow path.",
+        remedy: "Consume the value once at its final use, or re-bind a new value before reusing the name.",
+        example_bad: "Osa.send(w, yanda msg);\nIrosu.fo(msg);",
+        example_good: "Osa.send(w, yanda msg);",
+    },
+    RuleDoc {
+        code: "BORROW_CONFLICT",
+        title: "Conflicting region/view borrow",
+        summary: "A mutable or exclusive access overlaps with an active view/borrow in an 'ailewu' region.",
+        remedy: "End or release the earlier view before mutating or re-borrowing the region.",
+        example_bad: "// Overlapping mutable and shared views in ailewu",
+        example_good: "// Scope views sequentially so borrows do not overlap",
+    },
+    RuleDoc {
+        code: "UNCLOSED_RESOURCE",
+        title: "Resource handle may leak without closing",
+        summary: "An opened file/socket/channel resource is not closed or guarded across all exit paths.",
+        remedy: "Close the handle explicitly or wrap cleanup in 'defer { ... }' / 'ebo { ... }'.",
+        example_bad: "ayanmo f = Odi.si(\"data.txt\");",
+        example_good: "ayanmo f = Odi.si(\"data.txt\");\ndefer { Odi.pa(f); }",
+    },
+    RuleDoc {
+        code: "IWA_VIOLATION",
+        title: "Resource lifecycle or protocol contract violated",
+        summary: "Operations on a tracked resource violated its lifecycle state machine.",
+        remedy: "Follow the open -> use -> close lifecycle order and avoid post-close operations.",
+        example_bad: "Odi.pa(f);\nOdi.ka(f);",
+        example_good: "Odi.ka(f);\nOdi.pa(f);",
+    },
+    RuleDoc {
+        code: "CAPABILITY_UNDECLARED",
+        title: "Effectful Odù call lacks declared capability",
+        summary: "A call touches an Ofun capability (ReadFiles, WriteFiles, Network, Execute, etc.) not declared in the policy/manifest.",
+        remedy: "Declare the capability in ifa.toml [capabilities] and pass the matching --allow-* flag at runtime.",
+        example_bad: "Otura.gba(\"https://example.com\"); // without network capability",
+        example_good: "// Declare network in ifa.toml and run with --allow-net example.com",
+    },
+    RuleDoc {
+        code: "TABOO_VIOLATION",
+        title: "Forbidden Odù call sequence (Èèwọ̀)",
+        summary: "Control flow crossed a sequence forbidden by a 'taboo: A -> B;' / 'èèwọ̀:' directive.",
+        remedy: "Separate the conflicting domains or obtain explicit review/mitigation.",
+        example_bad: "taboo: Ose -> Odi;\nOse.ya();\nOdi.ka(\"x\");",
+        example_good: "// Keep taboo-separated domains in distinct audited steps",
+    },
+    RuleDoc {
+        code: "TABOO_UNSAFE_FFI",
+        title: "Unsafe FFI/bridge call forbidden by taboo policy",
+        summary: "An external bridge or FFI invocation violated a strict taboo policy.",
+        remedy: "Remove the forbidden bridge call or run under an explicitly authorized policy.",
+        example_bad: "// Calling native/FFI bridge under strict taboo",
+        example_good: "// Use pure Odù stdlib operations or approved bridge policy",
+    },
+    RuleDoc {
+        code: "UNSAFE_OUTSIDE_AILEWU",
+        title: "Unsafe operation outside 'ailewu' block",
+        summary: "Low-level pointer allocation/dereference or unsafe FFI requires an explicit 'ailewu { ... }' block.",
+        remedy: "Move the unsafe operation inside an 'ailewu { ... }' block and ensure human review.",
+        example_bad: "ayanmo p = alloc(1);",
+        example_good: "ailewu {\n    ayanmo p = alloc(1);\n}",
+    },
+    RuleDoc {
+        code: "VISIBILITY_VIOLATION",
+        title: "Access to private module member",
+        summary: "Attempted to access a private ('ikoko') symbol from outside its defining module.",
+        remedy: "Mark the symbol 'gbangba' (public) if it is part of the module's API.",
+        example_bad: "// Calling non-gbangba helper from another module",
+        example_good: "gbangba ese helper() { pada 1; }",
+    },
+    RuleDoc {
+        code: "ORI_LIMIT",
+        title: "Execution exceeds #ori latency budget",
+        summary: "The analyzed path or directive exceeds the declared #ori latency bound.",
+        remedy: "Reduce work inside the #ori-bounded block or raise the budget.",
+        example_bad: "#ori 10ms; // heavy loop",
+        example_good: "#ori 100ms;",
+    },
+    RuleDoc {
+        code: "INFINITE_LOOP",
+        title: "Potentially unbounded loop without fuel/exit",
+        summary: "A loop has no statically visible exit condition.",
+        remedy: "Add an explicit termination condition or run under a --fuel budget.",
+        example_bad: "nigba (otito) { }",
+        example_good: "nigba (i < 10) { i = i + 1; }",
+    },
+    RuleDoc {
+        code: "OPON_EXCEEDED",
+        title: "Opọn memory/frame budget exceeded",
+        summary: "Static stack/region usage exceeds the declared #opon limit.",
+        remedy: "Reduce frame allocations or increase the Opọn budget.",
+        example_bad: "// Excessive allocation under tight #opon limit",
+        example_good: "// Keep allocations within declared #opon bounds",
+    },
+    RuleDoc {
+        code: "EMBEDDED_UNSUPPORTED",
+        title: "Feature unsupported on embedded target profile",
+        summary: "Closures, async/await, try/catch, collections, or imports are disallowed on Target::EmbeddedTier0/Tier1.",
+        remedy: "Rewrite using Tier-0/1 constructs (functions, loops, scalars, MMIO) or target Native/Wasm.",
+        example_bad: "gbiyanju { ayanmo x = 1; } gba (e) { }",
+        example_good: "ayanmo x = 1;",
+    },
+    RuleDoc {
+        code: "DIVISION_BY_ZERO",
+        title: "Static division by zero",
+        summary: "A division or modulo expression has a literal zero divisor.",
+        remedy: "Guard the divisor against zero before dividing.",
+        example_bad: "ayanmo z = x / 0;",
+        example_good: "ti (d != 0) { ayanmo z = x / d; }",
+    },
+];
+
+/// Return all documented diagnostic rules in stable order.
+pub fn all_rule_docs() -> &'static [RuleDoc] {
+    RULE_DOCS
+}
+
+/// Look up a diagnostic rule explanation by code (case-insensitive).
+pub fn explain_rule(code: &str) -> Option<RuleExplanation> {
+    let normalized = code.trim().to_ascii_uppercase();
+    let doc = RULE_DOCS.iter().find(|r| r.code == normalized)?;
+    let odu_key = ERROR_TO_ODU.get(doc.code).copied().unwrap_or("OGBE");
+    let wisdom_entry = ODU_WISDOM.get(odu_key);
+    Some(RuleExplanation {
+        doc,
+        odu: wisdom_entry.map(|w| w.name).unwrap_or(odu_key),
+        wisdom: wisdom_entry.map(|w| w.advice),
+        mitigation: Mitigation::for_code(doc.code),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -587,5 +797,35 @@ mod tests {
 
         let compact = baba.format_compact();
         assert!(compact.contains("math.ifa:25:15: error (Ibi): Cannot divide by zero"));
+    }
+
+    #[test]
+    fn test_explain_rule_covers_mitigated_codes() {
+        for code in [
+            "TABOO_VIOLATION",
+            "TABOO_UNSAFE_FFI",
+            "UNSAFE_OUTSIDE_AILEWU",
+            "CAPABILITY_UNDECLARED",
+            "VISIBILITY_VIOLATION",
+            "UNCLOSED_RESOURCE",
+            "IWA_VIOLATION",
+            "BORROW_CONFLICT",
+            "USE_AFTER_MOVE",
+            "NON_EXHAUSTIVE_MATCH",
+            "ORI_LIMIT",
+            "INFINITE_LOOP",
+            "OPON_EXCEEDED",
+            "EXPLICIT_MOVE_REQUIRED",
+            "UNUSED_FUTURE",
+        ] {
+            let exp = explain_rule(code)
+                .unwrap_or_else(|| panic!("expected explain_rule entry for {code}"));
+            assert_eq!(exp.doc.code, code);
+            assert!(
+                explain_rule(&code.to_ascii_lowercase()).is_some(),
+                "explain_rule should be case-insensitive for {code}"
+            );
+        }
+        assert!(explain_rule("NO_SUCH_RULE_CODE").is_none());
     }
 }

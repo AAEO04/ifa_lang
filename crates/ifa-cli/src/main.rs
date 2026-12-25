@@ -318,6 +318,15 @@ enum Commands {
         trust_key: Option<PathBuf>,
     },
 
+    /// Explain a Babalawo diagnostic rule code (or list all documented rules)
+    Explain {
+        /// Diagnostic rule code (e.g. EXPLICIT_MOVE_REQUIRED, UNUSED_FUTURE)
+        code: Option<String>,
+        /// List all documented diagnostic rule codes
+        #[arg(long)]
+        list: bool,
+    },
+
     /// Manage Àṣẹ capability delegation certificates (mint, delegate, verify)
     Cert {
         #[command(subcommand)]
@@ -3746,6 +3755,42 @@ lto = true
                     std::process::exit(1);
                 }
             }
+            Ok(())
+        }
+
+        Commands::Explain { code, list } => {
+            if list || code.is_none() {
+                println!("Documented Babalawo diagnostic rules:");
+                for rule in ifa_babalawo::all_rule_docs() {
+                    println!("  {:<24} {}", rule.code, rule.title);
+                }
+                if !list && code.is_none() {
+                    println!("\nRun 'ifa explain <CODE>' for details and examples.");
+                }
+                return Ok(());
+            }
+
+            let target = code.as_deref().unwrap_or_default();
+            let Some(exp) = ifa_babalawo::explain_rule(target) else {
+                eprintln!(
+                    "Unknown diagnostic rule '{}'. Run 'ifa explain --list' to see available codes.",
+                    target
+                );
+                std::process::exit(1);
+            };
+
+            println!("{} — {}", exp.doc.code, exp.doc.title);
+            println!("Odù       : {}", exp.odu);
+            if let Some(mit) = exp.mitigation {
+                println!("Mitigation: {:?}", mit);
+            }
+            println!("\n{}\n", exp.doc.summary);
+            println!("Remedy:\n  {}\n", exp.doc.remedy);
+            if let Some(w) = exp.wisdom {
+                println!("Wisdom:\n  {}\n", w);
+            }
+            println!("Example (fails):\n{}\n", exp.doc.example_bad);
+            println!("Example (fixed):\n{}", exp.doc.example_good);
             Ok(())
         }
 

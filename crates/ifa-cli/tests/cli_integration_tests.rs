@@ -1859,3 +1859,31 @@ log_fn("hello");
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_cli_explain_lists_and_explains_rules() {
+    let list_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["explain", "--list"])
+        .output()
+        .expect("Failed to run ifa explain --list");
+    assert!(list_out.status.success());
+    let list_stdout = String::from_utf8_lossy(&list_out.stdout);
+    assert!(list_stdout.contains("EXPLICIT_MOVE_REQUIRED"));
+    assert!(list_stdout.contains("UNUSED_FUTURE"));
+
+    let explain_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["explain", "explicit_move_required"])
+        .output()
+        .expect("Failed to run ifa explain explicit_move_required");
+    assert!(explain_out.status.success());
+    let explain_stdout = String::from_utf8_lossy(&explain_out.stdout);
+    assert!(explain_stdout.contains("EXPLICIT_MOVE_REQUIRED"));
+    assert!(explain_stdout.contains("yanda"));
+    assert!(explain_stdout.contains("Example (fixed):"));
+
+    let unknown_out = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["explain", "NO_SUCH_RULE"])
+        .output()
+        .expect("Failed to run ifa explain NO_SUCH_RULE");
+    assert!(!unknown_out.status.success());
+}

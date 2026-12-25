@@ -24,7 +24,10 @@ pub use capability_check::{CAPABILITY_UNDECLARED, report_undeclared};
 pub use checks::{
     BabalawoConfig, LintContext, analyze_program, check_program, check_program_with_config,
 };
-pub use diagnose::{Babalawo, Diagnostic, LintError, Mitigation, Severity};
+pub use diagnose::{
+    Babalawo, Diagnostic, LintError, Mitigation, RuleDoc, RuleExplanation, Severity, all_rule_docs,
+    explain_rule,
+};
 pub use history::{StateHistoryBuffer, StateSnapshot};
 pub use infer::{
     CapabilityRequirement, infer_capabilities, infer_capabilities_in, infer_requirements,
