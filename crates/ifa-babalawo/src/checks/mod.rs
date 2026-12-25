@@ -304,6 +304,7 @@ pub fn analyze_program(
     // Final checks
     check_unused_vars(&ctx, &mut babalawo, filename);
     check_unclosed_resources(&ctx, &mut babalawo, filename);
+    crate::taint::check_taint(program, &mut babalawo, filename);
 
     // Ìwà Engine: check resource balance
     if !ctx.iwa_engine.check_balance() {

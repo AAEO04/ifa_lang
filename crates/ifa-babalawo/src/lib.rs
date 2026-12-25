@@ -17,6 +17,7 @@ mod metadata;
 mod movement;
 mod scope;
 mod taboo;
+pub mod taint;
 mod target_check;
 mod wisdom;
 

@@ -88,7 +88,8 @@ impl Mitigation {
             | "TABOO_UNSAFE_FFI"
             | "UNSAFE_OUTSIDE_AILEWU"
             | "CAPABILITY_UNDECLARED"
-            | "VISIBILITY_VIOLATION" => Some(Self::HumanApproval),
+            | "VISIBILITY_VIOLATION"
+            | "TAINTED_SINK" => Some(Self::HumanApproval),
             "UNCLOSED_RESOURCE" | "IWA_VIOLATION" | "BORROW_CONFLICT" | "USE_AFTER_MOVE" => {
                 Some(Self::SnapshotFirst)
             }
@@ -602,8 +603,8 @@ const RULE_DOCS: &[RuleDoc] = &[
         title: "Match expression/statement does not cover all variants",
         summary: "A 'match'/'yàn' block over Ire/Ibi or an enum omits one or more variants and has no '_' wildcard arm.",
         remedy: "Handle every variant explicitly or add a '_' wildcard fallback arm.",
-        example_bad: "match res {\n    Ire(v) => { Irosu.fo(v); }\n}",
-        example_good: "match res {\n    Ire(v) => { Irosu.fo(v); }\n    Ibi(e) => { Irosu.fo(e); }\n}",
+        example_bad: "match (res) {\n    Ire(v) => { Irosu.fo(v); }\n}",
+        example_good: "match (res) {\n    Ire(v) => { Irosu.fo(v); }\n    Ibi(e) => { Irosu.fo(e); }\n}",
     },
     RuleDoc {
         code: "NON_ITERABLE",
@@ -710,7 +711,7 @@ const RULE_DOCS: &[RuleDoc] = &[
         example_good: "// Keep allocations within declared #opon bounds",
     },
     RuleDoc {
-        code: "EMBEDDED_UNSUPPORTED",
+        code: "EMBEDDED_FEATURE",
         title: "Feature unsupported on embedded target profile",
         summary: "Closures, async/await, try/catch, collections, or imports are disallowed on Target::EmbeddedTier0/Tier1.",
         remedy: "Rewrite using Tier-0/1 constructs (functions, loops, scalars, MMIO) or target Native/Wasm.",
@@ -724,6 +725,14 @@ const RULE_DOCS: &[RuleDoc] = &[
         remedy: "Guard the divisor against zero before dividing.",
         example_bad: "ayanmo z = x / 0;",
         example_good: "ti (d != 0) { ayanmo z = x / d; }",
+    },
+    RuleDoc {
+        code: "TAINTED_SINK",
+        title: "Unverified input flows into sensitive sink",
+        summary: "Data from an untrusted source (Ogbe.args, Ogbe.ayika, Irosu.gbo, Odi.ka, Otura.gba) reached a command, filesystem write, or network sink without validation.",
+        remedy: "Pass the input through a validator/sanitizer (e.g. Ika.trim, Ika.yi_pada_json, Oturupon.to_int, or validate_*(...)) before the sink.",
+        example_bad: "ayanmo user = Irosu.gbo(\"? \");\nOgunda.sise(user);",
+        example_good: "ayanmo user = Ika.trim(Irosu.gbo(\"? \"));\nOgunda.sise(user);",
     },
 ];
 
@@ -827,5 +836,68 @@ mod tests {
             );
         }
         assert!(explain_rule("NO_SUCH_RULE_CODE").is_none());
+    }
+
+    #[test]
+    fn test_rule_doc_examples_match_analyzer() {
+        let checked_rules = [
+            "UNDEFINED_VARIABLE",
+            "UNUSED_VARIABLE",
+            "EXPLICIT_MOVE_REQUIRED",
+            "UNUSED_FUTURE",
+            "AWAIT_OUTSIDE_ASYNC",
+            "NON_EXHAUSTIVE_MATCH",
+            "NON_ITERABLE",
+            "USE_AFTER_MOVE",
+            "UNSAFE_OUTSIDE_AILEWU",
+            "TABOO_VIOLATION",
+            "EMBEDDED_FEATURE",
+            "TAINTED_SINK",
+        ];
+
+        for code in checked_rules {
+            let exp = explain_rule(code).expect("rule must exist");
+            let bad_prog = ifa_parser::parse(exp.doc.example_bad)
+                .unwrap_or_else(|e| panic!("example_bad for {code} failed to parse: {e}"));
+            let good_prog = ifa_parser::parse(exp.doc.example_good)
+                .unwrap_or_else(|e| panic!("example_good for {code} failed to parse: {e}"));
+
+            let cfg = if code == "EMBEDDED_FEATURE" {
+                crate::BabalawoConfig {
+                    target: ifa_types::target::Target::EmbeddedTier0,
+                    include_wisdom: false,
+                    taboos: Vec::new(),
+                }
+            } else {
+                crate::BabalawoConfig::default()
+            };
+
+            let (bad_baba, _) = crate::analyze_program(&bad_prog, "bad.ifa", cfg.clone());
+            let (good_baba, _) = crate::analyze_program(&good_prog, "good.ifa", cfg);
+
+            // For rules that depend on variable pre-declaration in snippets (e.g. EXPLICIT_MOVE_REQUIRED),
+            // verify parsing + absence of the target rule on example_good.
+            assert!(
+                !good_baba.diagnostics.iter().any(|d| d.error.code == code),
+                "example_good for {code} must not trigger {code}: {:?}",
+                good_baba.diagnostics
+            );
+            if matches!(
+                code,
+                "UNDEFINED_VARIABLE"
+                    | "UNUSED_VARIABLE"
+                    | "UNUSED_FUTURE"
+                    | "AWAIT_OUTSIDE_ASYNC"
+                    | "UNSAFE_OUTSIDE_AILEWU"
+                    | "EMBEDDED_FEATURE"
+                    | "TAINTED_SINK"
+            ) {
+                assert!(
+                    bad_baba.diagnostics.iter().any(|d| d.error.code == code),
+                    "example_bad for {code} must trigger {code}: {:?}",
+                    bad_baba.diagnostics
+                );
+            }
+        }
     }
 }
