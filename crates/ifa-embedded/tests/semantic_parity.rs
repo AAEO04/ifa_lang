@@ -253,3 +253,115 @@ pada 0;
         Err(ifa_embedded::EmbeddedError::DivisionByZero)
     );
 }
+
+#[test]
+fn embedded_vm_wraps_overflow_and_handles_min_div_neg_one() {
+    use ifa_embedded::IfaInt;
+
+    // IfaInt::MAX + 1 wraps to IfaInt::MIN
+    let mut wrap_add = Vec::new();
+    wrap_add.push(EmbeddedOpCode::PushInt as u8);
+    wrap_add.extend_from_slice(&i32::MAX.to_le_bytes());
+    wrap_add.push(EmbeddedOpCode::PushInt as u8);
+    wrap_add.extend_from_slice(&1i32.to_le_bytes());
+    wrap_add.push(EmbeddedOpCode::Add as u8);
+    wrap_add.push(EmbeddedOpCode::Halt as u8);
+
+    let got = run_embedded(&wrap_add);
+    assert_eq!(
+        got,
+        EmbeddedValue::Int((i32::MAX as IfaInt).wrapping_add(1))
+    );
+
+    // i32::MIN / -1 must wrap cleanly without panicking
+    let mut min_div = Vec::new();
+    min_div.push(EmbeddedOpCode::PushInt as u8);
+    min_div.extend_from_slice(&i32::MIN.to_le_bytes());
+    min_div.push(EmbeddedOpCode::PushInt as u8);
+    min_div.extend_from_slice(&(-1i32).to_le_bytes());
+    min_div.push(EmbeddedOpCode::Div as u8);
+    min_div.push(EmbeddedOpCode::Halt as u8);
+
+    let div_got = run_embedded(&min_div);
+    assert_eq!(
+        div_got,
+        EmbeddedValue::Int((i32::MIN as IfaInt).wrapping_div(-1))
+    );
+}
+
+#[test]
+fn embedded_vm_ailewu_ptr_ram_and_oob_trap() {
+    // Store 77 at Opon RAM slot 3, then Load32 back
+    let ok_code = [
+        EmbeddedOpCode::PushInt as u8,
+        77,
+        0,
+        0,
+        0,
+        EmbeddedOpCode::Ref as u8,
+        3,
+        0,
+        0,
+        0,
+        EmbeddedOpCode::StoreDeref as u8,
+        EmbeddedOpCode::Ref as u8,
+        3,
+        0,
+        0,
+        0,
+        EmbeddedOpCode::Deref as u8,
+        EmbeddedOpCode::Halt as u8,
+    ];
+    assert_eq!(run_embedded(&ok_code), EmbeddedValue::Int(77));
+
+    // Store at Opon RAM slot 300 (> OPON_SIZE=256) must trap with MemoryOutOfBounds
+    let oob_code = [
+        EmbeddedOpCode::PushInt as u8,
+        1,
+        0,
+        0,
+        0,
+        EmbeddedOpCode::Ref as u8,
+        0x2C,
+        0x01,
+        0,
+        0, // 300 LE
+        EmbeddedOpCode::StoreDeref as u8,
+        EmbeddedOpCode::Halt as u8,
+    ];
+    let mut vm = EmbeddedVm::<256, 64>::new(EmbeddedConfig::standard());
+    assert_eq!(
+        vm.start(&oob_code),
+        Err(ifa_embedded::EmbeddedError::MemoryOutOfBounds)
+    );
+}
+
+#[test]
+fn embedded_codegen_ailewu_block_matches_vm() {
+    let source = r#"
+ayanmo x = 10;
+ailewu {
+    x = x + 5;
+}
+pada x;
+"#;
+    let ast = ifa_parser::parse(source).expect("parse ailewu");
+    let vm_bc = ifa_compiler::Compiler::new("ailewu_parity")
+        .compile(&ast)
+        .expect("VM compile failed");
+    let mut std_vm = IfaVM::new();
+    let vm_res = std_vm.execute(&vm_bc).expect("VM exec failed");
+
+    let codegen =
+        ifa_compiler::embedded::EmbeddedCodegen::new(ifa_types::target::Target::EmbeddedTier0);
+    let image = codegen.compile(&ast).expect("EmbeddedCodegen failed");
+    let mut emb_vm = EmbeddedVm::<256, 64>::new(EmbeddedConfig::standard());
+    let code = emb_vm.load_image(&image).expect("load_image failed");
+    let emb_res = match emb_vm.start(code).expect("EmbeddedVm failed") {
+        VmExit::Halted(v) => v,
+        other => panic!("unexpected embedded exit: {other:?}"),
+    };
+
+    assert_eq!(vm_res, IfaValue::Int(15));
+    assert_eq!(emb_res, EmbeddedValue::Int(15));
+}

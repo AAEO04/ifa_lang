@@ -678,7 +678,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                             if y == 0 {
                                 return Err(EmbeddedError::DivisionByZero);
                             }
-                            EmbeddedValue::Int(x / y)
+                            EmbeddedValue::Int(x.wrapping_div(y))
                         }
                         (EmbeddedValue::Float(x), EmbeddedValue::Float(y)) => {
                             if y == 0.0 {
@@ -698,7 +698,7 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                             if y == 0 {
                                 return Err(EmbeddedError::DivisionByZero);
                             }
-                            EmbeddedValue::Int(x % y)
+                            EmbeddedValue::Int(x.wrapping_rem(y))
                         }
                         _ => EmbeddedValue::Null,
                     };
