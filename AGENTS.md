@@ -14,13 +14,14 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 | `ifa bytecode <file>` | Compile to `.ifab`. |
 | `ifa runb <file.ifab>` | **Requires matching `.ifa` source** for Babalawo verification (lines 611-632). |
 | `ifa check <file>` | Parses + runs Babalawo static analysis. |
+| `ifa explain [CODE]` | Print Babalawo diagnostic rule explanation, remedy, and examples (`--list` to list all codes). |
 | `ifa fmt <file>` | Formats `.ifa` source (`--unstable` accepted as optional flag). |
 | `ifa test [path]` | Matches `*_test.ifa` / `test_*.ifa` (lines 1346-1353). |
 | `ifa babalawo <path>` | `--strict`, `--format json/compact/verbose`, `--fast`. |
 | `ifa lsp` | LSP server (stdin/stdout). |
 | `ifa repl` | Interactive REPL. |
-| `ifa build <file>` | Transpile → Rust → native binary. |
-| `ifa pack <file>` | Bundle `.ifab` + capability/witness policy (`--sign` Ed25519) into a self-executing binary (prefers `ifa-runner-core` for core scripts). |
+| `ifa build <file>` | [Experimental, ungoverned] Transpile → Rust → native binary (rejects `taboo:`, `Osa` actor/channel calls, `defer` in `gbiyanju`; prefer `ifa pack`). |
+| `ifa pack <file>` | Bundle `.ifab` + capability/witness policy (`--sign` Ed25519, `--cert-chain` Àṣẹ) into a self-executing binary (`IFA_PACK_WITNESS` / `IFA_PACK_REPLAY` bind `cert_chain_hash`). |
 | `ifa pack-verify <file>` | Inspect or verify an `IFAPACK\0` bundle (`--trust-key` / `IFA_PACK_TRUST_KEY`). |
 | `ifa disasm <file.ifab>` | Disassemble `.ifab` bytecode. |
 | `ifa oja <cmd>` | Package manager (init/add/remove/build/run/test/search/publish/audit/upgrade). |

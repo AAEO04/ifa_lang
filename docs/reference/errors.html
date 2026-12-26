@@ -381,6 +381,28 @@ Okanran.assert(x >= 0, "x must be non-negative");</code></pre>
             </div>
         </div>
 
+        <div class="section">
+            <h2>Babalawo Static Diagnostics</h2>
+            <p>Use <code>ifa explain</code> to inspect Babalawo static analysis rules, remedies, and examples offline:</p>
+            <div class="code-example">
+                <pre><code>ifa explain --list
+ifa explain EXPLICIT_MOVE_REQUIRED
+ifa explain TAINTED_SINK</code></pre>
+            </div>
+
+            <h3>Source-to-Sink Taint Checking (<code>TAINTED_SINK</code>)</h3>
+            <p>Babalawo tracks unverified input from <code>Ogbe.args</code>, <code>Ogbe.ayika</code>, <code>Irosu.gbo</code>, <code>Odi.ka</code>, and <code>Otura.gba</code> into sensitive sinks (<code>Ogunda.sise</code>, <code>Odi.ko</code>/<code>fi</code>/<code>pa_faili</code>/<code>da_ko</code>, <code>Otura.gba</code>/<code>ran</code>). Validate or sanitize data before passing it to a sink:</p>
+            <div class="code-example">
+                <pre><code>// Warns with TAINTED_SINK:
+ayanmo user = Irosu.gbo("? ");
+Ogunda.sise(user);
+
+// Clean (validated via Ika.trim / Ika.yi_pada_json / Oturupon.to_int / validate_*):
+ayanmo safe = Ika.trim(Irosu.gbo("? "));
+Ogunda.sise(safe);</code></pre>
+            </div>
+        </div>
+
         <footer>
             <p><a href="index.html">Reference Documentation</a></p>
         </footer>
