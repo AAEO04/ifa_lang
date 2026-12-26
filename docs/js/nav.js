@@ -61,6 +61,8 @@
                 { href: 'book/vol1/ch02-programming-models.html', label: '2. Programming Models' },
                 { href: 'book/vol1/ch04-development-environment.html', label: '4. Development Environment' },
                 { href: 'book/vol1/ch05-hello-world.html', label: '5. Your First Program' },
+                { href: 'book/vol1/ch06-20-minute-tour.html', label: '6. The 20-Minute Tour' },
+                { href: 'book/vol1/ch07-lexical-structure.html', label: '7. Lexical Structure' },
                 { href: 'book/vol2/index.html', label: '📗 Vol II — Reference' },
                 { href: 'book/vol3/index.html', label: '📙 Vol III — Runtime' },
                 { href: 'book/vol4/index.html', label: '📕 Vol IV — Building Software' },
@@ -79,13 +81,14 @@
         {
             label: '📖 Language',
             items: [
-                { href: 'language/syntax.html', label: '📝 Syntax' },
-                { href: 'language/types-crate.html', label: '🏗️ Types' },
-                { href: 'language/macros.html', label: '⚙️ Macros' },
+                { href: 'book/vol1/ch07-lexical-structure.html', label: '📝 Syntax & Keywords' },
+                { href: 'book/vol1/ch09-data-types.html', label: '🏗️ Data Types' },
+                { href: 'book/vol1/ch16-protocol-oriented-design.html', label: '🧩 Protocols & Enums' },
+                { href: 'book/vol1/ch18-error-handling.html', label: '🛡️ Errors & Assertions (tenumo)' },
+                { href: 'book/vol1/ch19-opon-ebo-and-epochs.html', label: '🧠 Memory (Opon & Ebo)' },
+                { href: 'book/vol1/ch26-metaprogramming.html', label: '⚙️ Directives & Macros' },
                 { href: 'language/philosophy.html', label: '🔮 Philosophy' },
                 { href: 'language/ajose.html', label: '🔄 Àjọṣe (Reactivity)' },
-                { href: 'language/ebo.html', label: '🛡️ Ebo (Resources)' },
-                { href: 'language/ewo.html', label: '🚫 Ewo (Assertions)' },
                 { href: 'language/native-methods.html', label: '📊 Native Methods' }
             ]
         },
@@ -322,14 +325,29 @@
         const pageLabel = h1 ? h1.textContent.trim() : (fileName || 'Page');
         crumbs.push({ label: pageLabel, href: null });
 
-        // Render
-        list.innerHTML = crumbs.map((c, i) => {
-            const sep = i > 0 ? '<span class="breadcrumb-sep">›</span>' : '';
-            if (c.href) {
-                return `<li>${sep}<a href="${c.href}">${c.label}</a></li>`;
+        // Render safely via DOM APIs (avoids innerHTML XSS)
+        list.textContent = '';
+        crumbs.forEach((c, i) => {
+            const li = document.createElement('li');
+            if (i > 0) {
+                const sep = document.createElement('span');
+                sep.className = 'breadcrumb-sep';
+                sep.textContent = '›';
+                li.appendChild(sep);
             }
-            return `<li>${sep}<span class="current">${c.label}</span></li>`;
-        }).join('');
+            if (c.href) {
+                const a = document.createElement('a');
+                a.href = c.href;
+                a.textContent = c.label;
+                li.appendChild(a);
+            } else {
+                const span = document.createElement('span');
+                span.className = 'current';
+                span.textContent = c.label;
+                li.appendChild(span);
+            }
+            list.appendChild(li);
+        });
     }
 
     function breadcrumbLabel(seg) {
