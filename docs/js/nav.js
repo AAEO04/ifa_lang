@@ -249,6 +249,10 @@
         html += `
             </ul>
           </nav>
+          <div class="lang-toggle nav-lang-toggle" aria-label="Code keyword dialect">
+            <button type="button" class="toggle-yoruba active" onclick="if (window.setLang) setLang('yoruba')">Yoruba</button>
+            <button type="button" class="toggle-english" onclick="if (window.setLang) setLang('english')">English</button>
+          </div>
         </div>
       </header>
     `;

@@ -1281,7 +1281,7 @@ fn parse_expression_inner(pair: pest::iterators::Pair<Rule>) -> IfaResult<Expres
         Rule::boolean => {
             let s = pair.as_str();
             Ok(Expression::new(
-                ExprKind::Bool(s == "true" || s == "otito"),
+                ExprKind::Bool(s == "true" || s == "otito" || s == "òótọ́"),
                 span,
             ))
         }
@@ -1365,10 +1365,9 @@ fn parse_expression_inner(pair: pest::iterators::Pair<Rule>) -> IfaResult<Expres
         }
 
         Rule::move_expr => {
-            let mut inner = pair.into_inner();
             let expr = parse_expression(
-                inner
-                    .next()
+                pair.into_inner()
+                    .find(|p| p.as_rule() == Rule::expression)
                     .ok_or(IfaError::Parse("Move missing expression".into()))?,
             )?;
             Ok(Expression::new(ExprKind::MoveExpr(Box::new(expr)), span))

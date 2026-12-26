@@ -108,4 +108,45 @@ mod tests {
         assert!(matches!(program.statements[2], Statement::Ewo { .. }));
         assert!(matches!(program.statements[3], Statement::Ewo { .. }));
     }
+
+    #[test]
+    fn parses_bibeko_move_and_diacritic_bool_nil() {
+        use ifa_types::ast::{ExprKind, Expression};
+
+        let program = parse(
+            r#"
+            ayanmo move_ptr = òótọ́;
+            ti (irọ́) {
+                ayanmo a = ófo;
+            } bibeko {
+                ayanmo b = move move_ptr;
+            }
+            "#,
+        )
+        .expect("should parse bibeko, move, òótọ́, irọ́, ófo, and move_ptr ident");
+
+        assert_eq!(program.statements.len(), 2);
+        match &program.statements[0] {
+            Statement::VarDecl {
+                value:
+                    Expression {
+                        kind: ExprKind::Bool(true),
+                        ..
+                    },
+                ..
+            } => {}
+            other => panic!("expected Bool(true) for òótọ́, got {other:?}"),
+        }
+        match &program.statements[1] {
+            Statement::If {
+                condition:
+                    Expression {
+                        kind: ExprKind::Bool(false),
+                        ..
+                    },
+                ..
+            } => {}
+            other => panic!("expected Bool(false) for irọ́, got {other:?}"),
+        }
+    }
 }

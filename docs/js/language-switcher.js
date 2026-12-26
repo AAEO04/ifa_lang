@@ -13,7 +13,7 @@ const wordMappings = {
     'fn': { yoruba: ['ese', 'ẹsẹ'], english: ['fn', 'function', 'def'] },
     'def': { yoruba: ['ese', 'ẹsẹ'], english: ['fn', 'function', 'def'] },
     'if': { yoruba: ['ti', 'bí'], english: ['if'] },
-    'else': { yoruba: ['bibẹkọ'], english: ['else'] },
+    'else': { yoruba: ['bibẹkọ', 'bibeko'], english: ['else'] },
     'while': { yoruba: ['nigba'], english: ['while'] },
     'for': { yoruba: ['fun'], english: ['for'] },
     'in': { yoruba: ['ninu'], english: ['in'] },
@@ -31,7 +31,8 @@ const wordMappings = {
     'yield': { yoruba: ['jowo', 'jọ̀wọ́'], english: ['yield'] },
     'defer': { yoruba: ['gbe'], english: ['defer'] },
     'finally': { yoruba: ['nipari', 'nípàrí'], english: ['finally'] },
-    'free': { yoruba: ['yanda'], english: ['free'] },
+    'free': { yoruba: ['yanda'], english: ['free', 'move'] },
+    'move': { yoruba: ['yanda'], english: ['move', 'free'] },
     'alias': { yoruba: ['oruko'], english: ['alias'] },
     'strict': { yoruba: ['abo', 'abò'], english: ['strict'] },
     'unsafe': { yoruba: ['ailewu', 'àìléwu'], english: ['unsafe'] },
@@ -371,13 +372,16 @@ function switchWord(element) {
     }
 }
 
-// Initialize switchable words in code blocks
+// Initialize switchable words in code blocks and inline <code> spans
 function initializeSwitchableWords() {
-    document.querySelectorAll('pre code').forEach(codeBlock => {
-        // Skip if already processed or if it's part of the old dual-block system
+    document.querySelectorAll('code').forEach(codeBlock => {
+        // Skip already-processed blocks, legacy dual blocks, console output, source citations, and explicit opt-outs
         if (codeBlock.querySelector('.switchable-word') ||
-            codeBlock.closest('.code-yoruba') ||
-            codeBlock.closest('.code-english')) {
+            codeBlock.closest('.code-yoruba, .code-english, .output, .source, .lang-toggle, [data-no-switch]')) {
+            return;
+        }
+        // Skip nested <code> inside another <code>
+        if (codeBlock.parentElement && codeBlock.parentElement.closest('code')) {
             return;
         }
 
@@ -454,11 +458,9 @@ function setLang(lang) {
 
 function initLanguageSwitcher() {
     enhanceAllCodeExamples();
-    // Apply saved language preference
+    // Apply saved language preference (and sync navbar toggle state)
     const pref = localStorage.getItem('ifa-lang-pref');
-    if (pref === 'english') {
-        setLang('english');
-    }
+    setLang(pref === 'english' ? 'english' : 'yoruba');
 }
 
 // Auto-initialize whether loaded before or after DOMContentLoaded (nav.js injects dynamically)

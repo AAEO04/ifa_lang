@@ -356,10 +356,10 @@ Program completed successfully</code>
             </ul>
 
             <h3>Booleans and nil</h3>
-            <p>Boolean literals are <code>true</code> / <code>otito</code> and <code>false</code> / <code>iro</code>;
-                nil literals are <code>null</code> / <code>nil</code> / <code>ofo</code>. Each literal token requires
+            <p>Boolean literals are <code>true</code> / <code>otito</code> / <code>òótọ́</code> and <code>false</code> / <code>iro</code> / <code>irọ́</code>;
+                nil literals are <code>null</code> / <code>nil</code> / <code>ofo</code> / <code>ófo</code>. Each literal token requires
                 a word boundary (<code>!ident_cont</code>) so keyword-prefixed identifiers remain identifiers
-                (<span class="source">grammar.pest:418-419</span>). The parser maps <code>true</code>/<code>otito</code>
+                (<span class="source">grammar.pest:419-420</span>). The parser maps <code>true</code>/<code>otito</code>/<code>òótọ́</code>
                 to <code>Bool(true)</code>, the other boolean spellings to <code>Bool(false)</code>, and every nil
                 spelling to <code>Nil</code> (<span class="source">parser.rs:1281-1289</span>). Values print as
                 <code>true</code>, <code>false</code>, and <code>null</code>, as the keyword fixture in §7.5 shows.</p>
@@ -481,8 +481,8 @@ Program completed successfully</code>
 
             <p><strong>Spellings are exact.</strong> There is no transliteration fallback: a word works as a keyword only
                 if its exact string appears in the corresponding grammar rule. For example, the <code>else</code>
-                keyword accepts <code>bibẹkọ</code> or <code>else</code> (<span class="source">grammar.pest:357</span>);
-                ASCII <code>bibeko</code> without the diacritics is a parse error. Copy the spellings below exactly.</p>
+                keyword accepts <code>bibẹkọ</code>, <code>bibeko</code>, or <code>else</code> (<span class="source">grammar.pest:357</span>).
+                Copy the spellings below exactly.</p>
             <p>In particular, <code>ewo</code> is a taboo declaration spelling in 1.3.1, not an assertion alias;
                 assertions use <code>tenumo</code> (or its aliases) as shown in the tables and the fixture below.</p>
 
@@ -507,7 +507,7 @@ Program completed successfully</code>
             <table class="field-table">
                 <tr><th>Spelling(s)</th><th>Role</th><th>Source</th></tr>
                 <tr><td><code>ti</code>, <code>bí</code> · <code>if</code></td><td>conditional</td><td class="source">grammar.pest:356</td></tr>
-                <tr><td><code>bibẹkọ</code> · <code>else</code></td><td>else clause (diacritics required; <code>bibeko</code> is not accepted)</td><td class="source">grammar.pest:357</td></tr>
+                <tr><td><code>bibẹkọ</code>, <code>bibeko</code> · <code>else</code></td><td>else clause</td><td class="source">grammar.pest:357</td></tr>
                 <tr><td><code>nigbati</code>, <code>nigba</code> · <code>while</code></td><td>while loop</td><td class="source">grammar.pest:358</td></tr>
                 <tr><td><code>fun</code> · <code>for</code>; <code>ninu</code> · <code>in</code></td><td>for loop and its variable separator</td><td class="source">grammar.pest:359-360</td></tr>
                 <tr><td><code>da</code> · <code>break</code>; <code>tesiwaju</code>, <code>bayan</code> · <code>continue</code></td><td>loop control</td><td class="source">grammar.pest:362-363</td></tr>
@@ -588,14 +588,14 @@ Program completed successfully</code>
             <h3>Values, operators and effects</h3>
             <table class="field-table">
                 <tr><th>Spelling(s)</th><th>Role</th><th>Source</th></tr>
-                <tr><td><code>true</code>, <code>otito</code>; <code>false</code>, <code>iro</code></td><td>boolean literals</td><td class="source">grammar.pest:418</td></tr>
-                <tr><td><code>null</code>, <code>nil</code>, <code>ofo</code></td><td>nil literal</td><td class="source">grammar.pest:419</td></tr>
+                <tr><td><code>true</code>, <code>otito</code>, <code>òótọ́</code>; <code>false</code>, <code>iro</code>, <code>irọ́</code></td><td>boolean literals</td><td class="source">grammar.pest:419</td></tr>
+                <tr><td><code>null</code>, <code>nil</code>, <code>ofo</code>, <code>ófo</code></td><td>nil literal</td><td class="source">grammar.pest:420</td></tr>
                 <tr><td><code>&&</code>, <code>ati</code>, <code>and</code></td><td>logical AND</td><td class="source">grammar.pest:340</td></tr>
                 <tr><td><code>||</code>, <code>tabi</code>, <code>or</code></td><td>logical OR</td><td class="source">grammar.pest:341</td></tr>
                 <tr><td><code>!</code>, <code>kii</code>, <code>not</code></td><td>logical NOT (unary)</td><td class="source">grammar.pest:342</td></tr>
                 <tr><td><code>Ire</code>, <code>ire</code>; <code>Ibi</code>, <code>ibi</code></td><td>result-pattern tags</td><td class="source">grammar.pest:198</td></tr>
                 <tr><td><code>akojo</code>, <code>àkójọ</code> · <code>Set</code>, <code>set</code></td><td>set literal</td><td class="source">grammar.pest:309</td></tr>
-                <tr><td><code>yanda</code> · <code>free</code></td><td>move expression</td><td class="source">grammar.pest:372</td></tr>
+                <tr><td><code>yanda</code> · <code>free</code>, <code>move</code></td><td>move expression</td><td class="source">grammar.pest:372</td></tr>
                 <tr><td><code>adani</code>, <code>àdáni</code> · <code>iso</code>, <code>isolated</code></td><td>isolated graph expression</td><td class="source">grammar.pest:373</td></tr>
                 <tr><td><code>effects</code>, <code>ipa</code>, <code>ipa_wiwole</code></td><td>effect-declaration keyword; effect names are <code>Pure</code>, <code>Async</code>, <code>Network</code>, <code>FileIO</code>, <code>State</code>, <code>Impure</code></td><td class="source">grammar.pest:136 · parser.rs:594-600</td></tr>
             </table>
@@ -717,7 +717,7 @@ Program completed successfully</code>
                 <tr><td>Number spelling</td><td><code>0XFF</code>, <code>0B10</code>, and <code>1e3</code> are parse errors; prefixes are lowercase and there is no exponent syntax</td><td class="source">grammar.pest:409-413</td></tr>
                 <tr><td>Huge integers</td><td>A decimal literal beyond <code>i64</code> silently becomes <code>0</code>; overflowing hex/binary literals raise a parse error</td><td class="source">parser.rs:1255-1269</td></tr>
                 <tr><td>Block comments</td><td>Do not nest; an unclosed <code>/*</code> is a parse error</td><td class="source">grammar.pest:430</td></tr>
-                <tr><td>Diacritics in keywords</td><td><code>bibẹkọ</code> is required for else; ASCII <code>bibeko</code> is a parse error. Assertions use <code>tenumo</code>/<code>tẹnumọ́</code>/<code>ẹ̀wọ̀</code>/<code>assert</code>/<code>verify</code>; <code>eewo</code>/<code>ewo</code> declare domain taboos, not assertions</td><td class="source">grammar.pest:165,169,357</td></tr>
+                <tr><td>Diacritics in keywords</td><td><code>bibẹkọ</code> and plain ASCII <code>bibeko</code> are both accepted for else; boolean/nil accept both ASCII and diacritic spellings (<code>otito</code>/<code>òótọ́</code>, <code>iro</code>/<code>irọ́</code>, <code>ofo</code>/<code>ófo</code>). Assertions use <code>tenumo</code>/<code>tẹnumọ́</code>/<code>ẹ̀wọ̀</code>/<code>assert</code>/<code>verify</code>; <code>eewo</code>/<code>ewo</code> declare domain taboos, not assertions</td><td class="source">grammar.pest:165,169,357,419-420</td></tr>
                 <tr><td>Keyword names</td><td>Declaring <code>ti</code>/<code>if</code> works, but literal spellings such as <code>true</code> are still read as literals; avoid all keyword spellings as names</td><td class="source">ch07_keyword_names.ifa · grammar.pest:273-278,408</td></tr>
             </table>
 

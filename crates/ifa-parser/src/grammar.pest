@@ -354,7 +354,7 @@ enum_kw = _{ "iru" | "ìrú" | "enum" }
 iwa_kw = _{ "iwa" | "ìwà" | "protocol" | "interface" }
 ese_kw = _{ "ese" | "ẹsẹ" | "fn" | "function" | "def" }
 if_kw = _{ "ti" | "bí" | "if" }
-else_kw = _{ "bibẹkọ" | "else" }
+else_kw = _{ "bibẹkọ" | "bibeko" | "else" }
 while_kw = _{ "nigbati" | "nigba" | "while" }
 for_kw = _{ "fun" | "for" }
 in_kw = _{ "ninu" | "in" }
@@ -369,7 +369,7 @@ async_kw = _{ "daro" | "async" }
 iranti_mod = { iranti_kw }
 iranti_kw = _{ "iranti" | "ìrántí" | "memoize" }
 await_kw = _{ "reti" | "await" }
-move_kw = _{ "yanda" | "free" }
+move_kw = @{ ("yanda" | "free" | "move") ~ !ident_cont }
 iso_kw = _{ "adani" | "àdáni" | "iso" | "isolated" }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -415,8 +415,8 @@ string = @{
     "\"" ~ ( (!("\"" | "\\") ~ ANY) | ("\\" ~ ANY) )* ~ "\""
     | "'" ~ ( (!("'" | "\\") ~ ANY) | ("\\" ~ ANY) )* ~ "'"
 }
-boolean = @{ ("true" | "false" | "otito" | "iro") ~ !ident_cont }
-nil = @{ ("ofo" | "null" | "nil") ~ !ident_cont }
+boolean = @{ ("true" | "false" | "otito" | "òótọ́" | "iro" | "irọ́") ~ !ident_cont }
+nil = @{ ("ofo" | "ófo" | "null" | "nil") ~ !ident_cont }
 
 // Comments - multiple styles supported
 COMMENT = _{
