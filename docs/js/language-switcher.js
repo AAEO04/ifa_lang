@@ -452,15 +452,21 @@ function setLang(lang) {
     });
 }
 
-// Auto-initialize when DOM is ready — single source of truth
-document.addEventListener('DOMContentLoaded', function () {
+function initLanguageSwitcher() {
     enhanceAllCodeExamples();
     // Apply saved language preference
     const pref = localStorage.getItem('ifa-lang-pref');
     if (pref === 'english') {
         setLang('english');
     }
-});
+}
+
+// Auto-initialize whether loaded before or after DOMContentLoaded (nav.js injects dynamically)
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initLanguageSwitcher);
+} else {
+    initLanguageSwitcher();
+}
 
 // Export for use in other files
 if (typeof module !== 'undefined' && module.exports) {
