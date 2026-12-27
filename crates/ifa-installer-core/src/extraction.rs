@@ -178,7 +178,7 @@ fn extract_zip(
         // Additional path validation
         let outpath = validate_archive_path(&entry_path, target_dir)?;
 
-        if file.name().ends_with('/') {
+        if file.name().map_err(io::Error::other)?.ends_with('/') {
             fs::create_dir_all(&outpath)?;
         } else {
             // Check cumulative size

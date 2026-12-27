@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>28. Keyword Reference — The Ifá-Lang Book</title>
+    <meta name="description" content="All Yoruba and English keywords accepted by the Ifá-Lang parser.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch28-keywords.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>28. Keyword Reference</h1>
+                <p class="subtitle">Every toned, untoned, and English keyword rule from grammar.pest</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <h2 class="section-header" id="table">28.1 Bilingual Keyword Table</h2>
+            <p>
+                Extracted directly from <code>crates/ifa-parser/src/grammar.pest</code>.
+                Ifá-Lang lists explicit toned, untoned, and plain-ASCII spellings rather than folding diacritics automatically.
+            </p>
+            <table class="field-table" data-no-switch>
+                <tr><th>Grammar Rule</th><th>Role</th><th>Accepted Spellings</th></tr>
+                <tr><td><code>var_kw</code></td><td>Variable declaration</td><td><code>ayanmo</code>, <code>ayanmọ</code>, <code>àyànmọ́</code>, <code>variable</code>, <code>let</code>, <code>var</code></td></tr>
+<tr><td><code>const_kw</code></td><td>Constant declaration</td><td><code>const</code>, <code>loruko</code>, <code>ka</code>, <code>ayanfe</code>, <code>àyànfẹ́</code></td></tr>
+<tr><td><code>ese_kw</code></td><td>Function declaration</td><td><code>ese</code>, <code>ẹsẹ</code>, <code>fn</code>, <code>function</code>, <code>def</code></td></tr>
+<tr><td><code>return_kw</code></td><td>Return from function</td><td><code>pada</code>, <code>return</code></td></tr>
+<tr><td><code>if_kw</code></td><td>Conditional branch</td><td><code>ti</code>, <code>bí</code>, <code>if</code></td></tr>
+<tr><td><code>else_kw</code></td><td>Fallback branch</td><td><code>bibẹkọ</code>, <code>bibeko</code>, <code>else</code></td></tr>
+<tr><td><code>while_kw</code></td><td>While loop</td><td><code>nigbati</code>, <code>nigba</code>, <code>while</code></td></tr>
+<tr><td><code>for_kw</code></td><td>For loop</td><td><code>fun</code>, <code>for</code></td></tr>
+<tr><td><code>in_kw</code></td><td>Loop iterator binding</td><td><code>ninu</code>, <code>in</code></td></tr>
+<tr><td><code>break_kw</code></td><td>Exit loop</td><td><code>da</code>, <code>break</code></td></tr>
+<tr><td><code>continue_kw</code></td><td>Next loop iteration</td><td><code>tesiwaju</code>, <code>bayan</code>, <code>continue</code></td></tr>
+<tr><td><code>match_kw</code></td><td>Pattern match</td><td><code>yàn</code>, <code>yán</code>, <code>yan</code>, <code>match</code></td></tr>
+<tr><td><code>enum_kw</code></td><td>Enum definition</td><td><code>iru</code>, <code>ìrú</code>, <code>enum</code></td></tr>
+<tr><td><code>iwa_kw</code></td><td>Protocol / interface definition</td><td><code>iwa</code>, <code>ìwà</code>, <code>protocol</code>, <code>interface</code></td></tr>
+<tr><td><code>ase_kw</code></td><td>Block terminator</td><td><code>ase</code>, <code>àṣẹ</code>, <code>end</code></td></tr>
+<tr><td><code>import_kw</code></td><td>Import module/symbol</td><td><code>iba</code>, <code>ìbà</code>, <code>import</code>, <code>mu</code></td></tr>
+<tr><td><code>from_kw</code></td><td>Import source</td><td><code>lati</code>, <code>láti</code>, <code>from</code></td></tr>
+<tr><td><code>public_mod</code></td><td>Public visibility</td><td><code>gbangba</code>, <code>public</code>, <code>fi</code>, <code>export</code></td></tr>
+<tr><td><code>async_kw</code></td><td>Async function modifier</td><td><code>daro</code>, <code>async</code></td></tr>
+<tr><td><code>await_kw</code></td><td>Await future</td><td><code>reti</code>, <code>await</code></td></tr>
+<tr><td><code>iranti_kw</code></td><td>Memoize modifier</td><td><code>iranti</code>, <code>ìrántí</code>, <code>memoize</code></td></tr>
+<tr><td><code>move_kw</code></td><td>Explicit ownership transfer</td><td><code>yanda</code>, <code>free</code>, <code>move</code></td></tr>
+<tr><td><code>iso_kw</code></td><td>Isolated actor/context</td><td><code>adani</code>, <code>àdáni</code>, <code>iso</code>, <code>isolated</code></td></tr>
+<tr><td><code>try_kw</code></td><td>Try block</td><td><code>gbiyanju</code>, <code>gbìyànjú</code>, <code>try</code></td></tr>
+<tr><td><code>catch_kw</code></td><td>Catch block</td><td><code>gba</code>, <code>gbà</code>, <code>catch</code></td></tr>
+<tr><td><code>throw_kw</code></td><td>Throw error</td><td><code>ta</code>, <code>tá</code>, <code>throw</code></td></tr>
+<tr><td><code>defer_kw</code></td><td>LIFO cleanup</td><td><code>defer</code>, <code>gbe</code></td></tr>
+<tr><td><code>boolean</code></td><td>Boolean literals</td><td><code>true</code>, <code>false</code>, <code>otito</code>, <code>òótọ́</code>, <code>iro</code>, <code>irọ́</code></td></tr>
+<tr><td><code>nil</code></td><td>Null literal</td><td><code>ofo</code>, <code>ófo</code>, <code>null</code>, <code>nil</code></td></tr>
+
+            </table>
+
+            <h2 class="section-header" id="example">28.2 Example</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch28-keywords.ifa</span></div>
+                <pre><code># expect: 10
+# Book: Vol II, Ch 28 — bilingual bindings (ayanmo, loruko) and the ti conditional.
+ayanmo x = 10;
+loruko MAX = 20;
+ti x &lt; MAX {
+    Irosu.fo(x);
+}
+</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">$ ifa run tests/book_examples/vol2/ch28-keywords.ifa — stdout:</div>
+                <code>10</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol2/ch28-keywords.ifa — Yorùbá bindings (`ayanmo`, `loruko`) and a `ti` conditional; prints `10`.</p>
+
+            <h2 class="section-header" id="odu-names">28.3 Reserved Odù &amp; Infrastructure Names</h2>
+            <p data-no-switch><code>Ogbe</code>, <code>Ogbè</code>, <code>Oyeku</code>, <code>Ọ̀yẹ̀kú</code>, <code>Iwori</code>, <code>Ìwòrì</code>, <code>Odi</code>, <code>Òdí</code>, <code>Irosu</code>, <code>Ìrosù</code>, <code>Owonrin</code>, <code>Ọ̀wọ́nrín</code>, <code>Obara</code>, <code>Ọ̀bàrà</code>, <code>Okanran</code>, <code>Ọ̀kànràn</code>, <code>Ogunda</code>, <code>Ògúndá</code>, <code>Osa</code>, <code>Ọ̀sá</code>, <code>Ika</code>, <code>Ìká</code>, <code>Oturupon</code>, <code>Òtúúrúpọ̀n</code>, <code>Otura</code>, <code>Òtúrá</code>, <code>Irete</code>, <code>Ìrẹtẹ̀</code>, <code>Ose</code>, <code>Ọ̀ṣẹ́</code>, <code>Ofun</code>, <code>Òfún</code>, <code>Coop</code>, <code>coop</code>, <code>Ajose</code>, <code>ajose</code>, <code>Àjọṣe</code>, <code>àjọṣe</code>, <code>Opele</code>, <code>opele</code>, <code>Ọpẹlẹ</code>, <code>ọpẹlẹ</code>, <code>Sys</code>, <code>Cpu</code>, <code>Gpu</code>, <code>Storage</code></p>
+            <p class="source">Source: crates/ifa-parser/src/grammar.pest</p>
+
+            <div class="chapter-nav">
+                <a href="index.html">← Volume II</a>
+                <a href="ch29-operators.html">29. Operator Reference →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

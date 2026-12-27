@@ -17,6 +17,7 @@ use crossterm::{
     },
 };
 use ifa_types::ResourceToken;
+use ifa_types::value_union::IndexMap;
 use ifa_vm::IfaValue;
 use ifa_vm::error::{IfaError, IfaResult};
 use ifa_vm::native::VmContext;
@@ -77,7 +78,7 @@ impl Ose {
         args: &[IfaValue],
     ) -> IfaResult<(
         ResourceToken,
-        ifa_types::gc::GcRef<'_, HashMap<ifa_types::CompactString, IfaValue>>,
+        ifa_types::gc::GcRef<'_, IndexMap<ifa_types::CompactString, IfaValue>>,
     )> {
         let token_arc = match args.first() {
             Some(IfaValue::Resource(arc)) => arc,
@@ -486,7 +487,7 @@ impl Ose {
     // ── Widget Renderers ───────────────────────────────────────────────────
 
     fn render_widget(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
     ) {
@@ -515,7 +516,7 @@ impl Ose {
     }
 
     fn render_apoti(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
         style: Style,
@@ -537,7 +538,7 @@ impl Ose {
     }
 
     fn render_ipinro(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
         style: Style,
@@ -559,7 +560,7 @@ impl Ose {
     }
 
     fn render_akojọ(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
         style: Style,
@@ -607,7 +608,7 @@ impl Ose {
     }
 
     fn render_tabili(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
         style: Style,
@@ -682,7 +683,7 @@ impl Ose {
     }
 
     fn render_iwọn_widget(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
         style: Style,
@@ -712,7 +713,7 @@ impl Ose {
     }
 
     fn render_apẹrẹ(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
         style: Style,
@@ -884,7 +885,7 @@ impl Ose {
     }
 
     fn render_tabs_widget(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
         style: Style,
@@ -931,7 +932,7 @@ impl Ose {
     }
 
     fn render_sipaki(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
         style: Style,
@@ -969,7 +970,7 @@ impl Ose {
     }
 
     fn render_yiyipo(
-        ui_map: &HashMap<ifa_types::CompactString, IfaValue>,
+        ui_map: &IndexMap<ifa_types::CompactString, IfaValue>,
         area: Rect,
         f: &mut ratatui::Frame,
         style: Style,
@@ -1015,7 +1016,7 @@ impl Ose {
 
     // ── Helpers ────────────────────────────────────────────────────────────
 
-    fn parse_style(map: &HashMap<ifa_types::CompactString, IfaValue>) -> Style {
+    fn parse_style(map: &IndexMap<ifa_types::CompactString, IfaValue>) -> Style {
         let style_map = match map.get("style").and_then(|v| match v {
             IfaValue::Map(m) => Some(m),
             _ => None,
@@ -1067,7 +1068,7 @@ impl Ose {
         style.add_modifier(modifier)
     }
 
-    fn parse_area(map: &HashMap<ifa_types::CompactString, IfaValue>) -> Rect {
+    fn parse_area(map: &IndexMap<ifa_types::CompactString, IfaValue>) -> Rect {
         let x = map
             .get("x")
             .and_then(|v| match v {
@@ -1099,7 +1100,7 @@ impl Ose {
         Rect::new(x, y, width, height)
     }
 
-    fn parse_constraint(map: &HashMap<ifa_types::CompactString, IfaValue>) -> Constraint {
+    fn parse_constraint(map: &IndexMap<ifa_types::CompactString, IfaValue>) -> Constraint {
         let ctype = match map.get("type").and_then(|v| match v {
             IfaValue::Str(s) => Some(s.as_str()),
             _ => None,

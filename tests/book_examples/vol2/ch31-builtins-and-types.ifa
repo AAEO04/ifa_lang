@@ -1,0 +1,5 @@
+# expect: 2
+# Book: Vol II, Ch 31 — map literal creation and key inspection via Ogunda.awon_kokoro.
+ayanmo m = { "first": 1, "second": 2 };
+ayanmo keys = Ogunda.awon_kokoro(m);
+Irosu.fo(Ogunda.len(keys));

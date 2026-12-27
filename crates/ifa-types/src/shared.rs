@@ -73,14 +73,14 @@ impl IfaShared {
                 IfaValue::List(crate::gc::IfaGc::new(thawed_list))
             }
             IfaShared::Map(m) => {
-                let mut thawed_map = HashMap::new();
+                let mut thawed_map = crate::value_union::IndexMap::new();
                 for (k, v) in m {
                     thawed_map.insert(crate::CompactString::new(k.as_ref()), v.thaw());
                 }
-                IfaValue::Map(crate::gc::IfaGc::new(thawed_map))
+                IfaValue::ordered_map(thawed_map)
             }
             IfaShared::Object(o) => {
-                let mut thawed_map = HashMap::new();
+                let mut thawed_map = crate::value_union::IndexMap::new();
                 #[cfg(feature = "dashmap")]
                 {
                     for r in o.iter() {
@@ -98,7 +98,7 @@ impl IfaShared {
                         }
                     }
                 }
-                IfaValue::Map(crate::gc::IfaGc::new(thawed_map))
+                IfaValue::ordered_map(thawed_map)
             }
             IfaShared::Fn(_) => IfaValue::Null, // Cannot thaw shared functions
         }

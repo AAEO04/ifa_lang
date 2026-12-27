@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>35. Bytecode &amp; Opcodes — The Ifá-Lang Book</title>
+    <meta name="description" content="Complete bytecode opcode table and stack effects from ifa-bytecode.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch35-bytecode-opcodes.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>35. Bytecode &amp; Opcodes</h1>
+                <p class="subtitle">Every opcode byte, mnemonic, and stack effect in ifa-bytecode</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <p>
+                Enumerated directly from <code>ifa_bytecode::OpCode::from_u8</code> (106 opcodes).
+                <strong>Net Δ</strong> is <code>pushes − pops</code> from <code>stack_effect()</code>;
+                <code>None</code> (rendered <code>dynamic</code>) means the opcode takes a variable
+                number of operands from the stack.
+            </p>
+            <table class="field-table" data-no-switch>
+                <tr><th>Hex</th><th>Mnemonic</th><th>Pops</th><th>Pushes</th><th>Net Δ</th></tr>
+                <tr><td><code>0x01</code></td><td><code>Push</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x02</code></td><td><code>Pop</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0x03</code></td><td><code>Dup</code></td><td>1</td><td>2</td><td><code>+1</code></td></tr>
+<tr><td><code>0x04</code></td><td><code>Swap</code></td><td>2</td><td>2</td><td><code>+0</code></td></tr>
+<tr><td><code>0x05</code></td><td><code>PushNull</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x06</code></td><td><code>PushTrue</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x07</code></td><td><code>PushFalse</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x08</code></td><td><code>PushInt</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x09</code></td><td><code>PushFloat</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x0A</code></td><td><code>PushStr</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x10</code></td><td><code>Load8</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x11</code></td><td><code>Load16</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x12</code></td><td><code>Load32</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x13</code></td><td><code>Load64</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x14</code></td><td><code>Store8</code></td><td>2</td><td>0</td><td><code>-2</code></td></tr>
+<tr><td><code>0x15</code></td><td><code>Store16</code></td><td>2</td><td>0</td><td><code>-2</code></td></tr>
+<tr><td><code>0x16</code></td><td><code>Store32</code></td><td>2</td><td>0</td><td><code>-2</code></td></tr>
+<tr><td><code>0x17</code></td><td><code>Store64</code></td><td>2</td><td>0</td><td><code>-2</code></td></tr>
+<tr><td><code>0x18</code></td><td><code>LoadLocal</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x19</code></td><td><code>StoreLocal</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0x1A</code></td><td><code>LoadGlobal</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x1B</code></td><td><code>StoreGlobal</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0x1C</code></td><td><code>Ref</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x1D</code></td><td><code>LoadUpvalue</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x1E</code></td><td><code>StoreUpvalue</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0x1F</code></td><td><code>MoveLocal</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x20</code></td><td><code>Add</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x21</code></td><td><code>Sub</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x22</code></td><td><code>Mul</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x23</code></td><td><code>Div</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x24</code></td><td><code>Mod</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x25</code></td><td><code>Neg</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x26</code></td><td><code>Pow</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x27</code></td><td><code>Concat</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x30</code></td><td><code>And</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x31</code></td><td><code>Or</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x32</code></td><td><code>Xor</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x33</code></td><td><code>Not</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x34</code></td><td><code>Shl</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x35</code></td><td><code>Shr</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x36</code></td><td><code>Sar</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x40</code></td><td><code>Eq</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x41</code></td><td><code>Ne</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x42</code></td><td><code>Lt</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x43</code></td><td><code>Le</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x44</code></td><td><code>Gt</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x45</code></td><td><code>Ge</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x50</code></td><td><code>Jump</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x51</code></td><td><code>JumpIfTrue</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0x52</code></td><td><code>JumpIfFalse</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0x53</code></td><td><code>Call</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x54</code></td><td><code>Return</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x55</code></td><td><code>Halt</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x56</code></td><td><code>Yield</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x57</code></td><td><code>TailCall</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x58</code></td><td><code>Await</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x59</code></td><td><code>MoveGlobal</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x5A</code></td><td><code>MoveUpvalue</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x5B</code></td><td><code>CallOduFast</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x5C</code></td><td><code>ParallelFor</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x5D</code></td><td><code>EpochBegin</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0x5E</code></td><td><code>EpochEnd</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x5F</code></td><td><code>Alloc</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x60</code></td><td><code>ToInt</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x61</code></td><td><code>ToFloat</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x62</code></td><td><code>ToString</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x63</code></td><td><code>ToBool</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x70</code></td><td><code>BuildList</code></td><td>dynamic</td><td>dynamic</td><td><code>dynamic</code></td></tr>
+<tr><td><code>0x71</code></td><td><code>BuildMap</code></td><td>dynamic</td><td>dynamic</td><td><code>dynamic</code></td></tr>
+<tr><td><code>0x72</code></td><td><code>GetIndex</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x73</code></td><td><code>SetIndex</code></td><td>3</td><td>0</td><td><code>-3</code></td></tr>
+<tr><td><code>0x74</code></td><td><code>Len</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x75</code></td><td><code>Append</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x76</code></td><td><code>PushList</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x77</code></td><td><code>PushMap</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x78</code></td><td><code>GetField</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0x79</code></td><td><code>SetField</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x7A</code></td><td><code>BuildSet</code></td><td>dynamic</td><td>dynamic</td><td><code>dynamic</code></td></tr>
+<tr><td><code>0x7B</code></td><td><code>SetAdd</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x7C</code></td><td><code>SetHas</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x7D</code></td><td><code>SetRemove</code></td><td>2</td><td>1</td><td><code>-1</code></td></tr>
+<tr><td><code>0x80</code></td><td><code>Print</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0x81</code></td><td><code>PrintRaw</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0x82</code></td><td><code>Input</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x83</code></td><td><code>Import</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x84</code></td><td><code>DefineClass</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x90</code></td><td><code>CallMethod</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x91</code></td><td><code>CallOdu</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0x92</code></td><td><code>PushFn</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0x93</code></td><td><code>MakeClosure</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0xA0</code></td><td><code>TryBegin</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0xA1</code></td><td><code>TryEnd</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0xA2</code></td><td><code>Throw</code></td><td>1</td><td>0</td><td><code>-1</code></td></tr>
+<tr><td><code>0xA3</code></td><td><code>FinallyBegin</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0xA4</code></td><td><code>FinallyEnd</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0xA5</code></td><td><code>PropagateError</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0xA6</code></td><td><code>AssertType</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0xA7</code></td><td><code>SetOriLimit</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0xA8</code></td><td><code>MakeIre</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0xA9</code></td><td><code>MakeIbi</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0xAA</code></td><td><code>IsIre</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0xAB</code></td><td><code>IsIbi</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0xAC</code></td><td><code>UnwrapResult</code></td><td>1</td><td>1</td><td><code>+0</code></td></tr>
+<tr><td><code>0xB0</code></td><td><code>AddLocalInt</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+<tr><td><code>0xB1</code></td><td><code>SubLocalInt</code></td><td>0</td><td>1</td><td><code>+1</code></td></tr>
+<tr><td><code>0xB2</code></td><td><code>LtLocalIntJumpIfFalse</code></td><td>0</td><td>0</td><td><code>+0</code></td></tr>
+
+            </table>
+            <p class="source">Source: crates/ifa-bytecode/src/lib.rs (OpCode, stack_effect)</p>
+
+            <div class="chapter-nav">
+                <a href="ch34-cli-reference.html">← 34. CLI Reference</a>
+                <a href="ch36-target-profiles.html">36. Target Profiles & Capabilities →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

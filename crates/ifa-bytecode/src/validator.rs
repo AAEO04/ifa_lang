@@ -473,6 +473,323 @@ pub fn validate_stack_depths(bytecode: &[u8], frames: &[FnFrameSpan]) -> Result<
     verify_region_stack_depths(bytecode, 0, bytecode.len(), 0)
 }
 
+/// Abstract operand type tracked by [`validate_typed_bytecode`].
+#[cfg(feature = "alloc")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StackType {
+    Any,
+    Int,
+    Float,
+    Bool,
+    Str,
+    Ptr,
+    Null,
+    Fn,
+    List,
+    Map,
+    Set,
+}
+
+#[cfg(feature = "alloc")]
+impl StackType {
+    fn join(self, other: Self) -> Self {
+        if self == other { self } else { Self::Any }
+    }
+
+    fn is_numeric(self) -> bool {
+        matches!(self, Self::Any | Self::Int | Self::Float)
+    }
+
+    fn is_ptr(self) -> bool {
+        matches!(self, Self::Any | Self::Ptr)
+    }
+
+    fn is_comparable(self) -> bool {
+        matches!(self, Self::Any | Self::Int | Self::Float | Self::Str)
+    }
+}
+
+#[cfg(feature = "alloc")]
+fn join_stacks(a: &[StackType], b: &[StackType]) -> Result<Vec<StackType>, ErrorCode> {
+    if a.len() != b.len() {
+        return Err(ErrorCode::InvalidBytecode);
+    }
+    Ok(a.iter().zip(b.iter()).map(|(x, y)| x.join(*y)).collect())
+}
+
+#[cfg(feature = "alloc")]
+fn step_stack_types(
+    bytecode: &[u8],
+    ip: usize,
+    stack: &mut Vec<StackType>,
+) -> Result<(), ErrorCode> {
+    let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+    match opcode {
+        OpCode::PushNull => stack.push(StackType::Null),
+        OpCode::PushTrue | OpCode::PushFalse => stack.push(StackType::Bool),
+        OpCode::PushInt => stack.push(StackType::Int),
+        OpCode::PushFloat => stack.push(StackType::Float),
+        OpCode::PushStr => stack.push(StackType::Str),
+        OpCode::PushFn | OpCode::MakeClosure => {
+            if opcode == OpCode::MakeClosure {
+                let upvalues = bytecode[ip + 1] as usize;
+                let (pops, _) = (upvalues + 1, 1usize);
+                if stack.len() < pops {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+                stack.truncate(stack.len() - pops);
+            }
+            stack.push(StackType::Fn);
+        }
+        OpCode::Ref => stack.push(StackType::Ptr),
+        OpCode::Dup => {
+            let top = *stack.last().ok_or(ErrorCode::InvalidBytecode)?;
+            stack.push(top);
+        }
+        OpCode::Swap => {
+            let len = stack.len();
+            if len < 2 {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            stack.swap(len - 1, len - 2);
+        }
+        OpCode::Neg => {
+            let v = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            if !v.is_numeric() {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            stack.push(v);
+        }
+        OpCode::Add => {
+            let rhs = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            let lhs = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            let out = match (lhs, rhs) {
+                (StackType::Ptr, _)
+                | (_, StackType::Ptr)
+                | (StackType::Fn, _)
+                | (_, StackType::Fn) => {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+                (StackType::Int, StackType::Int) => StackType::Int,
+                (StackType::Float, StackType::Float | StackType::Int)
+                | (StackType::Int, StackType::Float) => StackType::Float,
+                (StackType::Str, _) | (_, StackType::Str) => StackType::Str,
+                (StackType::List, StackType::List) => StackType::List,
+                _ => StackType::Any,
+            };
+            stack.push(out);
+        }
+        OpCode::Sub | OpCode::Mul | OpCode::Div | OpCode::Mod | OpCode::Pow => {
+            let rhs = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            let lhs = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            if !lhs.is_numeric() || !rhs.is_numeric() {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            let out = match (lhs, rhs) {
+                (StackType::Int, StackType::Int) => StackType::Int,
+                (StackType::Float, StackType::Float | StackType::Int)
+                | (StackType::Int, StackType::Float) => StackType::Float,
+                _ => StackType::Any,
+            };
+            stack.push(out);
+        }
+        OpCode::Lt | OpCode::Le | OpCode::Gt | OpCode::Ge => {
+            let rhs = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            let lhs = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            if !lhs.is_comparable() || !rhs.is_comparable() {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            stack.push(StackType::Bool);
+        }
+        OpCode::Eq | OpCode::Ne => {
+            let _ = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            let _ = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            stack.push(StackType::Bool);
+        }
+        OpCode::Not => {
+            let _ = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            stack.push(StackType::Bool);
+        }
+        OpCode::Load32 | OpCode::Load8 | OpCode::Load16 => {
+            let addr = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            if !addr.is_ptr() {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            stack.push(StackType::Any);
+        }
+        OpCode::Store32 | OpCode::Store8 | OpCode::Store16 => {
+            let addr = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            let _val = stack.pop().ok_or(ErrorCode::InvalidBytecode)?;
+            if !addr.is_ptr() {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+        }
+        OpCode::BuildList | OpCode::PushList => {
+            let (pops, _) = stack_effect_at(bytecode, ip)?;
+            if stack.len() < pops {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            stack.truncate(stack.len() - pops);
+            stack.push(StackType::List);
+        }
+        OpCode::BuildMap | OpCode::PushMap => {
+            let (pops, _) = stack_effect_at(bytecode, ip)?;
+            if stack.len() < pops {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            stack.truncate(stack.len() - pops);
+            stack.push(StackType::Map);
+        }
+        OpCode::BuildSet => {
+            let (pops, _) = stack_effect_at(bytecode, ip)?;
+            if stack.len() < pops {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            stack.truncate(stack.len() - pops);
+            stack.push(StackType::Set);
+        }
+        _ => {
+            let (pops, pushes) = stack_effect_at(bytecode, ip)?;
+            if stack.len() < pops {
+                return Err(ErrorCode::InvalidBytecode);
+            }
+            stack.truncate(stack.len() - pops);
+            for _ in 0..pushes {
+                stack.push(StackType::Any);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "alloc")]
+fn verify_region_stack_types(
+    bytecode: &[u8],
+    start_ip: usize,
+    end_ip: usize,
+    initial_depth: usize,
+) -> Result<(), ErrorCode> {
+    let mut visited: Vec<Option<Vec<StackType>>> = alloc::vec![None; bytecode.len() + 1];
+    let mut worklist = Vec::new();
+    worklist.push((start_ip, alloc::vec![StackType::Any; initial_depth]));
+
+    while let Some((ip, mut stack)) = worklist.pop() {
+        if ip >= end_ip || ip >= bytecode.len() {
+            continue;
+        }
+        if let Some(prev) = &visited[ip] {
+            let joined = join_stacks(prev, &stack)?;
+            if &joined == prev {
+                continue;
+            }
+            visited[ip] = Some(joined.clone());
+            stack = joined;
+        } else {
+            visited[ip] = Some(stack.clone());
+        }
+
+        let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+        if matches!(
+            opcode,
+            OpCode::Return | OpCode::Halt | OpCode::Throw | OpCode::FinallyEnd
+        ) {
+            step_stack_types(bytecode, ip, &mut stack)?;
+            continue;
+        }
+
+        step_stack_types(bytecode, ip, &mut stack)?;
+        let fallthrough = next_instruction_ip(bytecode, ip)?;
+
+        match opcode {
+            OpCode::Jump => {
+                let target = u32::from_le_bytes([
+                    bytecode[ip + 1],
+                    bytecode[ip + 2],
+                    bytecode[ip + 3],
+                    bytecode[ip + 4],
+                ]) as usize;
+                worklist.push((target, stack));
+            }
+            OpCode::JumpIfFalse | OpCode::JumpIfTrue => {
+                let target = u32::from_le_bytes([
+                    bytecode[ip + 1],
+                    bytecode[ip + 2],
+                    bytecode[ip + 3],
+                    bytecode[ip + 4],
+                ]) as usize;
+                worklist.push((target, stack.clone()));
+                worklist.push((fallthrough, stack));
+            }
+            OpCode::LtLocalIntJumpIfFalse => {
+                let target = u32::from_le_bytes([
+                    bytecode[ip + 11],
+                    bytecode[ip + 12],
+                    bytecode[ip + 13],
+                    bytecode[ip + 14],
+                ]) as usize;
+                worklist.push((target, stack.clone()));
+                worklist.push((fallthrough, stack));
+            }
+            OpCode::TryBegin => {
+                let handler = u32::from_le_bytes([
+                    bytecode[ip + 1],
+                    bytecode[ip + 2],
+                    bytecode[ip + 3],
+                    bytecode[ip + 4],
+                ]) as usize;
+                let mut handler_stack = stack.clone();
+                handler_stack.push(StackType::Any);
+                worklist.push((handler, handler_stack));
+                worklist.push((fallthrough, stack));
+            }
+            OpCode::FinallyBegin => {
+                let handler = u32::from_le_bytes([
+                    bytecode[ip + 1],
+                    bytecode[ip + 2],
+                    bytecode[ip + 3],
+                    bytecode[ip + 4],
+                ]) as usize;
+                worklist.push((handler, stack.clone()));
+                worklist.push((fallthrough, stack));
+            }
+            _ => {
+                worklist.push((fallthrough, stack));
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Validates instruction boundaries, jump targets, local-slot bounds, operand-stack
+/// heights, and provable operand types (e.g. rejecting non-numeric arithmetic or
+/// non-pointer loads/stores) across all reachable blocks in `bytecode`.
+#[cfg(feature = "alloc")]
+pub fn validate_typed_bytecode(bytecode: &[u8], frames: &[FnFrameSpan]) -> Result<(), ErrorCode> {
+    validate_stack_depths(bytecode, frames)?;
+    if bytecode.is_empty() {
+        return Ok(());
+    }
+    if frames.is_empty() {
+        return verify_region_stack_types(bytecode, 0, bytecode.len(), 0);
+    }
+    let fn_arities = collect_push_fn_arities(bytecode)?;
+    for frame in frames {
+        let arity = fn_arities
+            .iter()
+            .find(|(start, _)| *start == frame.start_ip)
+            .map(|(_, a)| *a)
+            .unwrap_or(0);
+        verify_region_stack_types(
+            bytecode,
+            frame.start_ip as usize,
+            frame.end_ip as usize,
+            arity,
+        )?;
+    }
+    verify_region_stack_types(bytecode, 0, bytecode.len(), 0)
+}
+
 /// Walk instruction boundaries and report whether any opcode satisfies `predicate`.
 ///
 /// Uses the same traversal rules as [`validate_bytecode`] but needs no

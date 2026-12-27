@@ -1,0 +1,7 @@
+# expect: 28
+# expect: true
+# Book: Vol II, Ch 29 — precedence (** binds tighter than * and +), comparison, and `ati`.
+ayanmo a = 2 ** 3 + 4 * 5;
+ayanmo ok = a > 10 ati otito;
+Irosu.fo(a);
+Irosu.fo(ok);

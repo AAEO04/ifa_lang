@@ -175,7 +175,7 @@ impl Ogunda {
             IfaValue::Map(map_gc) => Ok(map_gc
                 .try_borrow_mut()
                 .map_err(|e| IfaError::Runtime(e.to_string()))?
-                .remove(key)
+                .shift_remove(key)
                 .unwrap_or(IfaValue::Null)),
             _ => Err(IfaError::TypeError {
                 expected: "Map or Object".into(),
@@ -376,7 +376,7 @@ mod tests {
         let mut map = HashMap::new();
         map.insert("a".into(), IfaValue::Int(1));
         map.insert("b".into(), IfaValue::Int(2));
-        let mut val = IfaValue::Map(map.into());
+        let mut val = IfaValue::map(map);
 
         // Keys
         let keys = ogunda.keys(&val).unwrap();

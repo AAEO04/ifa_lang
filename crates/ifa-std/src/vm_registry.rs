@@ -3595,7 +3595,7 @@ impl StdRegistry {
                     "stderr".into(),
                     IfaValue::str(String::from_utf8_lossy(&output.stderr).into_owned()),
                 );
-                Ok(IfaValue::Map(res_map.into()))
+                Ok(IfaValue::map(res_map))
             }
             "sise_ka" | "run_read" => {
                 let cmd = args.first().map(|v| v.to_string()).unwrap_or_default();
@@ -3892,6 +3892,41 @@ mod tests {
         .expect("par_reduce should succeed");
 
         assert_eq!(result, IfaValue::float(7.0));
+    }
+
+    #[test]
+    fn cpu_parallel_primitives_charge_proportional_fuel_and_stay_deterministic() {
+        let mut vm = ifa_vm::vm::IfaVM::new().with_fuel(5);
+        let bytecode = ifa_vm::bytecode::Bytecode::new("test");
+        let mut ctx = ifa_vm::native::VmContext {
+            vm: &mut vm,
+            bytecode: &bytecode,
+        };
+
+        // 640 elements => 10 ticks at 64 elements/tick -> exceeds budget of 5.
+        let big_list = IfaValue::list((0..640).rev().map(IfaValue::Int).collect());
+        let err = crate::hardware::cpu::dispatch("par_sort", vec![big_list.clone()], &mut ctx)
+            .expect_err("large par_sort must exhaust tight fuel budget");
+        assert!(
+            matches!(err, ifa_types::IfaError::FuelExhausted { .. }),
+            "expected FuelExhausted, got {err}"
+        );
+
+        // With sufficient fuel, par_sort and par_sum return deterministic results.
+        let mut vm2 = ifa_vm::vm::IfaVM::new().with_fuel(100);
+        let mut ctx2 = ifa_vm::native::VmContext {
+            vm: &mut vm2,
+            bytecode: &bytecode,
+        };
+        let sorted = crate::hardware::cpu::dispatch("par_sort", vec![big_list.clone()], &mut ctx2)
+            .expect("par_sort with sufficient fuel should succeed");
+        let expected_sorted = IfaValue::list((0..640).map(IfaValue::Int).collect());
+        assert_eq!(sorted, expected_sorted);
+
+        let sum = crate::hardware::cpu::dispatch("par_sum", vec![big_list], &mut ctx2)
+            .expect("par_sum with sufficient fuel should succeed");
+        assert_eq!(sum, IfaValue::Int(640 * 639 / 2));
+        assert_eq!(ctx2.remaining_fuel(), Some(80));
     }
 
     #[cfg(feature = "network")]

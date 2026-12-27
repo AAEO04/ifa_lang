@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>31. Built-ins and Runtime Types — The Ifá-Lang Book</title>
+    <meta name="description" content="IfaValue variants, insertion-ordered maps, and IfaShared actor boundary types.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch31-builtins-and-types.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>31. Built-ins and Runtime Types</h1>
+                <p class="subtitle">Runtime value layout and thread-safe actor boundary representation</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <h2 class="section-header" id="ifavalue">31.1 Runtime Value Variants (<code>IfaValue</code>)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>Variant</th><th>Backing Representation</th><th>Notes</th></tr>
+                <tr><td><code>Int(i64)</code></td><td>64-bit signed integer</td><td>Checked/wrapping arithmetic in VM</td></tr>
+                <tr><td><code>Float(f64)</code></td><td>IEEE 754 double</td><td>Standard floating-point</td></tr>
+                <tr><td><code>Bool(bool)</code></td><td>Boolean</td><td><code>otito</code>/<code>true</code>, <code>iro</code>/<code>false</code></td></tr>
+                <tr><td><code>Str(Box&lt;String&gt;)</code></td><td>Heap-allocated UTF-8 string</td><td>Thread-local VM representation</td></tr>
+                <tr><td><code>List(IfaGc&lt;Vec&lt;IfaValue&gt;&gt;)</code></td><td>Cycle-collected mutable list</td><td>0-indexed</td></tr>
+                <tr><td><code>Map(IfaGc&lt;IndexMap&lt;CompactString, IfaValue&gt;&gt;)</code></td><td>Insertion-ordered map</td><td>Deterministic key iteration order</td></tr>
+                <tr><td><code>Closure(IfaGc&lt;ClosureData&gt;)</code></td><td>Captured upvalues + fn ptr</td><td>Cycle-collected</td></tr>
+                <tr><td><code>Resource(Arc&lt;ResourceToken&gt;)</code></td><td>Opaque host capability handle</td><td>Files, sockets, actors, channels</td></tr>
+                <tr><td><code>Null</code></td><td>Unit / absence</td><td><code>ofo</code> / <code>null</code> / <code>nil</code></td></tr>
+            </table>
+
+            <h2 class="section-header" id="example">31.2 Example</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch31-builtins-and-types.ifa</span></div>
+                <pre><code># expect: 2
+# Book: Vol II, Ch 31 — map literal creation and key inspection via Ogunda.awon_kokoro.
+ayanmo m = { &quot;first&quot;: 1, &quot;second&quot;: 2 };
+ayanmo keys = Ogunda.awon_kokoro(m);
+Irosu.fo(Ogunda.len(keys));
+</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">$ ifa run tests/book_examples/vol2/ch31-builtins-and-types.ifa — stdout:</div>
+                <code>2</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol2/ch31-builtins-and-types.ifa — insertion-ordered Map creation and key inspection through `Ogunda.awon_kokoro`.</p>
+
+            <h2 class="section-header" id="ifashared">31.3 Actor Boundary Types (<code>IfaShared</code>)</h2>
+            <p>
+                <code>IfaGc&lt;T&gt;</code> is unconditionally <code>!Send</code> and <code>!Sync</code>.
+                Crossing an actor boundary freezes <code>IfaValue</code> into <code>IfaShared</code>
+                (<code>Arc&lt;str&gt;</code>, <code>Arc&lt;RwLock&gt;</code>, <code>DashMap</code>) and thaws back on the receiving VM.
+            </p>
+            <p class="source">Source: crates/ifa-types/src/value_union.rs; crates/ifa-types/src/shared.rs</p>
+
+            <div class="chapter-nav">
+                <a href="ch30-stdlib-odu.html">← 30. Standard Library by Odù</a>
+                <a href="ch32-grammar.html">32. Annotated Grammar →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

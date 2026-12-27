@@ -3064,15 +3064,20 @@ impl IfaVM {
 
             OpCode::BuildMap => {
                 let count = Self::read_u8_at(bytecode, ip)? as usize;
-                let mut map = std::collections::HashMap::with_capacity(count);
+                let mut pairs = Vec::with_capacity(count);
                 for _ in 0..count {
                     let value = self.pop()?;
                     let key = self.pop()?;
+                    pairs.push((key, value));
+                }
+                pairs.reverse();
+                let mut map = ifa_types::value_union::IndexMap::with_capacity(count);
+                for (key, value) in pairs {
                     if let IfaValue::Str(k) = key {
-                        map.insert(k.to_string(), value);
+                        map.insert(ifa_types::CompactString::new(&k), value);
                     }
                 }
-                self.push(IfaValue::map(map))?;
+                self.push(IfaValue::ordered_map(map))?;
             }
 
             OpCode::BuildSet => {
@@ -4404,43 +4409,22 @@ impl IfaVM {
             });
         }
 
-        #[cfg(feature = "parallel")]
-        {
-            let mut worker_vm = IfaVM::new();
-            worker_vm.globals = self.globals.clone();
-            worker_vm.registry = self
-                .registry
-                .as_ref()
-                .map(|r| RegistryArc::from(r.clone_registry()));
-            let items_snapshot = items_vec.borrow().clone();
-            let mut results_vec = Vec::with_capacity(items_snapshot.len());
-            for item in items_snapshot.iter() {
-                let val = worker_vm.spawn_task(closure_val.clone(), vec![item.clone()])?;
-                let final_val = if matches!(val, IfaValue::Future(_) | IfaValue::NativeFuture(_)) {
-                    worker_vm.await_future(&val, bytecode)?
-                } else {
-                    val
-                };
-                results_vec.push(final_val);
-            }
-            self.push(IfaValue::List(ifa_types::gc::IfaGc::new(results_vec)))?;
+        let items_snapshot = items_vec.borrow().clone();
+        let mut futures = Vec::with_capacity(items_snapshot.len());
+        for item in items_snapshot.iter() {
+            futures.push(self.spawn_task(closure_val.clone(), vec![item.clone()])?);
         }
 
-        #[cfg(not(feature = "parallel"))]
-        {
-            let items_snapshot = items_vec.borrow().clone();
-            let mut results = Vec::with_capacity(items_snapshot.len());
-            for item in items_snapshot.iter() {
-                let val = self.spawn_task(closure_val.clone(), vec![item.clone()])?;
-                let res = if matches!(val, IfaValue::Future(_) | IfaValue::NativeFuture(_)) {
-                    self.await_future(&val, bytecode)?
-                } else {
-                    val
-                };
-                results.push(res);
-            }
-            self.push(IfaValue::list(results))?;
+        let mut results = Vec::with_capacity(futures.len());
+        for fut in futures {
+            let res = if matches!(fut, IfaValue::Future(_) | IfaValue::NativeFuture(_)) {
+                self.await_future(&fut, bytecode)?
+            } else {
+                fut
+            };
+            results.push(res);
         }
+        self.push(IfaValue::list(results))?;
 
         Ok(())
     }

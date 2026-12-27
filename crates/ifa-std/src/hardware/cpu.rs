@@ -19,18 +19,18 @@ pub fn dispatch(
 ) -> IfaResult<IfaValue> {
     match method {
         "configure" | "to" => handle_configure(args),
-        "positive" | "rere" => handle_iterator_method("positive", args),
-        "negative" | "odi" => handle_iterator_method("negative", args),
-        "nonzero" | "kiiodo" => handle_iterator_method("nonzero", args),
-        "even" | "dogba" => handle_iterator_method("even", args),
-        "odd" | "aidogba" => handle_iterator_method("odd", args),
-        "sum" | "apapo" => handle_iterator_method("sum", args),
-        "product" | "prod" => handle_iterator_method("product", args),
-        "min" | "kere" => handle_iterator_method("min", args),
-        "max" | "tobi" => handle_iterator_method("max", args),
-        "par_sum" | "apapojo" => handle_iterator_method("par_sum", args),
-        "par_filter" => handle_iterator_method("par_filter", args),
-        "par_sort" | "sort" => handle_iterator_method("par_sort", args),
+        "positive" | "rere" => handle_iterator_method("positive", args, ctx),
+        "negative" | "odi" => handle_iterator_method("negative", args, ctx),
+        "nonzero" | "kiiodo" => handle_iterator_method("nonzero", args, ctx),
+        "even" | "dogba" => handle_iterator_method("even", args, ctx),
+        "odd" | "aidogba" => handle_iterator_method("odd", args, ctx),
+        "sum" | "apapo" => handle_iterator_method("sum", args, ctx),
+        "product" | "prod" => handle_iterator_method("product", args, ctx),
+        "min" | "kere" => handle_iterator_method("min", args, ctx),
+        "max" | "tobi" => handle_iterator_method("max", args, ctx),
+        "par_sum" | "apapojo" => handle_iterator_method("par_sum", args, ctx),
+        "par_filter" => handle_iterator_method("par_filter", args, ctx),
+        "par_sort" | "sort" => handle_iterator_method("par_sort", args, ctx),
 
         "threads" | "num_threads" => Ok(IfaValue::Int(CpuContext::num_threads() as i64)),
         "alloc_buffer" | "pinapo" => handle_alloc_buffer(args, ctx),
@@ -108,6 +108,7 @@ fn handle_read_buffer(
         .buffer
         .read()
         .map_err(|_| IfaError::Runtime("CpuOponView read lock poisoned".into()))?;
+    ctx.consume_sub_tick_fuel(buffer.len() as u64, 64)?;
     let mut list = Vec::with_capacity(buffer.len());
     for &val in buffer.iter() {
         list.push(IfaValue::Float(val as f64));
@@ -157,6 +158,7 @@ fn handle_write_buffer(
             buffer.len()
         )));
     }
+    ctx.consume_sub_tick_fuel(buffer.len() as u64, 64)?;
     for (i, item) in list_borrow.iter().enumerate() {
         match item {
             IfaValue::Float(f) => buffer[i] = *f as f32,
@@ -198,6 +200,7 @@ fn handle_par_map(args: Vec<IfaValue>, ctx: &mut ifa_vm::native::VmContext) -> I
         .buffer
         .read()
         .map_err(|_| IfaError::Runtime("CpuOponView read lock poisoned".into()))?;
+    ctx.consume_sub_tick_fuel(buffer.len() as u64, 64)?;
     let mapped = CpuContext::par_map(&buffer, |x| map_numeric_op(*x, &op).unwrap_or(0.0));
 
     let new_view = CpuOponView {
@@ -241,6 +244,7 @@ fn handle_par_reduce(
         .buffer
         .read()
         .map_err(|_| IfaError::Runtime("CpuOponView read lock poisoned".into()))?;
+    ctx.consume_sub_tick_fuel(buffer.len() as u64, 64)?;
     let result = reduce_numeric_op(&buffer, &op)?;
 
     Ok(IfaValue::Float(result as f64))
@@ -265,8 +269,8 @@ fn map_numeric_op(value: f32, op: &str) -> IfaResult<f32> {
 
 fn reduce_numeric_op(data: &[f32], op: &str) -> IfaResult<f32> {
     match op {
-        "sum" => Ok(CpuContext::par_sum(data)),
-        "product" | "prod" => Ok(CpuContext::par_reduce(data, 1.0, |x| *x, |a, b| a * b)),
+        "sum" => Ok(CpuContext::par_sum_f32(data)),
+        "product" | "prod" => Ok(CpuContext::par_product_f32(data)),
         "min" => Ok(CpuContext::par_reduce(
             data,
             f32::INFINITY,
@@ -286,7 +290,11 @@ fn reduce_numeric_op(data: &[f32], op: &str) -> IfaResult<f32> {
     }
 }
 
-fn handle_iterator_method(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
+fn handle_iterator_method(
+    method: &str,
+    args: Vec<IfaValue>,
+    ctx: &mut ifa_vm::native::VmContext,
+) -> IfaResult<IfaValue> {
     if args.is_empty() {
         return Err(IfaError::ArgumentError(format!(
             "Cpu.{} expects at least 1 argument",
@@ -327,18 +335,23 @@ fn handle_iterator_method(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaVal
         });
     }
 
+    let len = if is_float {
+        vec_f64.len()
+    } else {
+        vec_int.len()
+    };
+    ctx.consume_sub_tick_fuel(len as u64, 64)?;
+
     match method {
         "positive" => {
             let res: Vec<IfaValue> = if is_float {
-                vec_f64
+                CpuContext::par_filter(&vec_f64, |&x| x > 0.0)
                     .into_iter()
-                    .filter(|&x| x > 0.0)
                     .map(IfaValue::float)
                     .collect()
             } else {
-                vec_int
+                CpuContext::par_filter(&vec_int, |&x| x > 0)
                     .into_iter()
-                    .filter(|&x| x > 0)
                     .map(IfaValue::int)
                     .collect()
             };
@@ -346,15 +359,13 @@ fn handle_iterator_method(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaVal
         }
         "negative" => {
             let res: Vec<IfaValue> = if is_float {
-                vec_f64
+                CpuContext::par_filter(&vec_f64, |&x| x < 0.0)
                     .into_iter()
-                    .filter(|&x| x < 0.0)
                     .map(IfaValue::float)
                     .collect()
             } else {
-                vec_int
+                CpuContext::par_filter(&vec_int, |&x| x < 0)
                     .into_iter()
-                    .filter(|&x| x < 0)
                     .map(IfaValue::int)
                     .collect()
             };
@@ -362,80 +373,87 @@ fn handle_iterator_method(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaVal
         }
         "nonzero" => {
             let res: Vec<IfaValue> = if is_float {
-                vec_f64
+                CpuContext::par_filter(&vec_f64, |&x| x != 0.0)
                     .into_iter()
-                    .filter(|&x| x != 0.0)
                     .map(IfaValue::float)
                     .collect()
             } else {
-                vec_int
+                CpuContext::par_filter(&vec_int, |&x| x != 0)
                     .into_iter()
-                    .filter(|&x| x != 0)
                     .map(IfaValue::int)
                     .collect()
             };
             Ok(IfaValue::list(res))
         }
         "even" => {
-            let res: Vec<IfaValue> = vec_int
+            let res: Vec<IfaValue> = CpuContext::par_filter(&vec_int, |&x| x % 2 == 0)
                 .into_iter()
-                .filter(|&x| x % 2 == 0)
                 .map(IfaValue::int)
                 .collect();
             Ok(IfaValue::list(res))
         }
         "odd" => {
-            let res: Vec<IfaValue> = vec_int
+            let res: Vec<IfaValue> = CpuContext::par_filter(&vec_int, |&x| x % 2 != 0)
                 .into_iter()
-                .filter(|&x| x % 2 != 0)
                 .map(IfaValue::int)
                 .collect();
             Ok(IfaValue::list(res))
         }
         "sum" | "par_sum" => {
             if is_float {
-                let sum: f64 = vec_f64.into_iter().sum();
+                let sum = CpuContext::par_sum_f64(&vec_f64);
                 Ok(IfaValue::float(sum))
             } else {
-                let sum: i64 = vec_int.into_iter().sum();
+                let sum = CpuContext::par_sum(&vec_int);
                 Ok(IfaValue::int(sum))
             }
         }
         "product" => {
             if is_float {
-                let prod: f64 = vec_f64.into_iter().product();
+                let prod = CpuContext::par_product_f64(&vec_f64);
                 Ok(IfaValue::float(prod))
             } else {
-                let prod: i64 = vec_int.into_iter().product();
+                let prod = CpuContext::par_reduce(&vec_int, 1i64, |x| *x, |a, b| a.wrapping_mul(b));
                 Ok(IfaValue::int(prod))
             }
         }
         "min" => {
             if is_float {
-                let m = vec_f64.into_iter().fold(f64::INFINITY, |a, b| a.min(b));
+                let m = CpuContext::par_reduce(&vec_f64, f64::INFINITY, |x| *x, |a, b| a.min(b));
                 Ok(IfaValue::float(m))
             } else {
-                let m = vec_int.into_iter().min().unwrap_or(0);
+                let m = if vec_int.is_empty() {
+                    0
+                } else {
+                    CpuContext::par_reduce(&vec_int, i64::MAX, |x| *x, |a, b| a.min(b))
+                };
                 Ok(IfaValue::int(m))
             }
         }
         "max" => {
             if is_float {
-                let m = vec_f64.into_iter().fold(f64::NEG_INFINITY, |a, b| a.max(b));
+                let m =
+                    CpuContext::par_reduce(&vec_f64, f64::NEG_INFINITY, |x| *x, |a, b| a.max(b));
                 Ok(IfaValue::float(m))
             } else {
-                let m = vec_int.into_iter().max().unwrap_or(0);
+                let m = if vec_int.is_empty() {
+                    0
+                } else {
+                    CpuContext::par_reduce(&vec_int, i64::MIN, |x| *x, |a, b| a.max(b))
+                };
                 Ok(IfaValue::int(m))
             }
         }
         "par_sort" => {
             if is_float {
-                vec_f64.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                CpuContext::par_sort_by(&mut vec_f64, |a, b| {
+                    a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                });
                 Ok(IfaValue::list(
                     vec_f64.into_iter().map(IfaValue::float).collect(),
                 ))
             } else {
-                vec_int.sort();
+                CpuContext::par_sort(&mut vec_int);
                 Ok(IfaValue::list(
                     vec_int.into_iter().map(IfaValue::int).collect(),
                 ))

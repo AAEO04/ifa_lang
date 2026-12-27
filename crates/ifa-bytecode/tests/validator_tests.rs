@@ -137,3 +137,53 @@ fn validate_stack_depths_accepts_valid_and_rejects_underflow_or_mismatch() {
         Err(ErrorCode::InvalidBytecode)
     );
 }
+
+#[test]
+fn validate_typed_bytecode_rejects_non_numeric_sub_and_non_ptr_load() {
+    use ifa_bytecode::validate_typed_bytecode;
+
+    // Valid: PushInt(10), PushInt(3), Sub, Pop, Halt
+    let mut ok_code = Vec::new();
+    ok_code.push(OpCode::PushInt as u8);
+    ok_code.extend_from_slice(&10i64.to_le_bytes());
+    ok_code.push(OpCode::PushInt as u8);
+    ok_code.extend_from_slice(&3i64.to_le_bytes());
+    ok_code.push(OpCode::Sub as u8);
+    ok_code.push(OpCode::Pop as u8);
+    ok_code.push(OpCode::Halt as u8);
+    assert_eq!(validate_typed_bytecode(&ok_code, &[]), Ok(()));
+
+    // Invalid: PushInt(10), PushTrue, Sub -> InvalidBytecode (Bool is not numeric)
+    let mut bad_sub = Vec::new();
+    bad_sub.push(OpCode::PushInt as u8);
+    bad_sub.extend_from_slice(&10i64.to_le_bytes());
+    bad_sub.push(OpCode::PushTrue as u8);
+    bad_sub.push(OpCode::Sub as u8);
+    bad_sub.push(OpCode::Pop as u8);
+    bad_sub.push(OpCode::Halt as u8);
+    assert_eq!(
+        validate_typed_bytecode(&bad_sub, &[]),
+        Err(ErrorCode::InvalidBytecode)
+    );
+
+    // Invalid: PushInt(0x1000), Load32 -> InvalidBytecode (Int is not Ptr)
+    let mut bad_load = Vec::new();
+    bad_load.push(OpCode::PushInt as u8);
+    bad_load.extend_from_slice(&0x1000i64.to_le_bytes());
+    bad_load.push(OpCode::Load32 as u8);
+    bad_load.push(OpCode::Pop as u8);
+    bad_load.push(OpCode::Halt as u8);
+    assert_eq!(
+        validate_typed_bytecode(&bad_load, &[]),
+        Err(ErrorCode::InvalidBytecode)
+    );
+
+    // Valid: Ref(0x1000), Load32, Pop, Halt
+    let mut ok_load = Vec::new();
+    ok_load.push(OpCode::Ref as u8);
+    ok_load.extend_from_slice(&0x1000u32.to_le_bytes());
+    ok_load.push(OpCode::Load32 as u8);
+    ok_load.push(OpCode::Pop as u8);
+    ok_load.push(OpCode::Halt as u8);
+    assert_eq!(validate_typed_bytecode(&ok_load, &[]), Ok(()));
+}

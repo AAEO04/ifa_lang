@@ -558,7 +558,7 @@ mod tests {
         let mut map = HashMap::new();
         map.insert("key".into(), IfaValue::str("value"));
         map.insert("number".into(), IfaValue::Int(42));
-        let val = IfaValue::Map(map.into());
+        let val = IfaValue::map(map);
 
         let json = ika.yi_si_json(&val).unwrap();
         // Skip brittle string containment checks (order/spacing varies)

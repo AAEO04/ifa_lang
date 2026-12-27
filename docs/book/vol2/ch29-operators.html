@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>29. Operator Reference — The Ifá-Lang Book</title>
+    <meta name="description" content="Operators, precedence, associativity, and unsupported syntax in Ifá-Lang.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch29-operators.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>29. Operator Reference</h1>
+                <p class="subtitle">Precedence, tokens, and what the grammar deliberately omits</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <h2 class="section-header" id="precedence">29.1 Operator Precedence &amp; Tokens</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>Rule</th><th>Tokens</th><th>Associativity</th><th>Meaning</th></tr>
+                <tr><td>pow_op</td><td><code>**</code></td><td>Right</td><td>Exponentiation (highest binary)</td></tr>
+<tr><td>unary_op</td><td><code>+</code>, <code>-</code>, <code>&amp;</code>, <code>&amp;</code>, <code>*</code></td><td>Right</td><td>Unary sign, logical not, address-of, deref</td></tr>
+<tr><td>mul_op / div_op / mod_op</td><td><code>*</code>, <code>/</code>, <code>%</code></td><td>Left</td><td>Multiplicative</td></tr>
+<tr><td>add_op / sub_op</td><td><code>+</code>, <code>-</code></td><td>Left</td><td>Additive / string concatenation</td></tr>
+<tr><td>comp_op</td><td><code>==</code>, <code>!=</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&gt;</code></td><td>Left</td><td>Comparison</td></tr>
+<tr><td>and_op</td><td><code>&amp;&amp;</code>, <code>ati</code>, <code>and</code></td><td>Left</td><td>Logical AND (&amp;&amp;, ati, and)</td></tr>
+<tr><td>or_op</td><td><code>||</code>, <code>tabi</code>, <code>or</code></td><td>Left</td><td>Logical OR (||, tabi, or)</td></tr>
+<tr><td>null_coalesce_op</td><td><code>??</code></td><td>Left</td><td>Null coalescing (??)</td></tr>
+<tr><td>chain_op</td><td><code>.</code>, <code>?.</code></td><td>Left</td><td>Member / optional chain (., ?.)</td></tr>
+
+            </table>
+
+            <h2 class="section-header" id="example">29.2 Example</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch29-operators.ifa</span></div>
+                <pre><code># expect: 28
+# expect: true
+# Book: Vol II, Ch 29 — precedence (** binds tighter than * and +), comparison, and `ati`.
+ayanmo a = 2 ** 3 + 4 * 5;
+ayanmo ok = a &gt; 10 ati otito;
+Irosu.fo(a);
+Irosu.fo(ok);
+</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">$ ifa run tests/book_examples/vol2/ch29-operators.ifa — stdout:</div>
+                <code>28
+true</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol2/ch29-operators.ifa — `2 ** 3 + 4 * 5` evaluates to `28`, then `a &gt; 10 ati otito` is `true`.</p>
+
+            <h2 class="section-header" id="unsupported">29.3 Explicitly Unsupported Operators</h2>
+            <ul>
+                <li><code>++</code> and <code>--</code> — use <code>x = x + 1</code> or <code>x += 1</code>.</li>
+                <li>C-style ternary <code>cond ? a : b</code> — use <code>ti cond { a } bibẹkọ { b }</code>.</li>
+                <li>Bitwise shift operators (<code>&lt;&lt;</code>, <code>&gt;&gt;</code>) — not part of core expression syntax.</li>
+            </ul>
+            <p class="source">Source: crates/ifa-parser/src/grammar.pest</p>
+
+            <div class="chapter-nav">
+                <a href="ch28-keywords.html">← 28. Keyword Reference</a>
+                <a href="ch30-stdlib-odu.html">30. Standard Library by Odù →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>30. Standard Library by Odù — The Ifá-Lang Book</title>
+    <meta name="description" content="Complete generated method table for all 16 Odù domains.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch30-stdlib-odu.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>30. Standard Library by Odù</h1>
+                <p class="subtitle">Every method ID, Yorùbá name, English name, and alias from ODU_METHODS</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <p>
+                Generated directly from <code>ifa_types::odu_metadata::ODU_METHODS</code>:
+                <strong>21</strong> domains, <strong>302</strong> registered methods.
+            </p>
+            <div class="toc-pills"><a href="#ogbe">Ogbe</a><a href="#oyeku">Oyeku</a><a href="#iwori">Iwori</a><a href="#odi">Odi</a><a href="#irosu">Irosu</a><a href="#owonrin">Owonrin</a><a href="#obara">Obara</a><a href="#okanran">Okanran</a><a href="#ogunda">Ogunda</a><a href="#osa">Osa</a><a href="#ika">Ika</a><a href="#oturupon">Oturupon</a><a href="#otura">Otura</a><a href="#irete">Irete</a><a href="#ose">Ose</a><a href="#ofun">Ofun</a><a href="#coop">Coop</a><a href="#cpu">Cpu</a><a href="#gpu">Gpu</a><a href="#storage">Storage</a><a href="#sys">Sys</a></div>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch30-stdlib-odu.ifa</span></div>
+                <pre><code># expect: Hello from Irosu
+# expect: 3
+# Book: Vol II, Ch 30 — Odù domain calls using the Yorùbá (Irosu.fo) and English (Ogunda.len) names.
+Irosu.fo(&quot;Hello from Irosu&quot;);
+ayanmo nums = [3, 1, 2];
+Irosu.fo(Ogunda.len(nums));
+</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">$ ifa run tests/book_examples/vol2/ch30-stdlib-odu.ifa — stdout:</div>
+                <code>Hello from Irosu
+3</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol2/ch30-stdlib-odu.ifa — a string through `Irosu.fo` and `Ogunda.len` over a list literal.</p>
+            <h2 class="section-header" id="ogbe">Ogbe (5 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0001</code></td><td><code>bere</code></td><td><code>version</code></td><td><code>Pure</code></td><td><code>bere</code>, <code>version</code></td></tr>
+<tr><td><code>0x0002</code></td><td><code>ariyanji</code></td><td><code>args</code></td><td><code>Pure</code></td><td><code>ariyanji</code>, <code>args</code>, <code>àwọn_àríyànjú</code></td></tr>
+<tr><td><code>0x0003</code></td><td><code>ayika</code></td><td><code>env</code></td><td><code>Read</code></td><td><code>ayika</code>, <code>env</code></td></tr>
+<tr><td><code>0x0004</code></td><td><code>ibiyi</code></td><td><code>cwd</code></td><td><code>Read</code></td><td><code>ibiyi</code>, <code>cwd</code>, <code>ibi_isisiyi</code></td></tr>
+<tr><td><code>0x0005</code></td><td><code>bi</code></td><td><code>init</code></td><td><code>Read</code></td><td><code>bi</code>, <code>init</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="oyeku">Oyeku (7 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0101</code></td><td><code>jade</code></td><td><code>halt</code></td><td><code>Time</code>, <code>Blocking</code></td><td><code>jade</code>, <code>exit</code>, <code>quit</code>, <code>halt</code></td></tr>
+<tr><td><code>0x0102</code></td><td><code>sun</code></td><td><code>wait</code></td><td><code>Time</code>, <code>Blocking</code></td><td><code>sun</code>, <code>sleep</code>, <code>wait</code></td></tr>
+<tr><td><code>0x0103</code></td><td><code>duro</code></td><td><code>stop</code></td><td><code>Time</code>, <code>Blocking</code></td><td><code>duro</code>, <code>stop</code></td></tr>
+<tr><td><code>0x0104</code></td><td><code>gbale</code></td><td><code>gc</code></td><td><code>Time</code>, <code>Blocking</code></td><td><code>gbale</code>, <code>gc</code></td></tr>
+<tr><td><code>0x0105</code></td><td><code>fipamo</code></td><td><code>checkpoint</code></td><td><code>Time</code>, <code>Blocking</code></td><td><code>fipamo</code>, <code>checkpoint</code>, <code>snapshot</code></td></tr>
+<tr><td><code>0x0106</code></td><td><code>pada_si</code></td><td><code>restore</code></td><td><code>Time</code>, <code>Blocking</code></td><td><code>pada_si</code>, <code>restore</code></td></tr>
+<tr><td><code>0x0107</code></td><td><code>sun_ms</code></td><td><code>sleep_ms</code></td><td><code>Time</code>, <code>Blocking</code></td><td><code>sun_ms</code>, <code>sleep_ms</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="iwori">Iwori (5 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0201</code></td><td><code>bayi</code></td><td><code>current</code></td><td><code>Time</code></td><td><code>bayi</code>, <code>now</code>, <code>current</code></td></tr>
+<tr><td><code>0x0202</code></td><td><code>akoko</code></td><td><code>timestamp</code></td><td><code>Time</code></td><td><code>akoko</code>, <code>timestamp</code></td></tr>
+<tr><td><code>0x0203</code></td><td><code>yipo</code></td><td><code>iterate</code></td><td><code>Time</code></td><td><code>yipo</code>, <code>iterate</code></td></tr>
+<tr><td><code>0x0204</code></td><td><code>pada</code></td><td><code>return</code></td><td><code>Time</code></td><td><code>pada</code>, <code>return</code></td></tr>
+<tr><td><code>0x0205</code></td><td><code>akoko_ms</code></td><td><code>now_ms</code></td><td><code>Time</code></td><td><code>akoko_ms</code>, <code>now_ms</code>, <code>timestamp_ms</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="odi">Odi (18 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0301</code></td><td><code>ka</code></td><td><code>read</code></td><td><code>Read</code></td><td><code>ka</code>, <code>read</code></td></tr>
+<tr><td><code>0x0302</code></td><td><code>ko</code></td><td><code>write</code></td><td><code>Write</code></td><td><code>ko</code>, <code>write</code></td></tr>
+<tr><td><code>0x0303</code></td><td><code>wa</code></td><td><code>exists</code></td><td><code>Write</code></td><td><code>wa</code>, <code>exists</code></td></tr>
+<tr><td><code>0x0304</code></td><td><code>si</code></td><td><code>open</code></td><td><code>Delete</code></td><td><code>si</code>, <code>open</code></td></tr>
+<tr><td><code>0x0305</code></td><td><code>pa</code></td><td><code>close</code></td><td><code>Read</code></td><td><code>pa</code>, <code>close</code></td></tr>
+<tr><td><code>0x0306</code></td><td><code>pa_iwe</code></td><td><code>delete</code></td><td><code>Read</code></td><td><code>pa_iwe</code>, <code>delete</code>, <code>pa</code></td></tr>
+<tr><td><code>0x0307</code></td><td><code>da_ko</code></td><td><code>copy</code></td><td><code>Read</code>, <code>Write</code></td><td><code>da_ko</code>, <code>copy</code></td></tr>
+<tr><td><code>0x0308</code></td><td><code>yi_oruko</code></td><td><code>rename</code></td><td><code>Write</code></td><td><code>yi_oruko</code>, <code>rename</code></td></tr>
+<tr><td><code>0x0309</code></td><td><code>pa_apoti</code></td><td><code>remove_dir_all</code></td><td><code>Delete</code></td><td><code>pa_apoti</code>, <code>remove_dir_all</code></td></tr>
+<tr><td><code>0x030A</code></td><td><code>darapo_ona</code></td><td><code>path_join</code></td><td><code>Pure</code></td><td><code>darapo_ona</code>, <code>path_join</code></td></tr>
+<tr><td><code>0x030B</code></td><td><code>apoti_ona</code></td><td><code>dirname</code></td><td><code>Pure</code></td><td><code>apoti_ona</code>, <code>dirname</code></td></tr>
+<tr><td><code>0x030C</code></td><td><code>oruko_faili</code></td><td><code>basename</code></td><td><code>Pure</code></td><td><code>oruko_faili</code>, <code>basename</code></td></tr>
+<tr><td><code>0x030D</code></td><td><code>opin_faili</code></td><td><code>ext</code></td><td><code>Pure</code></td><td><code>opin_faili</code>, <code>ext</code></td></tr>
+<tr><td><code>0x030E</code></td><td><code>iwon</code></td><td><code>size</code></td><td><code>Read</code></td><td><code>iwon</code>, <code>size</code></td></tr>
+<tr><td><code>0x030F</code></td><td><code>seda_apoti</code></td><td><code>mkdir</code></td><td><code>Read</code></td><td><code>seda_apoti</code>, <code>mkdir</code></td></tr>
+<tr><td><code>0x0310</code></td><td><code>akojo</code></td><td><code>list</code></td><td><code>Read</code></td><td><code>akojo</code>, <code>list</code>, <code>ls</code></td></tr>
+<tr><td><code>0x0311</code></td><td><code>ipo</code></td><td><code>stat</code></td><td><code>Read</code></td><td><code>ipo</code>, <code>stat</code></td></tr>
+<tr><td><code>0x0312</code></td><td><code>fidi_igba</code></td><td><code>temp_file</code></td><td><code>Read</code></td><td><code>fidi_igba</code>, <code>temp_file</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="irosu">Irosu (13 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0401</code></td><td><code>fo</code></td><td><code>println</code></td><td><code>Write</code></td><td><code>fo</code>, <code>println</code></td></tr>
+<tr><td><code>0x0402</code></td><td><code>so</code></td><td><code>print</code></td><td><code>Write</code></td><td><code>so</code>, <code>print</code></td></tr>
+<tr><td><code>0x0403</code></td><td><code>gbo</code></td><td><code>listen</code></td><td><code>Read</code></td><td><code>gbo</code>, <code>listen</code></td></tr>
+<tr><td><code>0x0404</code></td><td><code>gbo_nomba</code></td><td><code>read_int</code></td><td><code>Read</code></td><td><code>gbo_nomba</code>, <code>gbonomba</code>, <code>read_int</code></td></tr>
+<tr><td><code>0x0405</code></td><td><code>mo</code></td><td><code>clear</code></td><td><code>Write</code></td><td><code>mo</code>, <code>clear</code></td></tr>
+<tr><td><code>0x0406</code></td><td><code>san</code></td><td><code>flush</code></td><td><code>Write</code></td><td><code>san</code>, <code>flush</code></td></tr>
+<tr><td><code>0x0407</code></td><td><code>kigbe</code></td><td><code>error</code></td><td><code>Write</code></td><td><code>kigbe</code>, <code>error</code></td></tr>
+<tr><td><code>0x0408</code></td><td><code>ka</code></td><td><code>read</code></td><td><code>Read</code></td><td><code>ka</code>, <code>read</code>, <code>input</code></td></tr>
+<tr><td><code>0x0409</code></td><td><code>iroyin</code></td><td><code>log_info</code></td><td><code>Write</code></td><td><code>iroyin</code>, <code>log_info</code></td></tr>
+<tr><td><code>0x040A</code></td><td><code>ikilo</code></td><td><code>log_warn</code></td><td><code>Write</code></td><td><code>ikilo</code>, <code>log_warn</code></td></tr>
+<tr><td><code>0x040B</code></td><td><code>asise</code></td><td><code>log_error</code></td><td><code>Write</code></td><td><code>asise</code>, <code>log_error</code></td></tr>
+<tr><td><code>0x040C</code></td><td><code>ayesi</code></td><td><code>log_debug</code></td><td><code>Write</code></td><td><code>ayesi</code>, <code>log_debug</code></td></tr>
+<tr><td><code>0x040D</code></td><td><code>fo_asise</code></td><td><code>stderr</code></td><td><code>Write</code></td><td><code>fo_asise</code>, <code>stderr</code>, <code>eprintln</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="owonrin">Owonrin (5 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0501</code></td><td><code>nọmba</code></td><td><code>random</code></td><td><code>Random</code></td><td><code>nọmba</code>, <code>pese</code>, <code>random</code>, <code>rand</code></td></tr>
+<tr><td><code>0x0502</code></td><td><code>yan_bool</code></td><td><code>random_bool</code></td><td><code>Random</code></td><td><code>yan_bool</code>, <code>random_bool</code></td></tr>
+<tr><td><code>0x0503</code></td><td><code>yan_laarin</code></td><td><code>range</code></td><td><code>Random</code></td><td><code>yan_laarin</code>, <code>range</code></td></tr>
+<tr><td><code>0x0504</code></td><td><code>paaro</code></td><td><code>shuffle</code></td><td><code>Random</code></td><td><code>paaro</code>, <code>shuffle</code></td></tr>
+<tr><td><code>0x0505</code></td><td><code>idanimo</code></td><td><code>uuid</code></td><td><code>Random</code></td><td><code>idanimo</code>, <code>uuid</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="obara">Obara (35 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0601</code></td><td><code>fikun</code></td><td><code>plus</code></td><td><code>Pure</code></td><td><code>fikun</code>, <code>add</code>, <code>plus</code></td></tr>
+<tr><td><code>0x0602</code></td><td><code>isodipupo</code></td><td><code>times</code></td><td><code>Pure</code></td><td><code>isodipupo</code>, <code>mul</code>, <code>times</code></td></tr>
+<tr><td><code>0x0603</code></td><td><code>agbara</code></td><td><code>pow</code></td><td><code>Pure</code></td><td><code>agbara</code>, <code>pow</code></td></tr>
+<tr><td><code>0x0604</code></td><td><code>gbongbo</code></td><td><code>sqrt</code></td><td><code>Pure</code></td><td><code>gbongbo</code>, <code>sqrt</code></td></tr>
+<tr><td><code>0x0605</code></td><td><code>gigun</code></td><td><code>abs</code></td><td><code>Pure</code></td><td><code>gigun</code>, <code>abs</code></td></tr>
+<tr><td><code>0x0606</code></td><td><code>apapo</code></td><td><code>sum</code></td><td><code>Pure</code></td><td><code>apapo</code>, <code>sum</code></td></tr>
+<tr><td><code>0x0607</code></td><td><code>ile</code></td><td><code>floor</code></td><td><code>Pure</code></td><td><code>ile</code>, <code>floor</code></td></tr>
+<tr><td><code>0x0608</code></td><td><code>orule</code></td><td><code>ceil</code></td><td><code>Pure</code></td><td><code>orule</code>, <code>ceil</code></td></tr>
+<tr><td><code>0x0609</code></td><td><code>yika</code></td><td><code>round</code></td><td><code>Pure</code></td><td><code>yika</code>, <code>round</code></td></tr>
+<tr><td><code>0x060A</code></td><td><code>iyoku</code></td><td><code>modulo</code></td><td><code>Pure</code></td><td><code>iyoku</code>, <code>modulo</code>, <code>mod</code></td></tr>
+<tr><td><code>0x060B</code></td><td><code>saini</code></td><td><code>sin</code></td><td><code>Pure</code></td><td><code>saini</code>, <code>sin</code></td></tr>
+<tr><td><code>0x060C</code></td><td><code>kosaini</code></td><td><code>cos</code></td><td><code>Pure</code></td><td><code>kosaini</code>, <code>cos</code></td></tr>
+<tr><td><code>0x060D</code></td><td><code>tanjeti</code></td><td><code>tan</code></td><td><code>Pure</code></td><td><code>tanjeti</code>, <code>tan</code></td></tr>
+<tr><td><code>0x060E</code></td><td><code>asaini</code></td><td><code>asin</code></td><td><code>Pure</code></td><td><code>asaini</code>, <code>asin</code></td></tr>
+<tr><td><code>0x060F</code></td><td><code>akosaini</code></td><td><code>acos</code></td><td><code>Pure</code></td><td><code>akosaini</code>, <code>acos</code></td></tr>
+<tr><td><code>0x0610</code></td><td><code>atanjeti</code></td><td><code>atan</code></td><td><code>Pure</code></td><td><code>atanjeti</code>, <code>atan</code></td></tr>
+<tr><td><code>0x0611</code></td><td><code>logaritimu</code></td><td><code>log</code></td><td><code>Pure</code></td><td><code>logaritimu</code>, <code>log</code>, <code>ln</code></td></tr>
+<tr><td><code>0x0612</code></td><td><code>logiwa</code></td><td><code>log10</code></td><td><code>Pure</code></td><td><code>logiwa</code>, <code>log10</code></td></tr>
+<tr><td><code>0x0613</code></td><td><code>igbega</code></td><td><code>exp</code></td><td><code>Pure</code></td><td><code>igbega</code>, <code>exp</code></td></tr>
+<tr><td><code>0x0614</code></td><td><code>aropin</code></td><td><code>mean</code></td><td><code>Pure</code></td><td><code>aropin</code>, <code>mean</code>, <code>avg</code></td></tr>
+<tr><td><code>0x0615</code></td><td><code>nla_julo</code></td><td><code>max</code></td><td><code>Pure</code></td><td><code>nla_julo</code>, <code>max</code></td></tr>
+<tr><td><code>0x0616</code></td><td><code>kere_julo</code></td><td><code>min</code></td><td><code>Pure</code></td><td><code>kere_julo</code>, <code>min</code></td></tr>
+<tr><td><code>0x0617</code></td><td><code>pai</code></td><td><code>pi</code></td><td><code>Pure</code></td><td><code>pai</code>, <code>pi</code></td></tr>
+<tr><td><code>0x0618</code></td><td><code>eula</code></td><td><code>e</code></td><td><code>Pure</code></td><td><code>eula</code>, <code>e</code></td></tr>
+<tr><td><code>0x0619</code></td><td><code>fikun_odidi</code></td><td><code>add_decimal</code></td><td><code>Pure</code></td><td><code>fikun_odidi</code>, <code>add_decimal</code></td></tr>
+<tr><td><code>0x061A</code></td><td><code>fikun_rounded</code></td><td><code>add_decimal_rounded</code></td><td><code>Pure</code></td><td><code>fikun_rounded</code>, <code>add_decimal_rounded</code></td></tr>
+<tr><td><code>0x061B</code></td><td><code>isodipupo_odidi</code></td><td><code>mul_decimal</code></td><td><code>Pure</code></td><td><code>isodipupo_odidi</code>, <code>mul_decimal</code></td></tr>
+<tr><td><code>0x061C</code></td><td><code>fikunnla</code></td><td><code>big_add</code></td><td><code>Pure</code></td><td><code>fikunnla</code>, <code>big_add</code></td></tr>
+<tr><td><code>0x061D</code></td><td><code>yokunla</code></td><td><code>big_sub</code></td><td><code>Pure</code></td><td><code>yokunla</code>, <code>big_sub</code></td></tr>
+<tr><td><code>0x061E</code></td><td><code>isodipuponla</code></td><td><code>big_mul</code></td><td><code>Pure</code></td><td><code>isodipuponla</code>, <code>big_mul</code></td></tr>
+<tr><td><code>0x061F</code></td><td><code>fiwenla</code></td><td><code>big_cmp</code></td><td><code>Pure</code></td><td><code>fiwenla</code>, <code>big_cmp</code></td></tr>
+<tr><td><code>0x0620</code></td><td><code>pinnla</code></td><td><code>big_div</code></td><td><code>Pure</code></td><td><code>pinnla</code>, <code>big_div</code></td></tr>
+<tr><td><code>0x0621</code></td><td><code>iyokunla</code></td><td><code>big_rem</code></td><td><code>Pure</code></td><td><code>iyokunla</code>, <code>big_rem</code>, <code>big_mod</code></td></tr>
+<tr><td><code>0x0622</code></td><td><code>iwonnla</code></td><td><code>big_abs</code></td><td><code>Pure</code></td><td><code>iwonnla</code>, <code>big_abs</code></td></tr>
+<tr><td><code>0x0623</code></td><td><code>agbaranla</code></td><td><code>big_pow</code></td><td><code>Pure</code></td><td><code>agbaranla</code>, <code>big_pow</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="okanran">Okanran (16 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0701</code></td><td><code>sise</code></td><td><code>check</code></td><td><code>Pure</code></td><td><code>sise</code>, <code>assert</code>, <code>verify</code>, <code>check</code></td></tr>
+<tr><td><code>0x0702</code></td><td><code>ta</code></td><td><code>throw</code></td><td><code>Pure</code></td><td><code>kigbe</code>, <code>throw</code>, <code>panic</code>, <code>raise</code>, <code>ta</code>, <code>ku</code></td></tr>
+<tr><td><code>0x0703</code></td><td><code>dogba</code></td><td><code>equals</code></td><td><code>Pure</code></td><td><code>dogba</code>, <code>equals</code></td></tr>
+<tr><td><code>0x0704</code></td><td><code>beeni</code></td><td><code>assert_true</code></td><td><code>Pure</code></td><td><code>beeni</code>, <code>assert_true</code></td></tr>
+<tr><td><code>0x0705</code></td><td><code>yato</code></td><td><code>assert_not_equal</code></td><td><code>Pure</code></td><td><code>yato</code>, <code>assert_not_equal</code></td></tr>
+<tr><td><code>0x0706</code></td><td><code>beko</code></td><td><code>assert_false</code></td><td><code>Pure</code></td><td><code>beko</code>, <code>assert_false</code></td></tr>
+<tr><td><code>0x0707</code></td><td><code>ko_si</code></td><td><code>assert_not_null</code></td><td><code>Pure</code></td><td><code>ko_si</code>, <code>assert_not_null</code></td></tr>
+<tr><td><code>0x0708</code></td><td><code>ku_bi</code></td><td><code>fatal</code></td><td><code>Pure</code></td><td><code>ku_bi</code>, <code>fatal</code></td></tr>
+<tr><td><code>0x0709</code></td><td><code>ko_le_de_bi</code></td><td><code>unreachable</code></td><td><code>Pure</code></td><td><code>ko_le_de_bi</code>, <code>unreachable</code></td></tr>
+<tr><td><code>0x070A</code></td><td><code>ko_ti_se_bi</code></td><td><code>not_implemented</code></td><td><code>Pure</code></td><td><code>ko_ti_se_bi</code>, <code>not_implemented</code></td></tr>
+<tr><td><code>0x070B</code></td><td><code>owe</code></td><td><code>proverb</code></td><td><code>Pure</code></td><td><code>owe</code>, <code>proverb</code></td></tr>
+<tr><td><code>0x070C</code></td><td><code>gbiyanju</code></td><td><code>try_or</code></td><td><code>Pure</code></td><td><code>gbiyanju</code>, <code>try_or</code></td></tr>
+<tr><td><code>0x070D</code></td><td><code>wo</code></td><td><code>debug</code></td><td><code>Pure</code></td><td><code>wo</code>, <code>debug</code></td></tr>
+<tr><td><code>0x070E</code></td><td><code>ku</code></td><td><code>panic</code></td><td><code>Pure</code></td><td><code>ku</code>, <code>panic</code></td></tr>
+<tr><td><code>0x070F</code></td><td><code>ko_le_de</code></td><td><code>unreachable_panic</code></td><td><code>Pure</code></td><td><code>ko_le_de</code>, <code>unreachable_panic</code></td></tr>
+<tr><td><code>0x0710</code></td><td><code>ko_ti_se</code></td><td><code>not_implemented_panic</code></td><td><code>Pure</code></td><td><code>ko_ti_se</code>, <code>not_implemented_panic</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="ogunda">Ogunda (25 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0801</code></td><td><code>iwon</code></td><td><code>apapo</code></td><td><code>Pure</code></td><td><code>iwon</code>, <code>len</code>, <code>count</code>, <code>apapo</code></td></tr>
+<tr><td><code>0x0802</code></td><td><code>fi</code></td><td><code>append</code></td><td><code>Pure</code></td><td><code>fi</code>, <code>push</code>, <code>append</code></td></tr>
+<tr><td><code>0x0803</code></td><td><code>mu</code></td><td><code>pop</code></td><td><code>Pure</code></td><td><code>mu</code>, <code>pop</code></td></tr>
+<tr><td><code>0x0804</code></td><td><code>yi_pada</code></td><td><code>maapu</code></td><td><code>Pure</code></td><td><code>yi_pada</code>, <code>yipada</code>, <code>map</code>, <code>maapu</code></td></tr>
+<tr><td><code>0x0805</code></td><td><code>yan</code></td><td><code>ṣàjọ</code></td><td><code>Spawn</code></td><td><code>yan</code>, <code>filter</code>, <code>sajo</code>, <code>ṣàjọ</code></td></tr>
+<tr><td><code>0x0806</code></td><td><code>ṣẹ́kù</code></td><td><code>fold</code></td><td><code>Spawn</code></td><td><code>ṣẹ́kù</code>, <code>seku</code>, <code>din</code>, <code>reduce</code>, <code>fold</code></td></tr>
+<tr><td><code>0x0807</code></td><td><code>ge</code></td><td><code>alloc</code></td><td><code>Spawn</code></td><td><code>ge</code>, <code>alloc</code></td></tr>
+<tr><td><code>0x0808</code></td><td><code>da</code></td><td><code>create</code></td><td><code>Spawn</code></td><td><code>da</code>, <code>create</code></td></tr>
+<tr><td><code>0x0809</code></td><td><code>seda</code></td><td><code>new_list</code></td><td><code>Spawn</code></td><td><code>seda</code>, <code>new_list</code></td></tr>
+<tr><td><code>0x080A</code></td><td><code>seda_agbara</code></td><td><code>with_capacity</code></td><td><code>Spawn</code></td><td><code>seda_agbara</code>, <code>with_capacity</code></td></tr>
+<tr><td><code>0x080B</code></td><td><code>sofo</code></td><td><code>is_empty</code></td><td><code>Spawn</code></td><td><code>sofo</code>, <code>is_empty</code></td></tr>
+<tr><td><code>0x080C</code></td><td><code>pada</code></td><td><code>reverse</code></td><td><code>Spawn</code></td><td><code>pada</code>, <code>reverse</code></td></tr>
+<tr><td><code>0x080D</code></td><td><code>to</code></td><td><code>sort</code></td><td><code>Spawn</code></td><td><code>to</code>, <code>sort</code></td></tr>
+<tr><td><code>0x080E</code></td><td><code>dapo</code></td><td><code>concat</code></td><td><code>Spawn</code></td><td><code>dapo</code>, <code>concat</code></td></tr>
+<tr><td><code>0x080F</code></td><td><code>wa</code></td><td><code>find</code></td><td><code>Spawn</code></td><td><code>wa</code>, <code>find</code></td></tr>
+<tr><td><code>0x0810</code></td><td><code>eyikeyi</code></td><td><code>any</code></td><td><code>Spawn</code></td><td><code>eyikeyi</code>, <code>any</code></td></tr>
+<tr><td><code>0x0811</code></td><td><code>gbogbo</code></td><td><code>all</code></td><td><code>Spawn</code></td><td><code>gbogbo</code>, <code>all</code></td></tr>
+<tr><td><code>0x0812</code></td><td><code>awon_kokoro</code></td><td><code>keys</code></td><td><code>Spawn</code></td><td><code>awon_kokoro</code>, <code>keys</code></td></tr>
+<tr><td><code>0x0813</code></td><td><code>awon_iye</code></td><td><code>values</code></td><td><code>Spawn</code></td><td><code>awon_iye</code>, <code>values</code></td></tr>
+<tr><td><code>0x0814</code></td><td><code>awon_nkan</code></td><td><code>items</code></td><td><code>Spawn</code></td><td><code>awon_nkan</code>, <code>items</code></td></tr>
+<tr><td><code>0x0815</code></td><td><code>yo</code></td><td><code>remove</code></td><td><code>Spawn</code></td><td><code>yo</code>, <code>remove</code></td></tr>
+<tr><td><code>0x0816</code></td><td><code>sise</code></td><td><code>run</code></td><td><code>Spawn</code></td><td><code>sise</code>, <code>run</code></td></tr>
+<tr><td><code>0x0817</code></td><td><code>sise_ka</code></td><td><code>run_read</code></td><td><code>Spawn</code></td><td><code>sise_ka</code>, <code>run_read</code></td></tr>
+<tr><td><code>0x0818</code></td><td><code>bere</code></td><td><code>spawn</code></td><td><code>Spawn</code></td><td><code>bere</code>, <code>spawn</code></td></tr>
+<tr><td><code>0x0819</code></td><td><code>ayika</code></td><td><code>get_env</code></td><td><code>Spawn</code></td><td><code>ayika</code>, <code>get_env</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="osa">Osa (21 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0901</code></td><td><code>sun</code></td><td><code>sleep</code></td><td><code>Time</code>, <code>Blocking</code></td><td><code>sun</code>, <code>sleep</code></td></tr>
+<tr><td><code>0x0902</code></td><td><code>gbogbo</code></td><td><code>all</code></td><td><code>Spawn</code></td><td><code>gbogbo</code>, <code>all</code></td></tr>
+<tr><td><code>0x0903</code></td><td><code>sa</code></td><td><code>spawn</code></td><td><code>Spawn</code></td><td><code>sa</code>, <code>spawn</code></td></tr>
+<tr><td><code>0x0904</code></td><td><code>duro</code></td><td><code>await</code></td><td><code>Blocking</code></td><td><code>duro</code>, <code>await</code></td></tr>
+<tr><td><code>0x0905</code></td><td><code>ise</code></td><td><code>task</code></td><td><code>Spawn</code></td><td><code>ise</code>, <code>task</code></td></tr>
+<tr><td><code>0x0906</code></td><td><code>ran</code></td><td><code>send</code></td><td><code>Spawn</code></td><td><code>ran</code>, <code>send</code></td></tr>
+<tr><td><code>0x0907</code></td><td><code>jeki</code></td><td><code>yield</code></td><td><code>Spawn</code></td><td><code>jeki</code>, <code>yield</code></td></tr>
+<tr><td><code>0x0908</code></td><td><code>oju_ona</code></td><td><code>channel</code></td><td><code>Spawn</code></td><td><code>oju_ona</code>, <code>channel</code></td></tr>
+<tr><td><code>0x0909</code></td><td><code>fi_sinu</code></td><td><code>send_ch</code></td><td><code>Spawn</code></td><td><code>fi_sinu</code>, <code>send_ch</code></td></tr>
+<tr><td><code>0x090A</code></td><td><code>gba_lati</code></td><td><code>recv_ch</code></td><td><code>Blocking</code></td><td><code>gba_lati</code>, <code>recv_ch</code></td></tr>
+<tr><td><code>0x090B</code></td><td><code>titipe</code></td><td><code>mutex</code></td><td><code>Spawn</code></td><td><code>titipe</code>, <code>mutex</code></td></tr>
+<tr><td><code>0x090C</code></td><td><code>ti_ka</code></td><td><code>lock_get</code></td><td><code>Spawn</code></td><td><code>ti_ka</code>, <code>lock_get</code></td></tr>
+<tr><td><code>0x090D</code></td><td><code>ti_ko</code></td><td><code>lock_set</code></td><td><code>Spawn</code></td><td><code>ti_ko</code>, <code>lock_set</code></td></tr>
+<tr><td><code>0x090E</code></td><td><code>pelu_akoko</code></td><td><code>timeout</code></td><td><code>Blocking</code></td><td><code>pelu_akoko</code>, <code>timeout</code></td></tr>
+<tr><td><code>0x090F</code></td><td><code>kaka</code></td><td><code>rwlock</code></td><td><code>Spawn</code></td><td><code>kaka</code>, <code>rwlock</code></td></tr>
+<tr><td><code>0x0910</code></td><td><code>kaka_ka</code></td><td><code>rlock_get</code></td><td><code>Spawn</code></td><td><code>kaka_ka</code>, <code>rlock_get</code></td></tr>
+<tr><td><code>0x0911</code></td><td><code>kaka_ko</code></td><td><code>wlock_set</code></td><td><code>Spawn</code></td><td><code>kaka_ko</code>, <code>wlock_set</code></td></tr>
+<tr><td><code>0x0912</code></td><td><code>ije</code></td><td><code>race</code></td><td><code>Spawn</code></td><td><code>ije</code>, <code>race</code></td></tr>
+<tr><td><code>0x0913</code></td><td><code>egbe</code></td><td><code>spawn_actor</code></td><td><code>Spawn</code></td><td><code>egbe</code>, <code>ẹgbẹ</code>, <code>spawn_actor</code></td></tr>
+<tr><td><code>0x0914</code></td><td><code>yan</code></td><td><code>select</code></td><td><code>Spawn</code></td><td><code>yan</code>, <code>select</code></td></tr>
+<tr><td><code>0x0915</code></td><td><code>agogo</code></td><td><code>interval</code></td><td><code>Spawn</code></td><td><code>agogo</code>, <code>interval</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="ika">Ika (38 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0A01</code></td><td><code>gigun</code></td><td><code>len</code></td><td><code>Pure</code></td><td><code>gigun</code>, <code>len</code></td></tr>
+<tr><td><code>0x0A02</code></td><td><code>ge</code></td><td><code>slice</code></td><td><code>Pure</code></td><td><code>ge</code>, <code>slice</code></td></tr>
+<tr><td><code>0x0A03</code></td><td><code>so</code></td><td><code>concat</code></td><td><code>Pure</code></td><td><code>so</code>, <code>concat</code></td></tr>
+<tr><td><code>0x0A04</code></td><td><code>oruko_html</code></td><td><code>html_title</code></td><td><code>Pure</code></td><td><code>oruko_html</code>, <code>html_title</code></td></tr>
+<tr><td><code>0x0A05</code></td><td><code>tumo_html</code></td><td><code>strip_html</code></td><td><code>Pure</code></td><td><code>tumo_html</code>, <code>strip_html</code></td></tr>
+<tr><td><code>0x0A06</code></td><td><code>nla</code></td><td><code>uppercase</code></td><td><code>Pure</code></td><td><code>nla</code>, <code>uppercase</code></td></tr>
+<tr><td><code>0x0A07</code></td><td><code>kekere</code></td><td><code>lowercase</code></td><td><code>Pure</code></td><td><code>kekere</code>, <code>lowercase</code></td></tr>
+<tr><td><code>0x0A08</code></td><td><code>wa</code></td><td><code>find</code></td><td><code>Pure</code></td><td><code>wa</code>, <code>find</code></td></tr>
+<tr><td><code>0x0A09</code></td><td><code>ni</code></td><td><code>has</code></td><td><code>Pure</code></td><td><code>ni</code>, <code>has</code></td></tr>
+<tr><td><code>0x0A0A</code></td><td><code>pin</code></td><td><code>split</code></td><td><code>Pure</code></td><td><code>pin</code>, <code>split</code></td></tr>
+<tr><td><code>0x0A0B</code></td><td><code>dapo</code></td><td><code>join</code></td><td><code>Pure</code></td><td><code>dapo</code>, <code>join</code></td></tr>
+<tr><td><code>0x0A0C</code></td><td><code>yi_pada</code></td><td><code>replace</code></td><td><code>Pure</code></td><td><code>yi_pada</code>, <code>replace</code></td></tr>
+<tr><td><code>0x0A0D</code></td><td><code>pada</code></td><td><code>reverse</code></td><td><code>Pure</code></td><td><code>pada</code>, <code>reverse</code></td></tr>
+<tr><td><code>0x0A0E</code></td><td><code>ge_lara</code></td><td><code>substring</code></td><td><code>Pure</code></td><td><code>ge_lara</code>, <code>substring</code></td></tr>
+<tr><td><code>0x0A0F</code></td><td><code>tun</code></td><td><code>repeat</code></td><td><code>Pure</code></td><td><code>tun</code>, <code>repeat</code></td></tr>
+<tr><td><code>0x0A10</code></td><td><code>bere</code></td><td><code>starts_with</code></td><td><code>Pure</code></td><td><code>bere</code>, <code>starts_with</code></td></tr>
+<tr><td><code>0x0A11</code></td><td><code>pari</code></td><td><code>ends_with</code></td><td><code>Pure</code></td><td><code>pari</code>, <code>ends_with</code></td></tr>
+<tr><td><code>0x0A12</code></td><td><code>ba_mu</code></td><td><code>regex_match</code></td><td><code>Pure</code></td><td><code>ba_mu</code>, <code>regex_match</code>, <code>matches</code></td></tr>
+<tr><td><code>0x0A13</code></td><td><code>wa_akoko</code></td><td><code>regex_find</code></td><td><code>Pure</code></td><td><code>wa_akoko</code>, <code>regex_find</code></td></tr>
+<tr><td><code>0x0A14</code></td><td><code>wa_gbogbo</code></td><td><code>regex_find_all</code></td><td><code>Pure</code></td><td><code>wa_gbogbo</code>, <code>regex_find_all</code></td></tr>
+<tr><td><code>0x0A15</code></td><td><code>ropo</code></td><td><code>regex_replace</code></td><td><code>Pure</code></td><td><code>ropo</code>, <code>regex_replace</code></td></tr>
+<tr><td><code>0x0A16</code></td><td><code>yi_si_json</code></td><td><code>encode</code></td><td><code>Pure</code></td><td><code>yi_si_json</code>, <code>encode</code>, <code>to_json</code></td></tr>
+<tr><td><code>0x0A17</code></td><td><code>yi_pada_json</code></td><td><code>decode</code></td><td><code>Pure</code></td><td><code>yi_pada_json</code>, <code>decode</code>, <code>from_json</code></td></tr>
+<tr><td><code>0x0A18</code></td><td><code>bo</code></td><td><code>url_encode</code></td><td><code>Pure</code></td><td><code>bo</code>, <code>url_encode</code>, <code>bo_asiri_url</code></td></tr>
+<tr><td><code>0x0A19</code></td><td><code>titu_asiri_url</code></td><td><code>url_decode</code></td><td><code>Pure</code></td><td><code>titu_asiri_url</code>, <code>url_decode</code></td></tr>
+<tr><td><code>0x0A1A</code></td><td><code>yi_si_csv</code></td><td><code>to_csv</code></td><td><code>Pure</code></td><td><code>yi_si_csv</code>, <code>to_csv</code></td></tr>
+<tr><td><code>0x0A1B</code></td><td><code>yi_pada_csv</code></td><td><code>from_csv</code></td><td><code>Pure</code></td><td><code>yi_pada_csv</code>, <code>from_csv</code></td></tr>
+<tr><td><code>0x0A1C</code></td><td><code>okun</code></td><td><code>rope_new</code></td><td><code>Pure</code></td><td><code>okun</code>, <code>rope_new</code></td></tr>
+<tr><td><code>0x0A1D</code></td><td><code>fiwo</code></td><td><code>rope_insert</code></td><td><code>Pure</code></td><td><code>fiwo</code>, <code>rope_insert</code></td></tr>
+<tr><td><code>0x0A1E</code></td><td><code>yokuro</code></td><td><code>rope_delete</code></td><td><code>Pure</code></td><td><code>yokuro</code>, <code>rope_delete</code></td></tr>
+<tr><td><code>0x0A1F</code></td><td><code>geokun</code></td><td><code>rope_slice</code></td><td><code>Pure</code></td><td><code>geokun</code>, <code>rope_slice</code></td></tr>
+<tr><td><code>0x0A20</code></td><td><code>gigunokun</code></td><td><code>rope_len</code></td><td><code>Pure</code></td><td><code>gigunokun</code>, <code>rope_len</code></td></tr>
+<tr><td><code>0x0A21</code></td><td><code>ge_trim</code></td><td><code>trim</code></td><td><code>Pure</code></td><td><code>ge_trim</code>, <code>trim</code></td></tr>
+<tr><td><code>0x0A22</code></td><td><code>mo</code></td><td><code>clean_html</code></td><td><code>Pure</code></td><td><code>mo</code>, <code>clean_html</code></td></tr>
+<tr><td><code>0x0A23</code></td><td><code>wa_html</code></td><td><code>html_query</code></td><td><code>Pure</code></td><td><code>wa_html</code>, <code>html_query</code></td></tr>
+<tr><td><code>0x0A24</code></td><td><code>se_deede</code></td><td><code>normalize_nfc</code></td><td><code>Pure</code></td><td><code>se_deede</code>, <code>normalize_nfc</code></td></tr>
+<tr><td><code>0x0A25</code></td><td><code>iwon_ami</code></td><td><code>grapheme_len</code></td><td><code>Pure</code></td><td><code>iwon_ami</code>, <code>grapheme_len</code></td></tr>
+<tr><td><code>0x0A26</code></td><td><code>dogba_ami</code></td><td><code>unicode_eq</code></td><td><code>Pure</code></td><td><code>dogba_ami</code>, <code>unicode_eq</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="oturupon">Oturupon (14 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0B01</code></td><td><code>yokuro</code></td><td><code>minus</code></td><td><code>Pure</code></td><td><code>yokuro</code>, <code>sub</code>, <code>minus</code></td></tr>
+<tr><td><code>0x0B02</code></td><td><code>pipin</code></td><td><code>divide</code></td><td><code>Pure</code></td><td><code>pipin</code>, <code>div</code>, <code>divide</code></td></tr>
+<tr><td><code>0x0B03</code></td><td><code>din</code></td><td><code>sub_checked</code></td><td><code>Pure</code></td><td><code>din</code>, <code>sub_checked</code></td></tr>
+<tr><td><code>0x0B04</code></td><td><code>pin</code></td><td><code>div_checked</code></td><td><code>Pure</code></td><td><code>pin</code>, <code>div_checked</code></td></tr>
+<tr><td><code>0x0B05</code></td><td><code>pin_odidi</code></td><td><code>div_int</code></td><td><code>Pure</code></td><td><code>pin_odidi</code>, <code>div_int</code></td></tr>
+<tr><td><code>0x0B06</code></td><td><code>din_f</code></td><td><code>sub_float</code></td><td><code>Pure</code></td><td><code>din_f</code>, <code>sub_float</code></td></tr>
+<tr><td><code>0x0B07</code></td><td><code>pin_f</code></td><td><code>div_float</code></td><td><code>Pure</code></td><td><code>pin_f</code>, <code>div_float</code></td></tr>
+<tr><td><code>0x0B08</code></td><td><code>ku</code></td><td><code>rem_checked</code></td><td><code>Pure</code></td><td><code>ku</code>, <code>rem_checked</code></td></tr>
+<tr><td><code>0x0B09</code></td><td><code>ku_euclidean</code></td><td><code>rem_euclidean</code></td><td><code>Pure</code></td><td><code>ku_euclidean</code>, <code>rem_euclidean</code></td></tr>
+<tr><td><code>0x0B0A</code></td><td><code>dake</code></td><td><code>neg_checked</code></td><td><code>Pure</code></td><td><code>dake</code>, <code>neg_checked</code></td></tr>
+<tr><td><code>0x0B0B</code></td><td><code>idakeji</code></td><td><code>reciprocal</code></td><td><code>Pure</code></td><td><code>idakeji</code>, <code>reciprocal</code></td></tr>
+<tr><td><code>0x0B0C</code></td><td><code>iyoku</code></td><td><code>diff</code></td><td><code>Pure</code></td><td><code>iyoku</code>, <code>diff</code></td></tr>
+<tr><td><code>0x0B0D</code></td><td><code>din_odidi</code></td><td><code>sub_decimal</code></td><td><code>Pure</code></td><td><code>din_odidi</code>, <code>sub_decimal</code></td></tr>
+<tr><td><code>0x0B0E</code></td><td><code>pin_odidi_scaled</code></td><td><code>div_decimal</code></td><td><code>Pure</code></td><td><code>pin_odidi_scaled</code>, <code>div_decimal</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="otura">Otura (16 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0C01</code></td><td><code>gba</code></td><td><code>fetch</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>gba</code>, <code>get</code>, <code>fetch</code></td></tr>
+<tr><td><code>0x0C02</code></td><td><code>ran</code></td><td><code>post</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>ran</code>, <code>post</code></td></tr>
+<tr><td><code>0x0C03</code></td><td><code>de</code></td><td><code>listen</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>de</code>, <code>listen</code></td></tr>
+<tr><td><code>0x0C04</code></td><td><code>soro</code></td><td><code>connect</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>soro</code>, <code>connect</code></td></tr>
+<tr><td><code>0x0C05</code></td><td><code>pa</code></td><td><code>close</code></td><td><code>NetListen</code>, <code>Blocking</code></td><td><code>pa</code>, <code>close</code></td></tr>
+<tr><td><code>0x0C06</code></td><td><code>sayewo</code></td><td><code>check_host</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>sayewo</code>, <code>ṣàyẹ̀wò</code>, <code>check_host</code></td></tr>
+<tr><td><code>0x0C07</code></td><td><code>gba_ni_ifarabale</code></td><td><code>get_async</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>gba_ni_ifarabale</code>, <code>get_async</code></td></tr>
+<tr><td><code>0x0C08</code></td><td><code>ran_ni_ifarabale</code></td><td><code>post_async</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>ran_ni_ifarabale</code>, <code>post_async</code></td></tr>
+<tr><td><code>0x0C09</code></td><td><code>ibeere</code></td><td><code>request</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>ibeere</code>, <code>request</code></td></tr>
+<tr><td><code>0x0C0A</code></td><td><code>ibeere_ifarabale</code></td><td><code>request_async</code></td><td><code>NetListen</code>, <code>Blocking</code></td><td><code>ibeere_ifarabale</code>, <code>request_async</code></td></tr>
+<tr><td><code>0x0C0B</code></td><td><code>gba_sile</code></td><td><code>accept</code></td><td><code>Pure</code></td><td><code>gba_sile</code>, <code>accept</code></td></tr>
+<tr><td><code>0x0C0C</code></td><td><code>ka</code></td><td><code>read</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>ka</code>, <code>read</code></td></tr>
+<tr><td><code>0x0C0D</code></td><td><code>ko</code></td><td><code>write</code></td><td><code>Pure</code></td><td><code>ko</code>, <code>write</code></td></tr>
+<tr><td><code>0x0C0E</code></td><td><code>ka_ni_ifarabale</code></td><td><code>read_async</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>ka_ni_ifarabale</code>, <code>read_async</code></td></tr>
+<tr><td><code>0x0C0F</code></td><td><code>ko_ni_ifarabale</code></td><td><code>write_async</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>ko_ni_ifarabale</code>, <code>write_async</code></td></tr>
+<tr><td><code>0x0C10</code></td><td><code>gba_sile_ni_ifarabale</code></td><td><code>accept_async</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>gba_sile_ni_ifarabale</code>, <code>accept_async</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="irete">Irete (21 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0D01</code></td><td><code>hash</code></td><td><code>sha256</code></td><td><code>Crypto</code></td><td><code>hash</code>, <code>sha256</code></td></tr>
+<tr><td><code>0x0D02</code></td><td><code>hmac</code></td><td><code>hmac_sha256</code></td><td><code>Crypto</code></td><td><code>hmac</code>, <code>hmac_sha256</code></td></tr>
+<tr><td><code>0x0D03</code></td><td><code>base64</code></td><td><code>base64_encode</code></td><td><code>Crypto</code></td><td><code>base64</code>, <code>base64_encode</code></td></tr>
+<tr><td><code>0x0D04</code></td><td><code>decode</code></td><td><code>base64_decode</code></td><td><code>Crypto</code></td><td><code>decode</code>, <code>base64_decode</code></td></tr>
+<tr><td><code>0x0D05</code></td><td><code>funpo</code></td><td><code>compress</code></td><td><code>Crypto</code></td><td><code>funpo</code>, <code>compress</code></td></tr>
+<tr><td><code>0x0D06</code></td><td><code>tu</code></td><td><code>decompress</code></td><td><code>Crypto</code></td><td><code>tu</code>, <code>decompress</code></td></tr>
+<tr><td><code>0x0D07</code></td><td><code>sile</code></td><td><code>free</code></td><td><code>Crypto</code></td><td><code>sile</code>, <code>free</code></td></tr>
+<tr><td><code>0x0D08</code></td><td><code>ami512</code></td><td><code>sha512</code></td><td><code>Crypto</code></td><td><code>ami512</code>, <code>sha512</code></td></tr>
+<tr><td><code>0x0D09</code></td><td><code>jeri</code></td><td><code>hmac_verify</code></td><td><code>Crypto</code></td><td><code>jeri</code>, <code>hmac_verify</code></td></tr>
+<tr><td><code>0x0D0A</code></td><td><code>chacha20_encrypt</code></td><td><code>encrypt</code></td><td><code>Crypto</code></td><td><code>chacha20_encrypt</code>, <code>encrypt</code>, <code>di_pa</code></td></tr>
+<tr><td><code>0x0D0B</code></td><td><code>chacha20_decrypt</code></td><td><code>decrypt</code></td><td><code>Crypto</code></td><td><code>chacha20_decrypt</code>, <code>decrypt</code>, <code>tu_pa</code></td></tr>
+<tr><td><code>0x0D0C</code></td><td><code>ed25519_generate</code></td><td><code>keypair</code></td><td><code>Crypto</code></td><td><code>ed25519_generate</code>, <code>keypair</code></td></tr>
+<tr><td><code>0x0D0D</code></td><td><code>ed25519_sign</code></td><td><code>sign</code></td><td><code>Crypto</code></td><td><code>ed25519_sign</code>, <code>sign</code>, <code>fi_o</code></td></tr>
+<tr><td><code>0x0D0E</code></td><td><code>ed25519_verify</code></td><td><code>verify</code></td><td><code>Crypto</code></td><td><code>ed25519_verify</code>, <code>verify</code>, <code>yewo_fo</code></td></tr>
+<tr><td><code>0x0D0F</code></td><td><code>random_bytes</code></td><td><code>random</code></td><td><code>Crypto</code></td><td><code>random_bytes</code>, <code>random</code></td></tr>
+<tr><td><code>0x0D10</code></td><td><code>hex_encode</code></td><td><code>hex</code></td><td><code>Crypto</code></td><td><code>hex_encode</code>, <code>hex</code></td></tr>
+<tr><td><code>0x0D11</code></td><td><code>hex_decode</code></td><td><code>unhex</code></td><td><code>Crypto</code></td><td><code>hex_decode</code>, <code>unhex</code></td></tr>
+<tr><td><code>0x0D12</code></td><td><code>iwon_funpo</code></td><td><code>ratio</code></td><td><code>Crypto</code></td><td><code>iwon_funpo</code>, <code>ratio</code></td></tr>
+<tr><td><code>0x0D13</code></td><td><code>ami256</code></td><td><code>sha256_hex</code></td><td><code>Crypto</code></td><td><code>ami256</code>, <code>sha256_hex</code></td></tr>
+<tr><td><code>0x0D14</code></td><td><code>kdf</code></td><td><code>pbkdf2_hash</code></td><td><code>Crypto</code></td><td><code>kdf</code>, <code>pbkdf2_hash</code></td></tr>
+<tr><td><code>0x0D15</code></td><td><code>kdf_verify</code></td><td><code>pbkdf2_verify</code></td><td><code>Crypto</code></td><td><code>kdf_verify</code>, <code>pbkdf2_verify</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="ose">Ose (14 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0E01</code></td><td><code>bere</code></td><td><code>init</code></td><td><code>UI</code></td><td><code>bere</code>, <code>init</code></td></tr>
+<tr><td><code>0x0E02</code></td><td><code>pari</code></td><td><code>end</code></td><td><code>UI</code></td><td><code>pari</code>, <code>end</code></td></tr>
+<tr><td><code>0x0E03</code></td><td><code>gbile</code></td><td><code>read_key</code></td><td><code>UI</code></td><td><code>gbile</code>, <code>read_key</code></td></tr>
+<tr><td><code>0x0E04</code></td><td><code>apoti</code></td><td><code>box</code></td><td><code>UI</code></td><td><code>apoti</code>, <code>box</code></td></tr>
+<tr><td><code>0x0E05</code></td><td><code>ipinro</code></td><td><code>section</code></td><td><code>UI</code></td><td><code>ipinro</code>, <code>section</code></td></tr>
+<tr><td><code>0x0E06</code></td><td><code>ya</code></td><td><code>draw</code></td><td><code>UI</code></td><td><code>ya</code>, <code>draw</code></td></tr>
+<tr><td><code>0x0E07</code></td><td><code>nu</code></td><td><code>clear</code></td><td><code>UI</code></td><td><code>nu</code>, <code>clear</code></td></tr>
+<tr><td><code>0x0E08</code></td><td><code>wo</code></td><td><code>debug</code></td><td><code>UI</code></td><td><code>wo</code>, <code>debug</code></td></tr>
+<tr><td><code>0x0E09</code></td><td><code>gboran</code></td><td><code>listen</code></td><td><code>UI</code></td><td><code>gboran</code>, <code>listen</code></td></tr>
+<tr><td><code>0x0E0A</code></td><td><code>ipile</code></td><td><code>layout</code></td><td><code>UI</code></td><td><code>ipile</code>, <code>layout</code></td></tr>
+<tr><td><code>0x0E0B</code></td><td><code>emi</code></td><td><code>mouse_on</code></td><td><code>UI</code></td><td><code>emi</code>, <code>ẹmí</code>, <code>mouse_on</code></td></tr>
+<tr><td><code>0x0E0C</code></td><td><code>pari_emi</code></td><td><code>mouse_off</code></td><td><code>UI</code></td><td><code>pari_emi</code>, <code>pari_ẹmí</code>, <code>mouse_off</code></td></tr>
+<tr><td><code>0x0E0D</code></td><td><code>iwon</code></td><td><code>size</code></td><td><code>UI</code></td><td><code>iwon</code>, <code>iwọn</code>, <code>size</code></td></tr>
+<tr><td><code>0x0E0E</code></td><td><code>duro</code></td><td><code>wait</code></td><td><code>UI</code></td><td><code>duro</code>, <code>wait</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="ofun">Ofun (10 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x0F01</code></td><td><code>le</code></td><td><code>can</code></td><td><code>Capability</code></td><td><code>le</code>, <code>can</code></td></tr>
+<tr><td><code>0x0F02</code></td><td><code>da</code></td><td><code>create</code></td><td><code>Capability</code></td><td><code>da</code>, <code>create</code></td></tr>
+<tr><td><code>0x0F03</code></td><td><code>pa</code></td><td><code>delete</code></td><td><code>Capability</code></td><td><code>pa</code>, <code>delete</code></td></tr>
+<tr><td><code>0x0F04</code></td><td><code>iru</code></td><td><code>type_of</code></td><td><code>Capability</code></td><td><code>iru</code>, <code>type_of</code>, <code>typeof</code></td></tr>
+<tr><td><code>0x0F05</code></td><td><code>laaye</code></td><td><code>is_alive</code></td><td><code>Capability</code></td><td><code>laaye</code>, <code>is_alive</code></td></tr>
+<tr><td><code>0x0F06</code></td><td><code>ju</code></td><td><code>drop</code></td><td><code>Capability</code></td><td><code>ju</code>, <code>drop</code></td></tr>
+<tr><td><code>0x0F07</code></td><td><code>awon_agbara</code></td><td><code>capabilities</code></td><td><code>Capability</code></td><td><code>awon_agbara</code>, <code>capabilities</code></td></tr>
+<tr><td><code>0x0F08</code></td><td><code>je</code></td><td><code>is_type</code></td><td><code>Capability</code></td><td><code>je</code>, <code>is_type</code></td></tr>
+<tr><td><code>0x0F09</code></td><td><code>afiwe</code></td><td><code>debug</code></td><td><code>Capability</code></td><td><code>afiwe</code>, <code>debug</code>, <code>inspect</code></td></tr>
+<tr><td><code>0x0F0A</code></td><td><code>yewo</code></td><td><code>dbg</code></td><td><code>Capability</code></td><td><code>yewo</code>, <code>dbg</code>, <code>debug_print</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="coop">Coop (2 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x1001</code></td><td><code>load</code></td><td><code>load_wasm</code></td><td><code>FFI</code></td><td><code>load</code>, <code>load_wasm</code></td></tr>
+<tr><td><code>0x1002</code></td><td><code>call</code></td><td><code>call_wasm</code></td><td><code>FFI</code></td><td><code>call</code>, <code>call_wasm</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="cpu">Cpu (22 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x1204</code></td><td><code>increment</code></td><td><code>inc</code></td><td><code>Pure</code></td><td><code>increment</code>, <code>inc</code></td></tr>
+<tr><td><code>0x1205</code></td><td><code>decrement</code></td><td><code>dec</code></td><td><code>Pure</code></td><td><code>decrement</code>, <code>dec</code></td></tr>
+<tr><td><code>0x1206</code></td><td><code>neg</code></td><td><code>negate</code></td><td><code>Pure</code></td><td><code>neg</code>, <code>negate</code></td></tr>
+<tr><td><code>0x1209</code></td><td><code>rere</code></td><td><code>positive</code></td><td><code>Pure</code></td><td><code>rere</code>, <code>positive</code></td></tr>
+<tr><td><code>0x120A</code></td><td><code>odi</code></td><td><code>negative</code></td><td><code>Pure</code></td><td><code>odi</code>, <code>negative</code></td></tr>
+<tr><td><code>0x120B</code></td><td><code>kiiodo</code></td><td><code>nonzero</code></td><td><code>Pure</code></td><td><code>kiiodo</code>, <code>nonzero</code></td></tr>
+<tr><td><code>0x120C</code></td><td><code>dogba</code></td><td><code>even</code></td><td><code>Pure</code></td><td><code>dogba</code>, <code>even</code></td></tr>
+<tr><td><code>0x120D</code></td><td><code>aidogba</code></td><td><code>odd</code></td><td><code>Pure</code></td><td><code>aidogba</code>, <code>odd</code></td></tr>
+<tr><td><code>0x120E</code></td><td><code>apapo</code></td><td><code>sum</code></td><td><code>Pure</code></td><td><code>apapo</code>, <code>sum</code></td></tr>
+<tr><td><code>0x120F</code></td><td><code>product</code></td><td><code>prod</code></td><td><code>Pure</code></td><td><code>product</code>, <code>prod</code></td></tr>
+<tr><td><code>0x1210</code></td><td><code>kere</code></td><td><code>min</code></td><td><code>Pure</code></td><td><code>kere</code>, <code>min</code></td></tr>
+<tr><td><code>0x1211</code></td><td><code>tobi</code></td><td><code>max</code></td><td><code>Pure</code></td><td><code>tobi</code>, <code>max</code></td></tr>
+<tr><td><code>0x1212</code></td><td><code>to</code></td><td><code>configure</code></td><td><code>Pure</code></td><td><code>to</code>, <code>configure</code></td></tr>
+<tr><td><code>0x1213</code></td><td><code>threads</code></td><td><code>num_threads</code></td><td><code>Pure</code></td><td><code>threads</code>, <code>num_threads</code></td></tr>
+<tr><td><code>0x1214</code></td><td><code>apapojo</code></td><td><code>par_sum</code></td><td><code>Pure</code></td><td><code>apapojo</code>, <code>par_sum</code></td></tr>
+<tr><td><code>0x1215</code></td><td><code>par_map</code></td><td><code>map</code></td><td><code>Pure</code></td><td><code>par_map</code>, <code>map</code></td></tr>
+<tr><td><code>0x1216</code></td><td><code>par_filter</code></td><td><code>filter</code></td><td><code>Pure</code></td><td><code>par_filter</code>, <code>filter</code></td></tr>
+<tr><td><code>0x1217</code></td><td><code>par_reduce</code></td><td><code>reduce</code></td><td><code>Pure</code></td><td><code>par_reduce</code>, <code>reduce</code></td></tr>
+<tr><td><code>0x1218</code></td><td><code>par_sort</code></td><td><code>sort</code></td><td><code>Pure</code></td><td><code>par_sort</code>, <code>sort</code></td></tr>
+<tr><td><code>0x1219</code></td><td><code>pinapo</code></td><td><code>alloc_buffer</code></td><td><code>Pure</code></td><td><code>pinapo</code>, <code>alloc_buffer</code></td></tr>
+<tr><td><code>0x121A</code></td><td><code>kaapo</code></td><td><code>read_buffer</code></td><td><code>Pure</code></td><td><code>kaapo</code>, <code>read_buffer</code></td></tr>
+<tr><td><code>0x121B</code></td><td><code>koapo</code></td><td><code>write_buffer</code></td><td><code>Pure</code></td><td><code>koapo</code>, <code>write_buffer</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="gpu">Gpu (6 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x1301</code></td><td><code>bere</code></td><td><code>init</code></td><td><code>Pure</code></td><td><code>bere</code>, <code>init</code></td></tr>
+<tr><td><code>0x1302</code></td><td><code>dispatch_pipeline</code></td><td><code>dispatch</code></td><td><code>Pure</code></td><td><code>dispatch_pipeline</code>, <code>dispatch</code></td></tr>
+<tr><td><code>0x1303</code></td><td><code>baramu</code></td><td><code>sync</code></td><td><code>Pure</code></td><td><code>baramu</code>, <code>sync</code></td></tr>
+<tr><td><code>0x1304</code></td><td><code>pinapo</code></td><td><code>alloc_buffer</code></td><td><code>Pure</code></td><td><code>pinapo</code>, <code>alloc_buffer</code></td></tr>
+<tr><td><code>0x1305</code></td><td><code>kaapo</code></td><td><code>read_buffer</code></td><td><code>Pure</code></td><td><code>kaapo</code>, <code>read_buffer</code></td></tr>
+<tr><td><code>0x1306</code></td><td><code>koapo</code></td><td><code>write_buffer</code></td><td><code>Pure</code></td><td><code>koapo</code>, <code>write_buffer</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="storage">Storage (5 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x1401</code></td><td><code>si</code></td><td><code>open</code></td><td><code>Pure</code></td><td><code>si</code>, <code>open</code></td></tr>
+<tr><td><code>0x1402</code></td><td><code>gba</code></td><td><code>get</code></td><td><code>Pure</code></td><td><code>gba</code>, <code>get</code></td></tr>
+<tr><td><code>0x1403</code></td><td><code>fi</code></td><td><code>set</code></td><td><code>Pure</code></td><td><code>fi</code>, <code>set</code></td></tr>
+<tr><td><code>0x1404</code></td><td><code>delete</code></td><td><code>del</code></td><td><code>Pure</code></td><td><code>delete</code>, <code>del</code></td></tr>
+<tr><td><code>0x1405</code></td><td><code>di</code></td><td><code>compact</code></td><td><code>Pure</code></td><td><code>di</code>, <code>compact</code></td></tr>
+
+            </table>
+            <h2 class="section-header" id="sys">Sys (4 methods)</h2>
+            <table class="field-table" data-no-switch>
+                <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
+                <tr><td><code>0x1D01</code></td><td><code>num_cores</code></td><td><code>cores</code></td><td><code>Pure</code></td><td><code>num_cores</code>, <code>cores</code></td></tr>
+<tr><td><code>0x1D02</code></td><td><code>total_memory</code></td><td><code>mem_total</code></td><td><code>Pure</code></td><td><code>total_memory</code>, <code>mem_total</code></td></tr>
+<tr><td><code>0x1D03</code></td><td><code>available_memory</code></td><td><code>mem_available</code></td><td><code>Pure</code></td><td><code>available_memory</code>, <code>mem_available</code></td></tr>
+<tr><td><code>0x1D04</code></td><td><code>igba</code></td><td><code>uptime</code></td><td><code>Pure</code></td><td><code>igba</code>, <code>uptime</code></td></tr>
+
+            </table>
+
+            <p class="source">Source: crates/ifa-types/src/odu_metadata.rs</p>
+
+            <div class="chapter-nav">
+                <a href="ch29-operators.html">← 29. Operator Reference</a>
+                <a href="ch31-builtins-and-types.html">31. Built-ins and Runtime Types →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

@@ -119,6 +119,60 @@ impl CpuContext {
         data.par_sort();
     }
 
+    /// Parallel sort with custom comparator (stable)
+    pub fn par_sort_by<T, F>(data: &mut [T], compare: F)
+    where
+        T: Send,
+        F: Fn(&T, &T) -> std::cmp::Ordering + Sync,
+    {
+        use rayon::prelude::*;
+        data.par_sort_by(compare);
+    }
+
+    /// Deterministic parallel sum for `f32` via fixed-size chunks folded in index order.
+    pub fn par_sum_f32(data: &[f32]) -> f32 {
+        use rayon::prelude::*;
+        const CHUNK: usize = 1024;
+        let partials: Vec<f32> = data
+            .par_chunks(CHUNK)
+            .map(|c| c.iter().copied().sum())
+            .collect();
+        partials.into_iter().sum()
+    }
+
+    /// Deterministic parallel sum for `f64` via fixed-size chunks folded in index order.
+    pub fn par_sum_f64(data: &[f64]) -> f64 {
+        use rayon::prelude::*;
+        const CHUNK: usize = 1024;
+        let partials: Vec<f64> = data
+            .par_chunks(CHUNK)
+            .map(|c| c.iter().copied().sum())
+            .collect();
+        partials.into_iter().sum()
+    }
+
+    /// Deterministic parallel product for `f32` via fixed-size chunks folded in index order.
+    pub fn par_product_f32(data: &[f32]) -> f32 {
+        use rayon::prelude::*;
+        const CHUNK: usize = 1024;
+        let partials: Vec<f32> = data
+            .par_chunks(CHUNK)
+            .map(|c| c.iter().copied().product())
+            .collect();
+        partials.into_iter().product()
+    }
+
+    /// Deterministic parallel product for `f64` via fixed-size chunks folded in index order.
+    pub fn par_product_f64(data: &[f64]) -> f64 {
+        use rayon::prelude::*;
+        const CHUNK: usize = 1024;
+        let partials: Vec<f64> = data
+            .par_chunks(CHUNK)
+            .map(|c| c.iter().copied().product())
+            .collect();
+        partials.into_iter().product()
+    }
+
     /// Parallel sort by key
     pub fn par_sort_by_key<T, K, F>(data: &mut [T], key_fn: F)
     where

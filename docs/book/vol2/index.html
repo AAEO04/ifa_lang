@@ -46,28 +46,34 @@
             </header>
 
             <div class="banner">
-                <strong>Planned.</strong> This volume is generated, not written by hand. Until it lands, the
-                existing <a href="../../reference/index.html">Reference</a> and <a href="../../api/api.html">API</a>
-                sections remain the live pages.
+                <strong>Generated &amp; verified.</strong> Every page in Volume II is generated from crate sources
+                and drift-checked by <code>cargo test -p ifa-cli --test vol2_reference</code>.
             </div>
 
-            <h2 class="section-header">Planned contents</h2>
+            <h2 class="section-header">Contents</h2>
             <ul class="toc">
-                <li><span class="ch">Ch 28</span> Keyword reference — Yoruba and English spellings, pronunciation, typing notes</li>
-                <li><span class="ch">Ch 29</span> Operator reference — including an explicit "not supported" section</li>
-                <li><span class="ch">Ch 30</span> Standard library by method — generated from <code>ODU_METHODS</code></li>
-                <li><span class="ch">Ch 31</span> Built-ins and type conversions</li>
-                <li><span class="ch">Ch 32</span> Grammar (annotated <code>grammar.pest</code>)</li>
-                <li><span class="ch">Ch 33</span> Diagnostic index — code, severity, proverb, mitigation, failing example</li>
-                <li><span class="ch">App A–T</span> Environment variables, configuration files, project layout, cheat sheet, glossary, version history</li>
+                <li><span class="ch">Ch 28</span> <a href="ch28-keywords.html">Keyword reference</a> <span class="maturity stable">generated</span> — Yoruba and English spellings from <code>grammar.pest</code></li>
+                <li><span class="ch">Ch 29</span> <a href="ch29-operators.html">Operator reference</a> <span class="maturity stable">generated</span> — precedence, tokens, and unsupported operators</li>
+                <li><span class="ch">Ch 30</span> <a href="ch30-stdlib-odu.html">Standard library by Odù</a> <span class="maturity stable">generated</span> — generated from <code>ODU_METHODS</code></li>
+                <li><span class="ch">Ch 31</span> <a href="ch31-builtins-and-types.html">Built-ins and runtime types</a> <span class="maturity stable">generated</span> — <code>IfaValue</code>, <code>IndexMap</code>, and <code>IfaShared</code></li>
+                <li><span class="ch">Ch 32</span> <a href="ch32-grammar.html">Annotated grammar</a> <span class="maturity stable">generated</span> — live <code>grammar.pest</code></li>
+                <li><span class="ch">Ch 33</span> <a href="ch33-diagnostics.html">Diagnostic index</a> <span class="maturity stable">generated</span> — code, Odù, wisdom, mitigation, parser-verified examples</li>
+                <li><span class="ch">Ch 34</span> <a href="ch34-cli-reference.html">CLI reference</a> <span class="maturity stable">generated</span> — live <code>ifa --help</code></li>
+                <li><span class="ch">Ch 35</span> <a href="ch35-bytecode-opcodes.html">Bytecode &amp; opcodes</a> <span class="maturity stable">generated</span> — <code>OpCode</code> bytes and stack effects</li>
+                <li><span class="ch">Ch 36</span> <a href="ch36-target-profiles.html">Target profiles &amp; capabilities</a> <span class="maturity stable">generated</span> — <code>TargetProfile</code>, <code>EmbeddedOpCode</code>, <code>Ofun</code>, feature flags</li>
+                <li><span class="ch">App A</span> <a href="app-a-env-config.html">Environment variables &amp; config</a> <span class="maturity stable">generated</span></li>
+                <li><span class="ch">App B</span> <a href="app-b-project-layout.html">Project &amp; package layout</a> <span class="maturity stable">generated</span></li>
+                <li><span class="ch">App C</span> <a href="app-c-cheat-sheet.html">Bilingual cheat sheet</a> <span class="maturity stable">generated</span></li>
+                <li><span class="ch">App D</span> <a href="app-d-glossary.html">Glossary</a> <span class="maturity stable">generated</span></li>
             </ul>
 
-            <h2 class="section-header">Generation plan</h2>
+            <h2 class="section-header">How Volume II is tested</h2>
             <p>
-                Three generators read the crates and emit these pages, with a CI drift check: methods from
-                <code>ODU_METHODS</code>, opcodes from <code>ifa-bytecode</code>, CLI from clap. The diagnostic index
-                is built from the Babalawo diagnostics, <code>ERROR_TO_ODU</code> and <code>Mitigation::for_code</code>.
-                <span class="source">(crates/ifa-types/src/odu_metadata.rs; crates/ifa-bytecode/src/lib.rs; crates/ifa-babalawo/src/diagnose.rs:85-95)</span>
+                <code>crates/ifa-cli/tests/vol2_reference.rs</code> builds every page directly from
+                <code>ODU_METHODS</code>, <code>ifa-bytecode::OpCode</code>, <code>grammar.pest</code>,
+                <code>ifa_babalawo::diagnose</code>, and <code>ifa --help</code>, parses every diagnostic
+                <code>example_good</code> snippet with <code>ifa_parser::parse</code>, and fails CI on any drift.
+                <span class="source">(crates/ifa-cli/tests/vol2_reference.rs)</span>
             </p>
 
             <div class="chapter-nav">

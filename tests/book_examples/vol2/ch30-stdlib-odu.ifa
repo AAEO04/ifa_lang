@@ -1,0 +1,6 @@
+# expect: Hello from Irosu
+# expect: 3
+# Book: Vol II, Ch 30 — Odù domain calls using the Yorùbá (Irosu.fo) and English (Ogunda.len) names.
+Irosu.fo("Hello from Irosu");
+ayanmo nums = [3, 1, 2];
+Irosu.fo(Ogunda.len(nums));

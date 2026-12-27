@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>32. Annotated Grammar — The Ifá-Lang Book</title>
+    <meta name="description" content="Complete sectioned Pest PEG grammar for Ifá-Lang.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch32-grammar.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>32. Annotated Grammar</h1>
+                <p class="subtitle">The live PEG grammar used by ifa-parser, grouped by section</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <p>
+                Sectioned verbatim from <code>crates/ifa-parser/src/grammar.pest</code> (434 lines).
+            </p>
+            <div class="toc-pills"><a href="#if-lang-grammar-pest-format">IFÁ-LANG GRAMMAR - PEST FORMAT</a><a href="#statements">STATEMENTS</a><a href="#expressions">EXPRESSIONS</a><a href="#operators">OPERATORS</a><a href="#keywords-yoruba-english">KEYWORDS (Yoruba + English)</a><a href="#od-domain-names-the-16-principal">ODÙ DOMAIN NAMES (The 16 Principal)</a><a href="#terminals">TERMINALS</a></div>
+            <h2 class="section-header" id="if-lang-grammar-pest-format">IFÁ-LANG GRAMMAR - PEST FORMAT</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">grammar.pest</span></div>
+                <pre><code>// A program is a sequence of statements
+
+program = { SOI ~ statement* ~ EOI }</code></pre>
+            </div>
+            <h2 class="section-header" id="statements">STATEMENTS</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">grammar.pest</span></div>
+                <pre><code>statement = {
+    import_stmt
+    | from_import_stmt
+    | abo_stmt
+    | ase_stmt
+    | ori_stmt
+    | opon_stmt
+    | ebo_stmt
+    | defer_stmt
+    | ailewu_stmt
+    | var_decl
+    | const_stmt
+    | alias_stmt
+    | update_stmt
+    | assignment_stmt
+
+    | iwa_def
+    | enum_def
+    | ese_def
+    | if_stmt
+    | while_stmt
+    | for_stmt
+    | return_stmt
+    | break_stmt
+    | continue_stmt
+    | throw_stmt
+    | taboo_stmt
+    | ewo_stmt
+    | assert_type_stmt
+    | match_stmt
+    | try_stmt
+    | yield_stmt
+    | instruction
+    | COMMENT
+}
+
+// Import: iba std.otura;
+import_stmt = { import_kw ~ module_path ~ &quot;;&quot; }
+
+// Named Import: iba { yọkuro, pin } from std.otura;
+from_import_stmt = { import_kw ~ &quot;{&quot; ~ ident ~ (&quot;,&quot; ~ ident)* ~ &quot;}&quot; ~ from_kw ~ module_path ~ &quot;;&quot; }
+
+module_path = { ident ~ (&quot;.&quot; ~ ident)* }
+
+// Opon (memory) directive: #opon kekere; or opon: nla;
+opon_stmt = { opon_kw ~ &quot;:&quot;? ~ opon_size ~ &quot;;&quot;? }
+opon_kw = { &quot;#opon&quot; | &quot;opon&quot; | &quot;#Opon&quot; | &quot;Opon&quot; | &quot;#mem&quot; | &quot;mem&quot; }
+opon_size = {
+    &quot;kekere&quot; | &quot;kẹ́kẹ́rẹ́&quot; | &quot;small&quot; | &quot;tiny&quot; | &quot;embedded&quot;
+    | &quot;arinrin&quot; | &quot;àrínrin&quot; | &quot;medium&quot; | &quot;standard&quot; | &quot;default&quot;
+    | &quot;nla&quot; | &quot;nlá&quot; | &quot;large&quot; | &quot;big&quot;
+    | &quot;ailopin&quot; | &quot;àìlópin&quot; | &quot;unlimited&quot; | &quot;dynamic&quot; | &quot;max&quot;
+}
+
+// Ori limit (Spiritual Capacity): #ori 500;
+ori_stmt = { ori_kw ~ number ~ &quot;;&quot;? }
+ori_kw = { &quot;#ori&quot; | &quot;ori&quot; | &quot;#Ori&quot; | &quot;Ori&quot; }
+
+// Ebo (offering/initiation): ebo &quot;server&quot;; or ebo &quot;name&quot; { body };
+// With body: creates a scoped memory epoch (allocations released at scope exit)
+ebo_block = { &quot;{&quot; ~ statement* ~ &quot;}&quot; }
+ebo_stmt = { ebo_kw ~ expression ~ ebo_block? ~ &quot;;&quot;? }
+ebo_kw = _{ &quot;ebo&quot; | &quot;ẹbọ&quot; | &quot;sacrifice&quot; }
+
+// Variable: ayanmo x = 5;
+var_decl = { public_mod? ~ var_kw ~ ident ~ type_hint? ~ &quot;=&quot; ~ expression ~ &quot;;&quot; }
+type_hint = { &quot;:&quot; ~ type_name }
+type_name = {
+    ref_mut_type
+    | ref_type
+    | ptr_type
+    | generic_type
+    | primitive_type
+}
+generic_type = { ident ~ &quot;&lt;&quot; ~ type_name ~ (&quot;,&quot; ~ type_name)* ~ &quot;&gt;&quot; }
+ref_mut_type = { &quot;&amp;&quot; ~ mut_keyword ~ type_name }
+ref_type = { &quot;&amp;&quot; ~ type_name }
+ptr_type = { &quot;*&quot; ~ type_name }
+
+mut_keyword = @{ (&quot;ayipada&quot; | &quot;ààyípadà&quot; | &quot;mut&quot;) ~ !ASCII_ALPHANUMERIC }
+
+primitive_type = {
+    &quot;Int&quot; | &quot;Float&quot; | &quot;Str&quot; | &quot;Bool&quot; | &quot;List&quot; | &quot;Map&quot; | &quot;Any&quot;
+    | &quot;int&quot; | &quot;float&quot; | &quot;str&quot; | &quot;bool&quot; | &quot;list&quot; | &quot;map&quot; | &quot;any&quot;
+    | &quot;i8&quot; | &quot;i16&quot; | &quot;i32&quot; | &quot;i64&quot;
+    | &quot;u8&quot; | &quot;u16&quot; | &quot;u32&quot; | &quot;u64&quot;
+    | &quot;f32&quot; | &quot;f64&quot;
+    | &quot;void&quot;
+    | (&quot;Iwa&lt;&quot; ~ ident ~ &quot;&gt;&quot;)
+    | (!effects_kw ~ ident)
+}
+
+// Constant: const X = 1;
+const_stmt = { public_mod? ~ const_kw ~ ident ~ &quot;=&quot; ~ expression ~ &quot;;&quot; }
+const_kw = { &quot;const&quot; | &quot;loruko&quot; | &quot;ka&quot; | &quot;ayanfe&quot; | &quot;àyànfẹ́&quot; }
+
+// Assignment: x = 5; *p = 5; arr[0] = 5;
+assignment_stmt = { lvalue ~ &quot;=&quot; ~ expression ~ &quot;;&quot; }
+
+// Update: x += 5; x -= 1; x *= 2; x /= 3; x %= 4;
+update_stmt = { lvalue ~ update_op ~ expression ~ &quot;;&quot; }
+update_op = { &quot;+=&quot;  | &quot;-=&quot; | &quot;*=&quot; | &quot;/=&quot; | &quot;%=&quot; }
+
+lvalue = { deref_lvalue | index_lvalue | property_access | ident }
+deref_lvalue = { &quot;*&quot; ~ expression } // *ptr
+index_lvalue = { ident ~ &quot;?.&quot;? ~ &quot;[&quot; ~ expression ~ &quot;]&quot; }
+
+// Instruction: Obara.fikun(10);
+instruction = { (odu_call | method_call | function_call | expression) ~ &quot;;&quot; }
+// Domain call: Obara.fikun(10) or Obara?.fikun(10)
+odu_call = { odu_name ~ chain_op ~ ident ~ &quot;(&quot; ~ arguments? ~ &quot;)&quot; }
+
+// Enum: iru Color { Red, Rgb(Int, Int, Int) }
+enum_def = { public_mod? ~ enum_kw ~ ident ~ &quot;{&quot; ~ (enum_variant ~ (&quot;,&quot; ~ enum_variant)* ~ &quot;,&quot;?)? ~ &quot;}&quot; }
+enum_variant = { ident ~ (&quot;(&quot; ~ type_name ~ (&quot;,&quot; ~ type_name)* ~ &quot;)&quot;)? }
+
+// Protocol/Interface: iwa Logger { log(msg: Str) -&gt; Ase; }
+iwa_def = { public_mod? ~ iwa_kw ~ ident ~ &quot;{&quot; ~ iwa_method* ~ &quot;}&quot; }
+iwa_method = { attribute* ~ ident ~ &quot;(&quot; ~ params? ~ &quot;)&quot; ~ (&quot;-&gt;&quot; ~ type_name)? ~ &quot;;&quot; }
+attribute = { &quot;#[&quot; ~ ident ~ (&quot;(&quot; ~ ident ~ (&quot;,&quot; ~ ident)* ~ &quot;)&quot;)? ~ &quot;]&quot; }
+
+// Function: ese start() { } or daro ese start() -&gt; effects(Network) { }
+ese_def = { public_mod? ~ iranti_mod? ~ async_mod? ~ ese_kw ~ ident ~ &quot;(&quot; ~ params? ~ &quot;)&quot; ~ (&quot;-&gt;&quot; ~ type_name)? ~ effects_decl? ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; }
+effects_decl = { (&quot;-&gt;&quot; ~ effects_kw ~ &quot;(&quot; ~ effect_list? ~ &quot;)&quot;) | (&quot;pelu&quot; ~ &quot;Ipa&quot;) }
+effects_kw = { &quot;effects&quot; | &quot;ipa&quot; | &quot;ipa_wiwole&quot; }
+effect_list = { ident ~ (&quot;,&quot; ~ ident)* }
+params = { param ~ (&quot;,&quot; ~ param)* }
+param = { ident ~ (&quot;:&quot; ~ type_name)? ~ (&quot;=&quot; ~ expression)? }
+
+// If statement — else clause can be a block or a chained else-if
+if_stmt = { if_kw ~ expression ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; ~ else_clause? }
+else_clause = {
+    else_kw ~ if_kw ~ expression ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; ~ else_clause?  // else if ...
+    | else_kw ~ &quot;{&quot; ~ statement* ~ &quot;}&quot;                                       // else { }
+}
+
+// While loop
+while_stmt = { while_kw ~ expression ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; }
+
+// For loop: fun i ninu items { }
+for_stmt = { for_kw ~ ident ~ in_kw ~ expression ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; }
+
+// Return
+return_stmt = { return_kw ~ expression? ~ &quot;;&quot; }
+
+// Break: da; or break;
+break_stmt = { break_kw ~ &quot;;&quot; }
+
+// Continue: tesiwaju; or bayan; or continue;
+continue_stmt = { continue_kw ~ &quot;;&quot; }
+
+// Taboo declaration: èèwọ̀: Ose -&gt; Odi; / eewo: Ose -&gt; Odi; / ewo: Ose -&gt; Odi;
+taboo_stmt = { taboo_kw ~ &quot;:&quot; ~ odu_name ~ &quot;-&gt;&quot; ~ odu_name ~ &quot;;&quot; }
+taboo_kw = { &quot;èèwọ̀&quot; | &quot;eewo&quot; | &quot;ewọ&quot; | &quot;ewo&quot; | &quot;taboo&quot; }
+
+// Assertion: tenumo x &gt; 0; or assert balance &gt;= 0;
+ewo_stmt = { ewo_kw ~ expression ~ (&quot;,&quot; ~ string)? ~ &quot;;&quot; }
+ewo_kw = @{ (&quot;tenumo&quot; | &quot;tẹnumọ́&quot; | &quot;ẹ̀wọ̀&quot; | &quot;assert&quot; | &quot;verify&quot;) ~ !ident_cont }
+
+// AssertType: assert_type(x, Int);
+assert_type_stmt = { assert_type_kw ~ &quot;(&quot; ~ expression ~ &quot;,&quot; ~ type_name ~ &quot;)&quot; ~ &quot;;&quot; }
+assert_type_kw = _{ &quot;daju_iru&quot; | &quot;dájú_irú&quot; | &quot;assert_type&quot; }
+
+// Alias declaration: alias X = Y;
+alias_stmt = { alias_kw ~ ident ~ &quot;=&quot; ~ expression ~ &quot;;&quot; }
+alias_kw = { &quot;alias&quot; | &quot;oruko&quot; }
+
+// End: ase;
+ase_stmt = { ase_kw ~ &quot;;&quot;? }
+
+// Strict Mode: abo;
+abo_stmt = { abo_kw ~ &quot;;&quot;? }
+abo_kw = { &quot;abo&quot; | &quot;abò&quot; | &quot;strict&quot; }
+
+// Match statement
+match_stmt = { match_kw ~ &quot;(&quot; ~ expression ~ &quot;)&quot; ~ &quot;{&quot; ~ match_arm* ~ &quot;}&quot; }
+match_arm = { match_pattern ~ (if_kw ~ expression)? ~ &quot;=&gt;&quot; ~ (statement | (&quot;{&quot; ~ statement* ~ &quot;}&quot;)) }
+match_pattern = {
+    result_pattern
+    | list_pattern
+    | variant_pattern
+    | range_pattern
+    | wildcard_pattern
+    | literal_pattern
+}
+result_pattern = { result_tag ~ &quot;(&quot; ~ result_binding ~ &quot;)&quot; }
+result_tag = { &quot;Ire&quot; | &quot;ire&quot; | &quot;Ibi&quot; | &quot;ibi&quot; }
+result_binding = { &quot;_&quot; | ident }
+list_pattern = { &quot;[&quot; ~ (pattern_binding ~ (&quot;,&quot; ~ pattern_binding)*)? ~ &quot;]&quot; }
+variant_pattern = { ident ~ &quot;.&quot; ~ ident ~ (&quot;(&quot; ~ (pattern_binding ~ (&quot;,&quot; ~ pattern_binding)*)? ~ &quot;)&quot;)? }
+pattern_binding = { &quot;_&quot; | ident }
+range_pattern = { expression ~ &quot;..&quot; ~ expression }
+literal_pattern = { expression }
+wildcard_pattern = { &quot;_&quot; }
+
+// Ailewu (unsafe) block: ailewu { } or unsafe { }
+// Yoruba: àìléwu = without danger (ironic - marks dangerous code)
+ailewu_stmt = { ailewu_kw ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; }
+ailewu_kw = _{ &quot;ailewu&quot; | &quot;àìléwu&quot; | &quot;unsafe&quot; }
+
+// Defer: defer { ... } or gbe { ... } — cleanup at scope exit
+// Yoruba: gbe (keep/preserve), firanṣẹ (dispatch/defer)
+defer_stmt = { defer_kw ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; }
+defer_kw = _{ &quot;defer&quot; | &quot;gbe&quot; }
+
+// Yield: jowo 1000; or yield 1000;
+// Yoruba: jọ̀wọ́ (please/yield) - using jowo for &quot;yielding control&quot;
+yield_stmt = { yield_kw ~ expression ~ &quot;;&quot; }
+yield_kw = @{ (&quot;jowo&quot; | &quot;jọ̀wọ́&quot; | &quot;yield&quot;) ~ !ident_cont }
+
+// Try/Catch/Finally: gbiyanju { ... } gba (e) { ... } nipari { ... }
+// Yoruba: gbiyanju (try), gba (accept/take/catch), nipari (finally/in conclusion)
+try_stmt = { try_kw ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; ~ catch_clause ~ nipari_clause? }
+catch_clause = { catch_kw ~ &quot;(&quot; ~ ident ~ &quot;)&quot; ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; }
+nipari_clause = { nipari_kw ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; }
+try_kw = _{ &quot;gbiyanju&quot; | &quot;gbìyànjú&quot; | &quot;try&quot; }
+catch_kw = _{ &quot;gba&quot; | &quot;gbà&quot; | &quot;catch&quot; }
+nipari_kw = _{ &quot;nipari&quot; | &quot;nípàrí&quot; | &quot;finally&quot; }
+
+// Throw: ta expression;
+throw_stmt = { throw_kw ~ expression ~ &quot;;&quot; }
+throw_kw = @{ (&quot;ta&quot; | &quot;tá&quot; | &quot;throw&quot;) ~ !ident_cont }</code></pre>
+            </div>
+            <h2 class="section-header" id="expressions">EXPRESSIONS</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">grammar.pest</span></div>
+                <pre><code>// Expression precedence (low to high):
+// null-coalesce &gt; or &gt; and &gt; not &gt; comparison &gt; arith &gt; term &gt; factor &gt; atom
+expression = { pipeline_expr }
+pipeline_expr = { null_coalesce_expr ~ (&quot;|&gt;&quot; ~ null_coalesce_expr)* }
+null_coalesce_expr = { or_expr ~ (null_coalesce_op ~ or_expr)* }
+or_expr = { and_expr ~ (or_op ~ and_expr)* }
+and_expr = { not_expr ~ (and_op ~ not_expr)* }
+not_expr = { comparison }
+
+comparison = { arith_expr ~ (comp_op ~ arith_expr)* }
+arith_expr = { term ~ ((add_op | sub_op) ~ term)* }
+term = { pow_expr ~ ((mul_op | div_op | mod_op) ~ pow_expr)* }
+pow_expr = { factor ~ (pow_op ~ factor)* }
+// Postfix `?` (error propagation, §12.3) binds tightly to its atom.
+factor = { unary_op* ~ atom ~ postfix_op* ~ try_op? }
+postfix_op = { postfix_index | postfix_method | postfix_field }
+postfix_index = { optional_chain_op? ~ &quot;[&quot; ~ expression ~ &quot;]&quot; }
+postfix_method = { chain_op ~ ident ~ &quot;(&quot; ~ arguments? ~ &quot;)&quot; }
+postfix_field = { chain_op ~ ident }
+try_op = { &quot;?&quot; }
+
+atom = {
+    lambda_expr
+    | odu_call
+    | method_call
+    | property_access
+    | function_call
+    | index_access
+    | await_expr
+    | move_expr
+    | iso_expr
+    | list_literal
+    | map_literal
+    | set_literal
+    | number
+    | interpolated_string
+    | string
+    | boolean
+    | nil
+    | ident
+    | &quot;(&quot; ~ expression ~ &quot;)&quot;
+}
+
+// Lambda: ese(x, y) { pada x + y; }
+lambda_expr = { ese_kw ~ &quot;(&quot; ~ params? ~ &quot;)&quot; ~ &quot;{&quot; ~ statement* ~ &quot;}&quot; }
+
+// Interpolated string: $&quot;Hello {name}&quot;
+interpolated_string = { &quot;$&quot; ~ &quot;\&quot;&quot; ~ (interp_part)* ~ &quot;\&quot;&quot; }
+interp_part = { interp_expr | interp_text }
+interp_text = @{ ( (!(&quot;\&quot;&quot; | &quot;{&quot; | &quot;\\&quot;) ~ ANY) | (&quot;\\&quot; ~ ANY) )+ }
+interp_expr = { &quot;{&quot; ~ expression ~ &quot;}&quot; }
+
+// Function call: func(args)
+function_call = { ident ~ &quot;(&quot; ~ arguments? ~ &quot;)&quot; }
+
+// Method call: obj.method(args) or obj?.method(args)
+method_call = { ident ~ chain_op ~ ident ~ &quot;(&quot; ~ arguments? ~ &quot;)&quot; }
+
+// Property access: obj.field or obj?.field
+property_access = { ident ~ ( chain_op ~ ident )+ }
+
+// List: [1, 2, 3]
+list_literal = { &quot;[&quot; ~ (expression ~ (&quot;,&quot; ~ expression)*)? ~ &quot;]&quot; }
+
+// Map: { &quot;key&quot;: value }
+map_literal = { &quot;{&quot; ~ (map_entry ~ (&quot;,&quot; ~ map_entry)*)? ~ &quot;}&quot; }
+map_entry = { (string | ident) ~ &quot;:&quot; ~ expression }
+
+// Set: Set { 1, 2, 3 }
+set_literal = { set_kw ~ &quot;{&quot; ~ (expression ~ (&quot;,&quot; ~ expression)*)? ~ &quot;}&quot; }
+set_kw = _{ &quot;akojo&quot; | &quot;àkójọ&quot; | &quot;Set&quot; | &quot;set&quot; }
+
+// Index: arr[0] or arr?.[0]
+index_access = { ident ~ &quot;?.&quot;? ~ &quot;[&quot; ~ expression ~ &quot;]&quot; }
+
+// Await expression: reti expr
+await_expr = { await_kw ~ expression }
+
+// Move expression (zero-copy ownership transfer): yanda expr
+move_expr = { move_kw ~ expression }
+
+// Iso expression (isolated graph): iso expr
+iso_expr = { iso_kw ~ expression }
+
+// Arguments
+arguments = { expression ~ (&quot;,&quot; ~ expression)* }</code></pre>
+            </div>
+            <h2 class="section-header" id="operators">OPERATORS</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">grammar.pest</span></div>
+                <pre><code>add_op = { &quot;+&quot; }
+sub_op = { &quot;-&quot; }
+mul_op = { &quot;*&quot; }
+div_op = { &quot;/&quot; }
+mod_op = { &quot;%&quot; }
+pow_op = { &quot;**&quot; }
+null_coalesce_op = { &quot;??&quot; }
+unary_op = { &quot;+&quot; | &quot;-&quot; | not_op | (&quot;&amp;&quot; ~ mut_keyword) | &quot;&amp;&quot; | &quot;*&quot; }
+
+comp_op = { &quot;==&quot; | &quot;!=&quot; | &quot;&lt;=&quot; | &quot;&gt;=&quot; | &quot;&lt;&quot; | &quot;&gt;&quot; }
+and_op = @{ &quot;&amp;&amp;&quot; | ((&quot;ati&quot; | &quot;and&quot;) ~ !ident_cont) }
+or_op = @{ &quot;||&quot; | ((&quot;tabi&quot; | &quot;or&quot;) ~ !ident_cont) }
+not_op = @{ &quot;!&quot; | ((&quot;kii&quot; | &quot;not&quot;) ~ !ident_cont) }
+chain_op = { &quot;.&quot; | &quot;?.&quot; }
+optional_chain_op = { &quot;?.&quot; }</code></pre>
+            </div>
+            <h2 class="section-header" id="keywords-yoruba-english">KEYWORDS (Yoruba + English)</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">grammar.pest</span></div>
+                <pre><code>import_kw = @{ (&quot;iba&quot; | &quot;ìbà&quot; | &quot;import&quot; | &quot;mu&quot;) ~ !ident_cont }
+from_kw = _{ &quot;lati&quot; | &quot;láti&quot; | &quot;from&quot; }
+var_kw = _{ &quot;ayanmo&quot; | &quot;ayanmọ&quot; | &quot;àyànmọ́&quot; | &quot;variable&quot; | &quot;let&quot; | &quot;var&quot; }
+enum_kw = _{ &quot;iru&quot; | &quot;ìrú&quot; | &quot;enum&quot; }
+iwa_kw = _{ &quot;iwa&quot; | &quot;ìwà&quot; | &quot;protocol&quot; | &quot;interface&quot; }
+ese_kw = _{ &quot;ese&quot; | &quot;ẹsẹ&quot; | &quot;fn&quot; | &quot;function&quot; | &quot;def&quot; }
+if_kw = _{ &quot;ti&quot; | &quot;bí&quot; | &quot;if&quot; }
+else_kw = _{ &quot;bibẹkọ&quot; | &quot;bibeko&quot; | &quot;else&quot; }
+while_kw = _{ &quot;nigbati&quot; | &quot;nigba&quot; | &quot;while&quot; }
+for_kw = _{ &quot;fun&quot; | &quot;for&quot; }
+in_kw = _{ &quot;ninu&quot; | &quot;in&quot; }
+return_kw = @{ (&quot;pada&quot; | &quot;return&quot;) ~ !ident_cont }
+break_kw = _{ &quot;da&quot; | &quot;break&quot; }
+continue_kw = _{ &quot;tesiwaju&quot; | &quot;bayan&quot; | &quot;continue&quot; }
+ase_kw = _{ &quot;ase&quot; | &quot;àṣẹ&quot; | &quot;end&quot; }
+match_kw = @{ (&quot;yàn&quot; | &quot;yán&quot; | &quot;yan&quot; | &quot;match&quot;) ~ !ident_cont }
+public_mod = { &quot;gbangba&quot; | &quot;public&quot; | &quot;fi&quot; | &quot;export&quot; }
+async_mod = { async_kw }
+async_kw = _{ &quot;daro&quot; | &quot;async&quot; }
+iranti_mod = { iranti_kw }
+iranti_kw = _{ &quot;iranti&quot; | &quot;ìrántí&quot; | &quot;memoize&quot; }
+await_kw = _{ &quot;reti&quot; | &quot;await&quot; }
+move_kw = @{ (&quot;yanda&quot; | &quot;free&quot; | &quot;move&quot;) ~ !ident_cont }
+iso_kw = _{ &quot;adani&quot; | &quot;àdáni&quot; | &quot;iso&quot; | &quot;isolated&quot; }</code></pre>
+            </div>
+            <h2 class="section-header" id="od-domain-names-the-16-principal">ODÙ DOMAIN NAMES (The 16 Principal)</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">grammar.pest</span></div>
+                <pre><code>odu_name = @{
+    &quot;Ogbe&quot; | &quot;Ogbè&quot; |
+    &quot;Oyeku&quot; | &quot;Ọ̀yẹ̀kú&quot; |
+    &quot;Iwori&quot; | &quot;Ìwòrì&quot; |
+    &quot;Odi&quot; | &quot;Òdí&quot; |
+    &quot;Irosu&quot; | &quot;Ìrosù&quot; |
+    &quot;Owonrin&quot; | &quot;Ọ̀wọ́nrín&quot; |
+    &quot;Obara&quot; | &quot;Ọ̀bàrà&quot; |
+    &quot;Okanran&quot; | &quot;Ọ̀kànràn&quot; |
+    &quot;Ogunda&quot; | &quot;Ògúndá&quot; |
+    &quot;Osa&quot; | &quot;Ọ̀sá&quot; |
+    &quot;Ika&quot; | &quot;Ìká&quot; |
+    &quot;Oturupon&quot; | &quot;Òtúúrúpọ̀n&quot; |
+    &quot;Otura&quot; | &quot;Òtúrá&quot; |
+    &quot;Irete&quot; | &quot;Ìrẹtẹ̀&quot; |
+    &quot;Ose&quot; | &quot;Ọ̀ṣẹ́&quot; |
+    &quot;Ofun&quot; | &quot;Òfún&quot; |
+    // Reserved
+    &quot;Coop&quot; | &quot;coop&quot; | &quot;Ajose&quot; | &quot;ajose&quot; | &quot;Àjọṣe&quot; | &quot;àjọṣe&quot; |
+    &quot;Opele&quot; | &quot;opele&quot; | &quot;Ọpẹlẹ&quot; | &quot;ọpẹlẹ&quot; |
+    // Infrastructure
+    &quot;Sys&quot; | &quot;Cpu&quot; | &quot;Gpu&quot; | &quot;Storage&quot;
+}</code></pre>
+            </div>
+            <h2 class="section-header" id="terminals">TERMINALS</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">grammar.pest</span></div>
+                <pre><code>ident_cont = _{ ASCII_ALPHANUMERIC | &quot;_&quot; | &#39;\u{0080}&#39;..&#39;\u{FFFF}&#39; }
+ident = @{ (ASCII_ALPHA | &quot;_&quot; | &#39;\u{0080}&#39;..&#39;\u{FFFF}&#39;) ~ ident_cont* }
+number = @{
+    (&quot;0x&quot; ~ (ASCII_HEX_DIGIT | &quot;_&quot;)+)
+    | (&quot;0b&quot; ~ (ASCII_BIN_DIGIT | &quot;_&quot;)+)
+    | (ASCII_DIGIT ~ (ASCII_DIGIT | &quot;_&quot;)* ~ (&quot;.&quot; ~ ASCII_DIGIT ~ (ASCII_DIGIT | &quot;_&quot;)*)?)
+}
+string = @{
+    &quot;\&quot;&quot; ~ ( (!(&quot;\&quot;&quot; | &quot;\\&quot;) ~ ANY) | (&quot;\\&quot; ~ ANY) )* ~ &quot;\&quot;&quot;
+    | &quot;&#39;&quot; ~ ( (!(&quot;&#39;&quot; | &quot;\\&quot;) ~ ANY) | (&quot;\\&quot; ~ ANY) )* ~ &quot;&#39;&quot;
+}
+boolean = @{ (&quot;true&quot; | &quot;false&quot; | &quot;otito&quot; | &quot;òótọ́&quot; | &quot;iro&quot; | &quot;irọ́&quot;) ~ !ident_cont }
+nil = @{ (&quot;ofo&quot; | &quot;ófo&quot; | &quot;null&quot; | &quot;nil&quot;) ~ !ident_cont }
+
+// Comments - multiple styles supported
+COMMENT = _{
+    block_comment
+    | doc_comment
+    | line_comment_slash
+    | line_comment_hash
+}
+
+doc_comment = @{ &quot;///&quot; ~ (!NEWLINE ~ ANY)* }
+block_comment = @{ &quot;/*&quot; ~ (!&quot;*/&quot; ~ ANY)* ~ &quot;*/&quot; }
+line_comment_slash = @{ &quot;//&quot; ~ (!NEWLINE ~ ANY)* }
+line_comment_hash = @{ &quot;#&quot; ~ !(&quot;[&quot; | &quot;opon&quot; | &quot;Opon&quot; | &quot;mem&quot; | &quot;ori&quot; | &quot;Ori&quot;) ~ (!NEWLINE ~ ANY)* }
+
+WHITESPACE = _{ &quot; &quot; | &quot;\t&quot; | &quot;\r&quot; | &quot;\n&quot; }</code></pre>
+            </div>
+
+            <p class="source">Source: crates/ifa-parser/src/grammar.pest</p>
+
+            <div class="chapter-nav">
+                <a href="ch31-builtins-and-types.html">← 31. Built-ins and Runtime Types</a>
+                <a href="ch33-diagnostics.html">33. Diagnostic Index →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

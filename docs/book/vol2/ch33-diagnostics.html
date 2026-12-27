@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>33. Diagnostic Index — The Ifá-Lang Book</title>
+    <meta name="description" content="All Babalawo static analysis rule codes, Odù wisdom, mitigations, and verified examples.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch33-diagnostics.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>33. Diagnostic Index</h1>
+                <p class="subtitle">Every diagnostic code from ifa explain, verified against ifa-parser</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <p>
+                Generated from <code>ifa_babalawo::diagnose::all_rule_docs()</code>
+                (22 rules). Every <code>example_good</code> snippet is parsed during the Vol II test run.
+            </p>
+            <div class="toc-pills"><a href="#UNDEFINED_VARIABLE">UNDEFINED_VARIABLE</a><a href="#UNUSED_VARIABLE">UNUSED_VARIABLE</a><a href="#EXPLICIT_MOVE_REQUIRED">EXPLICIT_MOVE_REQUIRED</a><a href="#UNUSED_FUTURE">UNUSED_FUTURE</a><a href="#AWAIT_OUTSIDE_ASYNC">AWAIT_OUTSIDE_ASYNC</a><a href="#NON_EXHAUSTIVE_MATCH">NON_EXHAUSTIVE_MATCH</a><a href="#NON_ITERABLE">NON_ITERABLE</a><a href="#USE_AFTER_MOVE">USE_AFTER_MOVE</a><a href="#BORROW_CONFLICT">BORROW_CONFLICT</a><a href="#UNCLOSED_RESOURCE">UNCLOSED_RESOURCE</a><a href="#IWA_VIOLATION">IWA_VIOLATION</a><a href="#CAPABILITY_UNDECLARED">CAPABILITY_UNDECLARED</a><a href="#TABOO_VIOLATION">TABOO_VIOLATION</a><a href="#TABOO_UNSAFE_FFI">TABOO_UNSAFE_FFI</a><a href="#UNSAFE_OUTSIDE_AILEWU">UNSAFE_OUTSIDE_AILEWU</a><a href="#VISIBILITY_VIOLATION">VISIBILITY_VIOLATION</a><a href="#ORI_LIMIT">ORI_LIMIT</a><a href="#INFINITE_LOOP">INFINITE_LOOP</a><a href="#OPON_EXCEEDED">OPON_EXCEEDED</a><a href="#EMBEDDED_FEATURE">EMBEDDED_FEATURE</a><a href="#DIVISION_BY_ZERO">DIVISION_BY_ZERO</a><a href="#TAINTED_SINK">TAINTED_SINK</a></div>
+            <div class="diag-card" id="UNDEFINED_VARIABLE">
+                <h3><code>UNDEFINED_VARIABLE</code> — Use of undeclared variable</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>None</code></p>
+                <p>An identifier was referenced before any &#39;ayanmo&#39; or &#39;ayanfe&#39; declaration in the active scope.</p>
+                <p><strong>Remedy:</strong> Declare the variable with &#39;ayanmo name = ...;&#39; before reading or assigning it.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>Irosu.fo(x);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ayanmo x = 42;
+Irosu.fo(x);</code></pre>
+            </div>
+            <div class="diag-card" id="UNUSED_VARIABLE">
+                <h3><code>UNUSED_VARIABLE</code> — Unused local binding</h3>
+                <p><strong>Odù:</strong> Ọ̀kànràn · <strong>Mitigation:</strong> <code>None</code></p>
+                <p>A declared variable is never read in its scope.</p>
+                <p><strong>Remedy:</strong> Use the binding, remove it, or prefix its name with &#39;_&#39; if intentionally unused.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Handle your exceptions. Errors are teachers.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo temp = 10;</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ayanmo _temp = 10;</code></pre>
+            </div>
+            <div class="diag-card" id="EXPLICIT_MOVE_REQUIRED">
+                <h3><code>EXPLICIT_MOVE_REQUIRED</code> — Actor boundary requires explicit ownership transfer</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>None</code></p>
+                <p>Passing a non-scalar identifier to Osa.ran/send or Osa.ise/spawn requires an explicit &#39;yanda&#39; (or &#39;free&#39;) move.</p>
+                <p><strong>Remedy:</strong> Wrap the argument in &#39;yanda &lt;var&gt;&#39; (or annotate scalar parameters with &#39;: Int&#39; / &#39;: Float&#39; / &#39;: Bool&#39;).</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo actor = &quot;w&quot;;
+ayanmo payload = [1];
+Osa.send(actor, payload);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ayanmo actor = &quot;w&quot;;
+ayanmo payload = [1];
+Osa.send(actor, yanda payload);</code></pre>
+            </div>
+            <div class="diag-card" id="UNUSED_FUTURE">
+                <h3><code>UNUSED_FUTURE</code> — Discarded async future will not execute</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>None</code></p>
+                <p>A future returned by Osa.* or a &#39;daro ese&#39; call was dropped as a statement without awaiting.</p>
+                <p><strong>Remedy:</strong> Wrap the call in Osa.duro(...) or await it with &#39;reti&#39; inside a &#39;daro ese&#39; function.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>Osa.sun(100);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>Osa.duro(Osa.sun(100));</code></pre>
+            </div>
+            <div class="diag-card" id="AWAIT_OUTSIDE_ASYNC">
+                <h3><code>AWAIT_OUTSIDE_ASYNC</code> — &#39;reti&#39; used outside an async function</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>None</code></p>
+                <p>The &#39;reti&#39; await keyword is only valid inside functions declared with &#39;daro ese&#39;.</p>
+                <p><strong>Remedy:</strong> Move the await into a &#39;daro ese&#39; function, or use Osa.duro(...) at synchronous call sites.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo x = reti Osa.sun(50);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>daro ese wait() -&gt; effects(Impure, Async) {
+    reti Osa.sun(50);
+}</code></pre>
+            </div>
+            <div class="diag-card" id="NON_EXHAUSTIVE_MATCH">
+                <h3><code>NON_EXHAUSTIVE_MATCH</code> — Match expression/statement does not cover all variants</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>BudgetCap</code></p>
+                <p>A &#39;match&#39;/&#39;yàn&#39; block over Ire/Ibi or an enum omits one or more variants and has no &#39;_&#39; wildcard arm.</p>
+                <p><strong>Remedy:</strong> Handle every variant explicitly or add a &#39;_&#39; wildcard fallback arm.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo res = ire(1);
+match (res) {
+    Ire(v) =&gt; { Irosu.fo(v); }
+}</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ayanmo res = ire(1);
+match (res) {
+    Ire(v) =&gt; { Irosu.fo(v); }
+    Ibi(e) =&gt; { Irosu.fo(e); }
+}</code></pre>
+            </div>
+            <div class="diag-card" id="NON_ITERABLE">
+                <h3><code>NON_ITERABLE</code> — &#39;fun ... ninu&#39; requires an iterable value</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>None</code></p>
+                <p>For-in loops only iterate over List and Str values.</p>
+                <p><strong>Remedy:</strong> Iterate over a List/Str directly, or use Ogunda.awon_kokoro(map) for Map keys.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo my_map: Map = {&quot;a&quot;: 1};
+fun k ninu my_map { Irosu.fo(k); }</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ayanmo my_map: Map = {&quot;a&quot;: 1};
+fun k ninu Ogunda.awon_kokoro(my_map) { Irosu.fo(k); }</code></pre>
+            </div>
+            <div class="diag-card" id="USE_AFTER_MOVE">
+                <h3><code>USE_AFTER_MOVE</code> — Variable used after explicit move</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>SnapshotFirst</code></p>
+                <p>A binding transferred via &#39;yanda&#39; or &#39;free&#39; cannot be read again along that control-flow path.</p>
+                <p><strong>Remedy:</strong> Consume the value once at its final use, or re-bind a new value before reusing the name.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo w = &quot;w&quot;;
+ayanmo msg = [1];
+Osa.send(w, yanda msg);
+Irosu.fo(msg);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ayanmo w = &quot;w&quot;;
+ayanmo msg = [1];
+Osa.send(w, yanda msg);</code></pre>
+            </div>
+            <div class="diag-card" id="BORROW_CONFLICT">
+                <h3><code>BORROW_CONFLICT</code> — Conflicting region/view borrow</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>SnapshotFirst</code></p>
+                <p>A mutable or exclusive access overlaps with an active view/borrow in an &#39;ailewu&#39; region.</p>
+                <p><strong>Remedy:</strong> End or release the earlier view before mutating or re-borrowing the region.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>// Overlapping mutable and shared views in ailewu</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>// Scope views sequentially so borrows do not overlap</code></pre>
+            </div>
+            <div class="diag-card" id="UNCLOSED_RESOURCE">
+                <h3><code>UNCLOSED_RESOURCE</code> — Resource handle may leak without closing</h3>
+                <p><strong>Odù:</strong> Ọ̀yẹ̀kú · <strong>Mitigation:</strong> <code>SnapshotFirst</code></p>
+                <p>An opened file/socket/channel resource is not closed or guarded across all exit paths.</p>
+                <p><strong>Remedy:</strong> Close the handle explicitly or wrap cleanup in &#39;defer { ... }&#39; / &#39;ebo { ... }&#39;.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Ensure proper termination. Endings must be honored.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo f = Odi.si(&quot;data.txt&quot;);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ayanmo f = Odi.si(&quot;data.txt&quot;);
+defer { Odi.pa(f); }</code></pre>
+            </div>
+            <div class="diag-card" id="IWA_VIOLATION">
+                <h3><code>IWA_VIOLATION</code> — Resource lifecycle or protocol contract violated</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>SnapshotFirst</code></p>
+                <p>Operations on a tracked resource violated its lifecycle state machine.</p>
+                <p><strong>Remedy:</strong> Follow the open -&gt; use -&gt; close lifecycle order and avoid post-close operations.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>Odi.pa(f);
+Odi.ka(f);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>Odi.ka(f);
+Odi.pa(f);</code></pre>
+            </div>
+            <div class="diag-card" id="CAPABILITY_UNDECLARED">
+                <h3><code>CAPABILITY_UNDECLARED</code> — Effectful Odù call lacks declared capability</h3>
+                <p><strong>Odù:</strong> Òdí · <strong>Mitigation:</strong> <code>HumanApproval</code></p>
+                <p>A call touches an Ofun capability (ReadFiles, WriteFiles, Network, Execute, etc.) not declared in the policy/manifest.</p>
+                <p><strong>Remedy:</strong> Declare the capability in ifa.toml [capabilities] and pass the matching --allow-* flag at runtime.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Verify your file operations. Vessels must be opened before use and closed after.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>Otura.gba(&quot;https://example.com&quot;); // without network capability</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>// Declare network in ifa.toml and run with --allow-net example.com</code></pre>
+            </div>
+            <div class="diag-card" id="TABOO_VIOLATION">
+                <h3><code>TABOO_VIOLATION</code> — Forbidden Odù call sequence (Èèwọ̀)</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>HumanApproval</code></p>
+                <p>Control flow crossed a sequence forbidden by a &#39;taboo: A -&gt; B;&#39; / &#39;èèwọ̀:&#39; directive.</p>
+                <p><strong>Remedy:</strong> Separate the conflicting domains or obtain explicit review/mitigation.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>taboo: Ose -&gt; Odi;
+Ose.ya(1, 1);
+Odi.ka(&quot;x&quot;);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>// Keep taboo-separated domains in distinct audited steps</code></pre>
+            </div>
+            <div class="diag-card" id="TABOO_UNSAFE_FFI">
+                <h3><code>TABOO_UNSAFE_FFI</code> — Unsafe FFI/bridge call forbidden by taboo policy</h3>
+                <p><strong>Odù:</strong> Ọ̀kànràn · <strong>Mitigation:</strong> <code>HumanApproval</code></p>
+                <p>An external bridge or FFI invocation violated a strict taboo policy.</p>
+                <p><strong>Remedy:</strong> Remove the forbidden bridge call or run under an explicitly authorized policy.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Handle your exceptions. Errors are teachers.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>// Calling native/FFI bridge under strict taboo</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>// Use pure Odù stdlib operations or approved bridge policy</code></pre>
+            </div>
+            <div class="diag-card" id="UNSAFE_OUTSIDE_AILEWU">
+                <h3><code>UNSAFE_OUTSIDE_AILEWU</code> — Unsafe operation outside &#39;ailewu&#39; block</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>HumanApproval</code></p>
+                <p>Low-level pointer allocation/dereference or unsafe FFI requires an explicit &#39;ailewu { ... }&#39; block.</p>
+                <p><strong>Remedy:</strong> Move the unsafe operation inside an &#39;ailewu { ... }&#39; block and ensure human review.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo p = alloc(1);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ailewu {
+    ayanmo p = alloc(1);
+}</code></pre>
+            </div>
+            <div class="diag-card" id="VISIBILITY_VIOLATION">
+                <h3><code>VISIBILITY_VIOLATION</code> — Access to private module member</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>HumanApproval</code></p>
+                <p>Attempted to access a private (&#39;ikoko&#39;) symbol from outside its defining module.</p>
+                <p><strong>Remedy:</strong> Mark the symbol &#39;gbangba&#39; (public) if it is part of the module&#39;s API.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>// Calling non-gbangba helper from another module</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>gbangba ese helper() { pada 1; }</code></pre>
+            </div>
+            <div class="diag-card" id="ORI_LIMIT">
+                <h3><code>ORI_LIMIT</code> — Execution exceeds #ori latency budget</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>BudgetCap</code></p>
+                <p>The analyzed path or directive exceeds the declared #ori latency bound.</p>
+                <p><strong>Remedy:</strong> Reduce work inside the #ori-bounded block or raise the budget.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>#ori 10ms; // heavy loop</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>#ori 100ms;</code></pre>
+            </div>
+            <div class="diag-card" id="INFINITE_LOOP">
+                <h3><code>INFINITE_LOOP</code> — Potentially unbounded loop without fuel/exit</h3>
+                <p><strong>Odù:</strong> Ìwòrì · <strong>Mitigation:</strong> <code>BudgetCap</code></p>
+                <p>A loop has no statically visible exit condition.</p>
+                <p><strong>Remedy:</strong> Add an explicit termination condition or run under a --fuel budget.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your loop conditions. Cycles must have purpose.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>nigba (otito) { }</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>nigba (i &lt; 10) { i = i + 1; }</code></pre>
+            </div>
+            <div class="diag-card" id="OPON_EXCEEDED">
+                <h3><code>OPON_EXCEEDED</code> — Opọn memory/frame budget exceeded</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>BudgetCap</code></p>
+                <p>Static stack/region usage exceeds the declared #opon limit.</p>
+                <p><strong>Remedy:</strong> Reduce frame allocations or increase the Opọn budget.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>// Excessive allocation under tight #opon limit</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>// Keep allocations within declared #opon bounds</code></pre>
+            </div>
+            <div class="diag-card" id="EMBEDDED_FEATURE">
+                <h3><code>EMBEDDED_FEATURE</code> — Feature unsupported on embedded target profile</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>None</code></p>
+                <p>Closures, async/await, try/catch, collections, or imports are disallowed on Target::EmbeddedTier0/Tier1.</p>
+                <p><strong>Remedy:</strong> Rewrite using Tier-0/1 constructs (functions, loops, scalars, MMIO) or target Native/Wasm.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>gbiyanju { ayanmo x = 1; } gba (e) { }</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ayanmo x = 1;</code></pre>
+            </div>
+            <div class="diag-card" id="DIVISION_BY_ZERO">
+                <h3><code>DIVISION_BY_ZERO</code> — Static division by zero</h3>
+                <p><strong>Odù:</strong> Òtúúrúpọ̀n · <strong>Mitigation:</strong> <code>None</code></p>
+                <p>A division or modulo expression has a literal zero divisor.</p>
+                <p><strong>Remedy:</strong> Guard the divisor against zero before dividing.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Watch for division by zero. Subtraction requires substance.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo z = x / 0;</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ti (d != 0) { ayanmo z = x / d; }</code></pre>
+            </div>
+            <div class="diag-card" id="TAINTED_SINK">
+                <h3><code>TAINTED_SINK</code> — Unverified input flows into sensitive sink</h3>
+                <p><strong>Odù:</strong> Ogbè · <strong>Mitigation:</strong> <code>HumanApproval</code></p>
+                <p>Data from an untrusted source (Ogbe.args, Ogbe.ayika, Irosu.gbo, Odi.ka, Otura.gba) reached a command, filesystem write, or network sink without validation.</p>
+                <p><strong>Remedy:</strong> Pass the input through a validator/sanitizer (e.g. Ika.trim, Ika.yi_pada_json, Oturupon.to_int, or validate_*(...)) before the sink.</p>
+                <p><strong>Proverb / Wisdom:</strong> <em>Check your initialization. All things must have a proper beginning.</em></p>
+                <p><strong>Failing example:</strong></p>
+                <pre><code>ayanmo user = Irosu.gbo(&quot;? &quot;);
+Ogunda.sise(user);</code></pre>
+                <p><strong>Valid fix (parser-verified):</strong></p>
+                <pre><code>ayanmo user = Ika.trim(Irosu.gbo(&quot;? &quot;));
+Ogunda.sise(user);</code></pre>
+            </div>
+
+            <p class="source">Source: crates/ifa-babalawo/src/diagnose.rs; crates/ifa-babalawo/src/wisdom.rs</p>
+
+            <div class="chapter-nav">
+                <a href="ch32-grammar.html">← 32. Annotated Grammar</a>
+                <a href="ch34-cli-reference.html">34. CLI Reference →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

@@ -1821,3 +1821,47 @@ fn conformance_vm_ewo_failure_throws_error_and_passing_ewo_continues() {
         .expect("passing/caught tenumo should succeed");
     assert_eq!(res, IfaValue::str("caught tenumo"));
 }
+
+#[test]
+fn conformance_vm_parallel_for_preserves_ikin_fuel_and_order() {
+    let source = r#"
+    ese tag(x) {
+        pada "ok:" + x;
+    }
+    ayanmo items = ["a", "b", "c"];
+    ayanmo out = Iwori.yipo.ori(items, tag);
+    pada out;
+    "#;
+    let ast = parse(source).expect("parse failed");
+    let bc = Compiler::new("parallel_for_preserves_ikin_fuel")
+        .compile(&ast)
+        .expect("compile failed");
+
+    // 1. String constants (ikin) and fuel accounting both work on `self`.
+    let mut vm = IfaVM::new().with_fuel(10_000);
+    let res = vm
+        .execute_to_completion(&bc)
+        .expect("ParallelFor should preserve ikin strings");
+    assert_eq!(
+        res,
+        IfaValue::list(vec![
+            IfaValue::str("ok:a"),
+            IfaValue::str("ok:b"),
+            IfaValue::str("ok:c"),
+        ])
+    );
+    assert!(
+        vm.remaining_fuel().unwrap_or(10_000) < 10_000,
+        "ParallelFor tasks must consume VM fuel"
+    );
+
+    // 2. Tight fuel budget halts inside ParallelFor tasks rather than bypassing fuel.
+    let mut tight_vm = IfaVM::new().with_fuel(5);
+    let err = tight_vm
+        .execute_to_completion(&bc)
+        .expect_err("tight fuel budget must fail inside ParallelFor");
+    assert!(
+        matches!(err, ifa_types::IfaError::FuelExhausted { .. }),
+        "expected FuelExhausted, got {err}"
+    );
+}

@@ -1,0 +1,7 @@
+# expect: 10
+# Book: Vol II, Ch 28 — bilingual bindings (ayanmo, loruko) and the ti conditional.
+ayanmo x = 10;
+loruko MAX = 20;
+ti x < MAX {
+    Irosu.fo(x);
+}

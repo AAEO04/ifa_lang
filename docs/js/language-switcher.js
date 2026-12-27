@@ -372,9 +372,9 @@ function switchWord(element) {
     }
 }
 
-// Initialize switchable words in code blocks and inline <code> spans
+// Initialize switchable words only inside explicit code example blocks (never inline prose or reference tables)
 function initializeSwitchableWords() {
-    document.querySelectorAll('code').forEach(codeBlock => {
+    document.querySelectorAll('.code-example pre code, .example pre code').forEach(codeBlock => {
         // Skip already-processed blocks, legacy dual blocks, console output, source citations, and explicit opt-outs
         if (codeBlock.querySelector('.switchable-word') ||
             codeBlock.closest('.code-yoruba, .code-english, .output, .source, .lang-toggle, [data-no-switch]')) {

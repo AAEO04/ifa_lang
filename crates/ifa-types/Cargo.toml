@@ -23,10 +23,11 @@ bincode = { workspace = true, optional = true }
 
 # Concurrent HashMap (DashMap for performance)
 dashmap = { version = "6.1", optional = true }
+indexmap = { version = "2", optional = true }
 
 [features]
 default = ["std", "serde", "dashmap"]
-std = ["dep:thiserror", "ifa-bytecode/std", "ifa-bytecode/serde", "dep:dashmap"]
+std = ["dep:thiserror", "ifa-bytecode/std", "ifa-bytecode/serde", "dep:dashmap", "dep:indexmap"]
 serde = ["dep:serde", "dep:bincode", "ifa-bytecode/serde"]
 dashmap = ["dep:dashmap"]
 vm = [] # Extensions for VM usage (AstFn, BytecodeFn, Ptr, Class)

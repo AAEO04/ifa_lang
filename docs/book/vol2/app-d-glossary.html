@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Appendix D: Glossary — The Ifá-Lang Book</title>
+    <meta name="description" content="Key terms used across the Ifá-Lang toolchain and documentation.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">app-d-glossary.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>Appendix D: Glossary</h1>
+                <p class="subtitle">Runtime, security, and static analysis terminology</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <table class="field-table" data-no-switch>
+                <tr><th>Term</th><th>Meaning</th></tr>
+                <tr><td><strong>Odù</strong></td><td>One of the 16 principal standard-library domains</td></tr>
+                <tr><td><strong>Babalawo</strong></td><td>Static analyzer, borrow/move checker, and diagnostic engine</td></tr>
+                <tr><td><strong>Èṣù</strong></td><td>Crossroads capability enforcement layer</td></tr>
+                <tr><td><strong>Òfún</strong></td><td>Capability permission enum (<code>ReadFiles</code>, <code>Network</code>, etc.)</td></tr>
+                <tr><td><strong>Ọpọ́n</strong></td><td>Bounded memory / heap profile configuration</td></tr>
+                <tr><td><strong>Ẹbọ</strong></td><td>LIFO resource cleanup / dismissal scope</td></tr>
+                <tr><td><strong>Ikin</strong></td><td>Constant pool inside compiled bytecode</td></tr>
+                <tr><td><strong>WitnessLog</strong></td><td>Append-only SHA-256 hash chain of host crossings</td></tr>
+            </table>
+
+            <div class="chapter-nav">
+                <a href="app-c-cheat-sheet.html">← Appendix C: Cheat Sheet</a>
+                <a href="../vol3/index.html">Volume III →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

@@ -9,7 +9,7 @@ use wasmtime::{
     StoreLimits, StoreLimitsBuilder,
 };
 use wasmtime_wasi::p1::{self, WasiP1Ctx};
-use wasmtime_wasi::{DirPerms, FilePerms, WasiCtxBuilder};
+use wasmtime_wasi::{FsPerms, WasiCtxBuilder};
 
 /// Wasmtime-based secure runtime with AOT, Pooling, and Ewo support
 pub struct OmniBox {
@@ -615,14 +615,14 @@ impl OmniBox {
             match cap {
                 Ofun::ReadFiles { root } if root.exists() && root.is_dir() => {
                     builder
-                        .preopened_dir(root, "/", DirPerms::READ, FilePerms::READ)
+                        .preopened_dir(root, "/", FsPerms::ReadOnly)
                         .map_err(|e| {
                             eyre!("Failed to preopen read directory {}: {e}", root.display())
                         })?;
                 }
                 Ofun::WriteFiles { root } if root.exists() && root.is_dir() => {
                     builder
-                        .preopened_dir(root, "/", DirPerms::all(), FilePerms::all())
+                        .preopened_dir(root, "/", FsPerms::ReadWrite)
                         .map_err(|e| {
                             eyre!("Failed to preopen write directory {}: {e}", root.display())
                         })?;

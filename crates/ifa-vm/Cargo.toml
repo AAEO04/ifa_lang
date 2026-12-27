@@ -16,7 +16,7 @@ native = ["ifa-sandbox"]
 std = []
 network = ["ureq"]
 audio = ["rodio"]
-parallel = ["rayon"]
+parallel = []
 sysinfo = ["dep:sysinfo"]
 gpu = ["dep:wgpu"]
 compiler = ["dep:ifa-parser", "dep:ifa-compiler", "dep:ifa-transpiler"]
@@ -56,9 +56,6 @@ base64 = "0.22"
 
 # Network for handlers (optional, blocking)
 ureq = { version = "2.9", optional = true }
-
-# Parallel operations (used internally on primitives)
-rayon = { workspace = true, optional = true }
 
 # Audio for ohun handler (optional)
 rodio = { version = "0.17", optional = true }

@@ -4,6 +4,7 @@
 //! No manual memory management. No unsafe unions. pure Rust.
 
 use crate::gc::{IfaGc, Trace};
+pub use indexmap::IndexMap;
 #[cfg(feature = "serde")]
 use serde::de::Error as DeError;
 #[cfg(feature = "serde")]
@@ -53,7 +54,7 @@ pub enum IfaValue {
     // 2. Heap Objects (Ref-Counted, Shared)
     Str(Box<String>),
     List(IfaGc<Vec<IfaValue>>),
-    Map(IfaGc<HashMap<crate::CompactString, IfaValue>>),
+    Map(IfaGc<IndexMap<crate::CompactString, IfaValue>>),
     Set(Arc<std::collections::HashSet<IfaValue>>),
 
     // 3. Special / VM Objects
@@ -150,6 +151,7 @@ pub enum NativeFutureState {
     Error(String),
 }
 
+#[cfg(feature = "vm")]
 impl NativeFutureState {
     /// Resolve this state if it has completed (`Ready`, `ReadyResource`, or `Error`).
     #[cfg(all(feature = "vm", feature = "serde"))]
@@ -273,12 +275,18 @@ impl IfaValue {
         IfaValue::List(IfaGc::new(items))
     }
 
+    /// Construct a Map from a HashMap (order unspecified; prefer `ordered_map` for deterministic order).
     pub fn map(m: HashMap<String, IfaValue>) -> Self {
-        let mut internal = HashMap::with_capacity(m.len());
+        let mut internal = IndexMap::with_capacity(m.len());
         for (k, v) in m {
             internal.insert(crate::CompactString::new(&k), v);
         }
         IfaValue::Map(IfaGc::new(internal))
+    }
+
+    /// Construct an insertion-ordered Map directly from an `IndexMap`.
+    pub fn ordered_map(m: IndexMap<crate::CompactString, IfaValue>) -> Self {
+        IfaValue::Map(IfaGc::new(m))
     }
 
     #[allow(clippy::mutable_key_type, clippy::arc_with_non_send_sync)]
@@ -708,7 +716,7 @@ enum IfaValueSurrogate {
     Float(f64),
     Str(String),
     List(Vec<IfaValue>),
-    Map(HashMap<String, IfaValue>),
+    Map(Vec<(String, IfaValue)>),
     /// Set is serialized as a Vec to avoid HashSet's non-deterministic ordering
     /// issues with some serialization formats. Order is not preserved, but
     /// correctness is: all elements survive a round-trip.
@@ -734,10 +742,11 @@ impl Serialize for IfaValue {
                 IfaValueSurrogate::List(inner)
             }
             IfaValue::Map(m) => {
-                let mut inner = HashMap::new();
-                for (k, v) in m.borrow().iter() {
-                    inner.insert(k.to_string(), v.clone());
-                }
+                let inner = m
+                    .borrow()
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.clone()))
+                    .collect();
                 IfaValueSurrogate::Map(inner)
             }
             IfaValue::Set(s) => {
@@ -771,7 +780,13 @@ impl<'de> Deserialize<'de> for IfaValue {
             IfaValueSurrogate::Float(f) => IfaValue::Float(f),
             IfaValueSurrogate::Str(s) => IfaValue::str(s),
             IfaValueSurrogate::List(l) => IfaValue::list(l),
-            IfaValueSurrogate::Map(m) => IfaValue::map(m),
+            IfaValueSurrogate::Map(pairs) => {
+                let mut m = IndexMap::with_capacity(pairs.len());
+                for (k, v) in pairs {
+                    m.insert(crate::CompactString::new(&k), v);
+                }
+                IfaValue::ordered_map(m)
+            }
             IfaValueSurrogate::Set(v) => {
                 // Reconstruct the HashSet from the serialized Vec.
                 IfaValue::set(v.into_iter().collect())
@@ -837,9 +852,9 @@ mod layout_tests {
         use std::collections::HashSet;
         use std::collections::hash_map::DefaultHasher;
 
-        let mut map1 = HashMap::new();
+        let mut map1 = IndexMap::new();
         map1.insert(CompactString::new("a"), IfaValue::Int(1));
-        let mut map2 = HashMap::new();
+        let mut map2 = IndexMap::new();
         map2.insert(CompactString::new("a"), IfaValue::Int(1));
 
         let mut set = HashSet::new();
@@ -863,6 +878,22 @@ mod layout_tests {
             s.finish()
         };
         assert_eq!(h1, h2, "structurally equal maps must hash identically");
+    }
+
+    #[test]
+    fn ordered_map_preserves_insertion_order() {
+        let mut m = IndexMap::new();
+        m.insert(CompactString::new("z"), IfaValue::Int(1));
+        m.insert(CompactString::new("a"), IfaValue::Int(2));
+        m.insert(CompactString::new("m"), IfaValue::Int(3));
+        let val = IfaValue::ordered_map(m);
+        if let IfaValue::Map(inner) = val {
+            let inner_ref = inner.borrow();
+            let keys: Vec<&str> = inner_ref.keys().map(|k| k.as_str()).collect();
+            assert_eq!(keys, vec!["z", "a", "m"]);
+        } else {
+            panic!("expected Map");
+        }
     }
 
     #[test]
@@ -1066,6 +1097,14 @@ impl Trace for Vec<IfaValue> {
 }
 
 impl Trace for HashMap<crate::CompactString, IfaValue> {
+    fn trace(&self, cb: crate::gc::TraceCallback) {
+        for v in self.values() {
+            v.trace(cb);
+        }
+    }
+}
+
+impl Trace for IndexMap<crate::CompactString, IfaValue> {
     fn trace(&self, cb: crate::gc::TraceCallback) {
         for v in self.values() {
             v.trace(cb);

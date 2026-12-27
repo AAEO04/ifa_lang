@@ -33,14 +33,14 @@ fn ifa_to_py(py: Python<'_>, val: &IfaValue) -> PyResult<Py<PyAny>> {
         IfaValue::Str(s) => Ok(PyString::new(py, s.as_str()).into_any().unbind()),
         IfaValue::List(items) => {
             let list = PyList::empty(py);
-            for item in items.iter() {
+            for item in items.borrow().iter() {
                 list.append(ifa_to_py(py, item)?)?;
             }
             Ok(list.into_any().unbind())
         }
         IfaValue::Map(map) => {
             let dict = PyDict::new(py);
-            for (k, v) in map.iter() {
+            for (k, v) in map.borrow().iter() {
                 dict.set_item(k.as_str(), ifa_to_py(py, v)?)?;
             }
             Ok(dict.into_any().unbind())

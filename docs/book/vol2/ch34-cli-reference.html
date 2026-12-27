@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>34. CLI Reference — The Ifá-Lang Book</title>
+    <meta name="description" content="Commands and options for the ifa CLI binary.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch34-cli-reference.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>34. CLI Reference</h1>
+                <p class="subtitle">Generated from the live ifa --help and subcommand help output</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <p>
+                Captured directly from the compiled <code>ifa</code> binary (cross-platform normalized).
+            </p>
+            <div class="toc-pills"><a href="#top-level">ifa</a><a href="#cmd-run">ifa run</a><a href="#cmd-bytecode">ifa bytecode</a><a href="#cmd-disasm">ifa disasm</a><a href="#cmd-runb">ifa runb</a><a href="#cmd-build">ifa build</a><a href="#cmd-pack">ifa pack</a><a href="#cmd-pack-verify">ifa pack-verify</a><a href="#cmd-explain">ifa explain</a><a href="#cmd-cert">ifa cert</a><a href="#cmd-flash">ifa flash</a><a href="#cmd-sandbox">ifa sandbox</a><a href="#cmd-oja">ifa oja</a><a href="#cmd-check">ifa check</a><a href="#cmd-verify">ifa verify</a><a href="#cmd-fmt">ifa fmt</a><a href="#cmd-lsp">ifa lsp</a><a href="#cmd-repl">ifa repl</a><a href="#cmd-version">ifa version</a><a href="#cmd-babalawo">ifa babalawo</a><a href="#cmd-doc">ifa doc</a><a href="#cmd-test">ifa test</a><a href="#cmd-deploy">ifa deploy</a><a href="#cmd-debug">ifa debug</a><a href="#cmd-self-update">ifa self-update</a></div>
+
+            <h2 class="section-header" id="top-level">34.1 Top-Level Commands (<code>ifa --help</code>)</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa --help</span></div>
+                <pre><code>Ifá-Lang - The Yoruba Programming Language
+
+Usage: ifa &lt;COMMAND&gt;
+
+Commands:
+  run          Run an Ifá-Lang program
+  bytecode     Compile to bytecode (.ifab)
+  disasm       Disassemble .ifa or .ifab bytecode instructions
+  runb         Run compiled bytecode
+  build        [Experimental, ungoverned] Transpile to Rust native executable (use &#39;ifa pack&#39; for full VM parity &amp; governance)
+  pack         Pack .ifa into a self-contained governed VM executable (runtime + .ifab + baked policy)
+  pack-verify  Inspect or verify an IFAPACK governed executable (verifies signature when --trust-key or IFA_PACK_TRUST_KEY is provided)
+  explain      Explain a Babalawo diagnostic rule code (or list all documented rules)
+  cert         Manage Àṣẹ capability delegation certificates (mint, delegate, verify)
+  flash        Flash to embedded device
+  sandbox      Run in sandbox
+  oja          Package management (Ọjà)
+  check        Check syntax without running
+  verify       Verify a witness log against an .ifa source file (signature + deterministic replay)
+  fmt          Format source code
+  lsp          Start Language Server (LSP)
+  repl         Interactive REPL
+  version      Show version info
+  babalawo     Run the Babalawo linter/type checker
+  doc          Generate documentation
+  test         Run tests (Idanwo)
+  deploy       Zero-Config Deployment scanner
+  debug        Start Debug Adapter (DAP)
+  self-update  Update Ifá-Lang toolchain to the latest version
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+
+            <h2 class="section-header">34.2 Subcommand Reference (24 commands)</h2>
+            <h2 class="section-header" id="cmd-run"><code>ifa run</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa run --help</span></div>
+                <pre><code>Run an Ifá-Lang program
+
+Usage: ifa run [OPTIONS] &lt;FILE&gt; [ARGS]...
+
+Arguments:
+  &lt;FILE&gt;     Path to .ifa source file
+  [ARGS]...  Arguments to pass to the program
+
+Options:
+      --allow-all                    Allow all permissions (insecure)
+      --allow-read &lt;ALLOW_READ&gt;      Allow read access to specific paths
+      --allow-write &lt;ALLOW_WRITE&gt;    Allow write access to specific paths
+      --allow-net &lt;ALLOW_NET&gt;        Allow network access to specific domains
+      --allow-env &lt;ALLOW_ENV&gt;        Allow environment variable access
+      --allow-exec &lt;ALLOW_EXEC&gt;      Allow executing external programs (Ogunda.sise / run)
+      --allow-time                   Allow execution of time functions
+      --allow-crypto                 Allow cryptographic operations (Irete)
+      --allow-random &lt;ALLOW_RANDOM&gt;  Allow random number generation (on by default unless --cert-chain is used) [possible values: true, false]
+      --allow-js                     Allow Polyglot FFI for JavaScript
+      --allow-python                 Allow Polyglot FFI for Python
+      --allow-wasm &lt;ALLOW_WASM&gt;      Allow Wasm/Coop bridge target (e.g. --allow-wasm math.wasm or --allow-wasm *)
+      --sandbox &lt;SANDBOX&gt;            Sandbox mode: wasm (OmniBox WASM sandbox), native (Igbale OS sandbox), none (no sandbox) [default: none]
+      --fuel &lt;FUEL&gt;                  Execution fuel budget (Ẹbọ conserved ticks; halts with FuelExhausted when spent)
+      --quantum &lt;QUANTUM&gt;            Deterministic cooperative scheduler task quantum (ticks per slice)
+      --witness &lt;WITNESS&gt;            Record all crossroads host calls and SHA-256 chain head to a witness file (JSON)
+      --sign-witness                 Sign the recorded witness `chain_head` with Ed25519 (via Irete)
+      --sign-key &lt;SIGN_KEY&gt;          External Ed25519 PKCS#8 private key file to sign the witness (implies --sign-witness)
+      --replay &lt;REPLAY&gt;              Replay a witnessed run from a witness file (bypasses host OduRegistry and verifies chain head)
+      --verify-key &lt;VERIFY_KEY&gt;      Trusted external Ed25519 public key file to verify the witness signature during --replay
+  -h, --help                         Print help
+  -V, --version                      Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-bytecode"><code>ifa bytecode</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa bytecode --help</span></div>
+                <pre><code>Compile to bytecode (.ifab)
+
+Usage: ifa bytecode [OPTIONS] &lt;FILE&gt;
+
+Arguments:
+  &lt;FILE&gt;  Path to .ifa source file
+
+Options:
+  -o, --output &lt;OUTPUT&gt;  Output path
+      --target &lt;TARGET&gt;  Target profile: native (default 64-bit .ifab) or embedded (32-bit MCU bytecode) [default: native]
+  -h, --help             Print help
+  -V, --version          Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-disasm"><code>ifa disasm</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa disasm --help</span></div>
+                <pre><code>Disassemble .ifa or .ifab bytecode instructions
+
+Usage: ifa disasm &lt;FILE&gt;
+
+Arguments:
+  &lt;FILE&gt;  Path to .ifa source or .ifab bytecode file
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-runb"><code>ifa runb</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa runb --help</span></div>
+                <pre><code>Run compiled bytecode
+
+Usage: ifa runb [OPTIONS] &lt;FILE&gt; [ARGS]...
+
+Arguments:
+  &lt;FILE&gt;     Path to .ifab bytecode file
+  [ARGS]...  Arguments to pass to the program
+
+Options:
+  -f, --force                        Bypass Babalawo static analysis check and source file verification
+      --allow-all                    Allow all permissions (insecure)
+      --allow-read &lt;ALLOW_READ&gt;      Allow read access to specific paths
+      --allow-write &lt;ALLOW_WRITE&gt;    Allow write access to specific paths
+      --allow-net &lt;ALLOW_NET&gt;        Allow network access to specific domains
+      --allow-env &lt;ALLOW_ENV&gt;        Allow environment variable access
+      --allow-exec &lt;ALLOW_EXEC&gt;      Allow executing external programs (Ogunda.sise / run)
+      --allow-time                   Allow execution of time functions
+      --allow-crypto                 Allow cryptographic operations (Irete)
+      --allow-random &lt;ALLOW_RANDOM&gt;  Allow random number generation (on by default unless --cert-chain is used) [possible values: true, false]
+      --allow-js                     Allow Polyglot FFI for JavaScript
+      --allow-python                 Allow Polyglot FFI for Python
+      --allow-wasm &lt;ALLOW_WASM&gt;      Allow Wasm/Coop bridge target (e.g. --allow-wasm math.wasm or --allow-wasm *)
+      --fuel &lt;FUEL&gt;                  Execution fuel budget (Ẹbọ conserved ticks; halts with FuelExhausted when spent)
+      --quantum &lt;QUANTUM&gt;            Deterministic cooperative scheduler task quantum (ticks per slice)
+      --witness &lt;WITNESS&gt;            Record all crossroads host calls and SHA-256 chain head to a witness file (JSON)
+      --sign-witness                 Sign the recorded witness `chain_head` with Ed25519 (via Irete)
+      --sign-key &lt;SIGN_KEY&gt;          External Ed25519 PKCS#8 private key file to sign the witness (implies --sign-witness)
+      --replay &lt;REPLAY&gt;              Replay a witnessed run from a witness file (bypasses host OduRegistry and verifies chain head)
+      --verify-key &lt;VERIFY_KEY&gt;      Trusted external Ed25519 public key file to verify the witness signature during --replay
+  -h, --help                         Print help
+  -V, --version                      Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-build"><code>ifa build</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa build --help</span></div>
+                <pre><code>[Experimental, ungoverned] Transpile to Rust native executable (use &#39;ifa pack&#39; for full VM parity &amp; governance)
+
+Usage: ifa build [OPTIONS] &lt;FILE&gt;
+
+Arguments:
+  &lt;FILE&gt;  Path to .ifa source file
+
+Options:
+  -o, --output &lt;OUTPUT&gt;  Output path
+      --target &lt;TARGET&gt;  Target triple (e.g., x86_64-unknown-linux-gnu)
+      --project          Output as reusable Cargo project (instead of building executable)
+      --offline          Run cargo build in offline mode
+  -h, --help             Print help
+  -V, --version          Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-pack"><code>ifa pack</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa pack --help</span></div>
+                <pre><code>Pack .ifa into a self-contained governed VM executable (runtime + .ifab + baked policy)
+
+Usage: ifa pack [OPTIONS] &lt;FILE&gt;
+
+Arguments:
+  &lt;FILE&gt;  Path to .ifa source file
+
+Options:
+  -o, --output &lt;OUTPUT&gt;              Output executable path
+      --allow-all                    Allow all permissions (still capped by ifa.toml if present)
+      --allow-read &lt;ALLOW_READ&gt;      Allow read access to specific paths
+      --allow-write &lt;ALLOW_WRITE&gt;    Allow write access to specific paths
+      --allow-net &lt;ALLOW_NET&gt;        Allow network access to specific domains
+      --allow-env &lt;ALLOW_ENV&gt;        Allow environment variable access
+      --allow-exec &lt;ALLOW_EXEC&gt;      Allow executing external programs (Ogunda.sise / run)
+      --allow-time                   Allow execution of time functions
+      --allow-crypto                 Allow cryptographic operations (Irete)
+      --allow-random &lt;ALLOW_RANDOM&gt;  Allow random number generation (on by default unless --cert-chain is used) [possible values: true, false]
+      --allow-js                     Allow Polyglot FFI for JavaScript
+      --allow-python                 Allow Polyglot FFI for Python
+      --allow-wasm &lt;ALLOW_WASM&gt;      Allow Wasm/Coop bridge target
+      --fuel &lt;FUEL&gt;                  Execution fuel budget (Ẹbọ conserved ticks)
+      --quantum &lt;QUANTUM&gt;            Deterministic cooperative scheduler task quantum (ticks per slice)
+      --sign                         Sign the packed manifest with Ed25519 (verified on startup)
+      --sign-key &lt;SIGN_KEY&gt;          Optional Ed25519 PKCS#8 private key file for signing the packed manifest
+      --emit-pub &lt;EMIT_PUB&gt;          Optional path to write the Ed25519 public key for external verification
+      --cert-chain &lt;CERT_CHAIN&gt;      Optional Àṣẹ capability certificate chain JSON file (attenuated delegation chain)
+      --runtime &lt;RUNTIME&gt;            Optional runtime binary stub to pack onto (defaults to sibling ifa-runner or current executable; enables cross-OS packing)
+  -h, --help                         Print help
+  -V, --version                      Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-pack-verify"><code>ifa pack-verify</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa pack-verify --help</span></div>
+                <pre><code>Inspect or verify an IFAPACK governed executable (verifies signature when --trust-key or IFA_PACK_TRUST_KEY is provided)
+
+Usage: ifa pack-verify [OPTIONS] &lt;FILE&gt;
+
+Arguments:
+  &lt;FILE&gt;  Path to packed executable
+
+Options:
+      --trust-key &lt;TRUST_KEY&gt;  Trusted Ed25519 public key file (or set IFA_PACK_TRUST_KEY); omit to inspect manifest policy
+  -h, --help                   Print help
+  -V, --version                Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-explain"><code>ifa explain</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa explain --help</span></div>
+                <pre><code>Explain a Babalawo diagnostic rule code (or list all documented rules)
+
+Usage: ifa explain [OPTIONS] [CODE]
+
+Arguments:
+  [CODE]  Diagnostic rule code (e.g. EXPLICIT_MOVE_REQUIRED, UNUSED_FUTURE)
+
+Options:
+      --list     List all documented diagnostic rule codes
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-cert"><code>ifa cert</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa cert --help</span></div>
+                <pre><code>Manage Àṣẹ capability delegation certificates (mint, delegate, verify)
+
+Usage: ifa cert &lt;COMMAND&gt;
+
+Commands:
+  keygen    Generate an Ed25519 PKCS#8 private key and raw public key pair
+  mint      Mint a root Àṣẹ capability certificate (writes a 1-element chain JSON)
+  delegate  Delegate an attenuated child Àṣẹ certificate from an existing chain
+  verify    Verify and inspect an Àṣẹ certificate chain JSON file
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-flash"><code>ifa flash</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa flash --help</span></div>
+                <pre><code>Flash to embedded device
+
+Usage: ifa flash [OPTIONS] --target &lt;TARGET&gt; &lt;FILE&gt;
+
+Arguments:
+  &lt;FILE&gt;  Path to .ifa source file
+
+Options:
+      --target &lt;TARGET&gt;  Target device (e.g., esp32, stm32f4)
+      --port &lt;PORT&gt;      Serial port
+  -h, --help             Print help
+  -V, --version          Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-sandbox"><code>ifa sandbox</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa sandbox --help</span></div>
+                <pre><code>Run in sandbox
+
+Usage: ifa sandbox &lt;COMMAND&gt;
+
+Commands:
+  run   Run script in sandbox
+  demo  Demo sandbox features
+  list  List active containers
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-oja"><code>ifa oja</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa oja --help</span></div>
+                <pre><code>Package management (Ọjà)
+
+Usage: ifa oja &lt;COMMAND&gt;
+
+Commands:
+  init     Initialize new project
+  add      Add dependency
+  remove   Remove dependency
+  build    Build project
+  run      Run project
+  test     Run tests
+  install  Install dependencies
+  list     List dependencies
+  update   Update dependencies (re-resolve and regenerate oja.lock)
+  tree     Show full dependency tree
+  search   Search registry for packages
+  audit    Audit installed dependencies for vulnerabilities
+  sign     Sign `oja.lock` packages with an Ed25519 key
+  upgrade  Upgrade Ifá-Lang CLI to latest version
+  publish  Publish package to registry (Git Tag)
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-check"><code>ifa check</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa check --help</span></div>
+                <pre><code>Check syntax without running
+
+Usage: ifa check [OPTIONS] &lt;FILE&gt;
+
+Arguments:
+  &lt;FILE&gt;
+          Path to .ifa source file
+
+Options:
+      --target &lt;TARGET&gt;
+          Target tier used to pick diagnostic severity
+          
+          `native` (default) warns about undeclared capabilities because the runtime still fails closed. `embedded` errors instead: there is no runtime check on that tier, so an undeclared capability is a build defect.
+          
+          [default: native]
+          [possible values: native, embedded]
+
+      --effects
+          Print inferred static capability/effect manifest
+
+  -h, --help
+          Print help (see a summary with &#39;-h&#39;)
+
+  -V, --version
+          Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-verify"><code>ifa verify</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa verify --help</span></div>
+                <pre><code>Verify a witness log against an .ifa source file (signature + deterministic replay)
+
+Usage: ifa verify [OPTIONS] &lt;WITNESS&gt; &lt;FILE&gt;
+
+Arguments:
+  &lt;WITNESS&gt;  Path to witness JSON file
+  &lt;FILE&gt;     Path to .ifa source file
+
+Options:
+      --verify-key &lt;VERIFY_KEY&gt;  Trusted external Ed25519 public key file (DER)
+  -h, --help                     Print help
+  -V, --version                  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-fmt"><code>ifa fmt</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa fmt --help</span></div>
+                <pre><code>Format source code
+
+Usage: ifa fmt [OPTIONS] &lt;FILE&gt;
+
+Arguments:
+  &lt;FILE&gt;  Path to .ifa source file
+
+Options:
+      --check     Check only, don&#39;t modify
+      --unstable  Acknowledge that the formatter is not yet release-stable
+  -h, --help      Print help
+  -V, --version   Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-lsp"><code>ifa lsp</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa lsp --help</span></div>
+                <pre><code>Start Language Server (LSP)
+
+Usage: ifa lsp
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-repl"><code>ifa repl</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa repl --help</span></div>
+                <pre><code>Interactive REPL
+
+Usage: ifa repl
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-version"><code>ifa version</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa version --help</span></div>
+                <pre><code>Show version info
+
+Usage: ifa version
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-babalawo"><code>ifa babalawo</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa babalawo --help</span></div>
+                <pre><code>Run the Babalawo linter/type checker
+
+Usage: ifa babalawo [OPTIONS] &lt;PATH&gt;
+
+Arguments:
+  &lt;PATH&gt;  Path to .ifa file or directory
+
+Options:
+      --strict           Strict mode (warnings become errors)
+      --format &lt;FORMAT&gt;  Output format: minimal, compact, json, verbose [default: minimal]
+      --fast             Fast mode (skip proverbs/wisdom for performance)
+      --taboo &lt;TABOOS&gt;   Custom taboos to enforce (e.g., frontend:db)
+  -h, --help             Print help
+  -V, --version          Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-doc"><code>ifa doc</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa doc --help</span></div>
+                <pre><code>Generate documentation
+
+Usage: ifa doc [OPTIONS] &lt;INPUT&gt;
+
+Arguments:
+  &lt;INPUT&gt;  Input directory containing .ifa files
+
+Options:
+  -o, --output &lt;OUTPUT&gt;  Output directory for HTML docs [default: docs]
+  -h, --help             Print help
+  -V, --version          Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-test"><code>ifa test</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa test --help</span></div>
+                <pre><code>Run tests (Idanwo)
+
+Usage: ifa test [OPTIONS] [PATH]
+
+Arguments:
+  [PATH]  Path to test file or directory
+
+Options:
+  -v, --verbose   Verbose output
+      --coverage  Collect and report line execution coverage
+  -h, --help      Print help
+  -V, --version   Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-deploy"><code>ifa deploy</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa deploy --help</span></div>
+                <pre><code>Zero-Config Deployment scanner
+
+Usage: ifa deploy [PATH]
+
+Arguments:
+  [PATH]  Project directory [default: .]
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-debug"><code>ifa debug</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa debug --help</span></div>
+                <pre><code>Start Debug Adapter (DAP)
+
+Usage: ifa debug [OPTIONS]
+
+Options:
+      --file &lt;FILE&gt;  File to debug
+  -h, --help         Print help
+  -V, --version      Print version</code></pre>
+            </div>
+            <h2 class="section-header" id="cmd-self-update"><code>ifa self-update</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa self-update --help</span></div>
+                <pre><code>Update Ifá-Lang toolchain to the latest version
+
+Usage: ifa self-update
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
+
+            <p class="source">Source: crates/ifa-cli/src/main.rs</p>
+
+            <div class="chapter-nav">
+                <a href="ch33-diagnostics.html">← 33. Diagnostic Index</a>
+                <a href="ch35-bytecode-opcodes.html">35. Bytecode & Opcodes →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

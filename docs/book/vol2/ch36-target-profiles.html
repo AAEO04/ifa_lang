@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>36. Target Profiles &amp; Capabilities — The Ifá-Lang Book</title>
+    <meta name="description" content="Bytecode target profiles, the embedded instruction set, capabilities, and cargo feature flags.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .maturity.experimental { color: var(--amber); border-color: var(--amber); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+        .banner { border-left: 3px solid var(--green); background: var(--bg-code); padding: 0.75rem 1rem; margin: 1rem 0; font-size: 0.85rem; }
+        .diag-card { border: 1px solid var(--border); padding: 0.8rem 1rem; margin: 1rem 0; }
+        .diag-card h3 { margin: 0 0 0.3rem 0; color: var(--amber); font-size: 0.95rem; }
+        .toc-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+        .toc-pills a { font-size: 0.78rem; padding: 0.2rem 0.55rem; border: 1px solid var(--border); color: var(--green); text-decoration: none; border-radius: 4px; }
+        .toc-pills a:hover { border-color: var(--green); }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch36-target-profiles.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>36. Target Profiles &amp; Capabilities</h1>
+                <p class="subtitle">Profiles, EmbeddedOpCode, Ofun capabilities and feature flags</p>
+            </header>
+
+            <div class="banner">
+                <strong>Generated from source.</strong> Verified by <code>cargo test -p ifa-cli --test vol2_reference</code>.
+            </div>
+
+            <h2 class="section-header" id="profiles">36.1 Bytecode Target Profiles</h2>
+            <p>
+                A <code>TargetProfile</code> decides operand widths and which instructions a build
+                accepts. <code>OpCode::operand_bytes_for_profile</code> and
+                <code>OpCode::is_supported_on</code> are the two switches keyed on it.
+            </p>
+            <table class="field-table" data-no-switch>
+                <tr><th>Profile</th><th>Value representation</th><th>Instruction set</th></tr>
+                <tr><td><code>Native64</code></td><td><code>i64, f64</code></td><td>full opcode set — every byte <code>OpCode::from_u8</code> accepts</td></tr>
+<tr><td><code>Embedded32</code></td><td><code>i32, f32</code></td><td>the <code>EmbeddedOpCode</code> subset, with no dynamic allocation</td></tr>
+
+            </table>
+            <p class="source">Source: crates/ifa-bytecode/src/lib.rs (TargetProfile, operand_bytes_for_profile, is_supported_on)</p>
+
+            <h2 class="section-header" id="embedded">36.2 The Embedded Instruction Set</h2>
+            <p>
+                Embedded images carry their own container — magic <code>IFAE</code>, version
+                <code>1</code>, header <code>12</code> bytes — and a
+                reduced opcode subset (39 of the 106 full opcodes).
+                Peripherals are gated by an <code>EmbeddedGrant</code> bitmask rather than by
+                process capabilities.
+            </p>
+            <table class="field-table" data-no-switch>
+                <tr><th>Byte</th><th>Mnemonic</th></tr>
+                <tr><td><code>0x02</code></td><td><code>Pop</code></td></tr>
+<tr><td><code>0x03</code></td><td><code>Dup</code></td></tr>
+<tr><td><code>0x05</code></td><td><code>PushNull</code></td></tr>
+<tr><td><code>0x06</code></td><td><code>PushTrue</code></td></tr>
+<tr><td><code>0x07</code></td><td><code>PushFalse</code></td></tr>
+<tr><td><code>0x08</code></td><td><code>PushInt</code></td></tr>
+<tr><td><code>0x09</code></td><td><code>PushFloat</code></td></tr>
+<tr><td><code>0x0A</code></td><td><code>PushStr</code></td></tr>
+<tr><td><code>0x10</code></td><td><code>Load8</code></td></tr>
+<tr><td><code>0x11</code></td><td><code>Load16</code></td></tr>
+<tr><td><code>0x12</code></td><td><code>Deref</code></td></tr>
+<tr><td><code>0x14</code></td><td><code>Store8</code></td></tr>
+<tr><td><code>0x15</code></td><td><code>Store16</code></td></tr>
+<tr><td><code>0x16</code></td><td><code>StoreDeref</code></td></tr>
+<tr><td><code>0x18</code></td><td><code>LoadLocal</code></td></tr>
+<tr><td><code>0x19</code></td><td><code>StoreLocal</code></td></tr>
+<tr><td><code>0x1C</code></td><td><code>Ref</code></td></tr>
+<tr><td><code>0x20</code></td><td><code>Add</code></td></tr>
+<tr><td><code>0x21</code></td><td><code>Sub</code></td></tr>
+<tr><td><code>0x22</code></td><td><code>Mul</code></td></tr>
+<tr><td><code>0x23</code></td><td><code>Div</code></td></tr>
+<tr><td><code>0x24</code></td><td><code>Mod</code></td></tr>
+<tr><td><code>0x25</code></td><td><code>Neg</code></td></tr>
+<tr><td><code>0x33</code></td><td><code>Not</code></td></tr>
+<tr><td><code>0x40</code></td><td><code>Eq</code></td></tr>
+<tr><td><code>0x41</code></td><td><code>Ne</code></td></tr>
+<tr><td><code>0x42</code></td><td><code>Lt</code></td></tr>
+<tr><td><code>0x43</code></td><td><code>Le</code></td></tr>
+<tr><td><code>0x44</code></td><td><code>Gt</code></td></tr>
+<tr><td><code>0x45</code></td><td><code>Ge</code></td></tr>
+<tr><td><code>0x50</code></td><td><code>Jump</code></td></tr>
+<tr><td><code>0x51</code></td><td><code>JumpIfTrue</code></td></tr>
+<tr><td><code>0x52</code></td><td><code>JumpIfFalse</code></td></tr>
+<tr><td><code>0x53</code></td><td><code>Call</code></td></tr>
+<tr><td><code>0x54</code></td><td><code>Return</code></td></tr>
+<tr><td><code>0x55</code></td><td><code>Halt</code></td></tr>
+<tr><td><code>0x56</code></td><td><code>Yield</code></td></tr>
+<tr><td><code>0x80</code></td><td><code>Print</code></td></tr>
+<tr><td><code>0x81</code></td><td><code>PrintRaw</code></td></tr>
+
+            </table>
+            <table class="field-table" data-no-switch>
+                <tr><th>Grant</th><th>Bits</th><th>Meaning</th></tr>
+                <tr><td><code>EmbeddedGrant::NONE</code></td><td><code>0x00</code></td><td>No peripheral MMIO access</td></tr>
+<tr><td><code>EmbeddedGrant::GPIO</code></td><td><code>0x01</code></td><td>GPIO port registers</td></tr>
+<tr><td><code>EmbeddedGrant::UART</code></td><td><code>0x02</code></td><td>UART / serial registers</td></tr>
+<tr><td><code>EmbeddedGrant::TIMER</code></td><td><code>0x04</code></td><td>Hardware timer registers</td></tr>
+<tr><td><code>EmbeddedGrant::SAFE_PERIPHERALS</code></td><td><code>0x07</code></td><td><code>GPIO | UART | TIMER</code> — excludes DMA and Flash erase/program</td></tr>
+<tr><td><code>EmbeddedGrant::RAW_ALL</code></td><td><code>0x80</code></td><td>Unrestricted raw MMIO across the entire peripheral window</td></tr>
+
+            </table>
+            <p class="source">Source: crates/ifa-bytecode/src/embedded.rs</p>
+
+            <h2 class="section-header" id="capabilities">36.3 Capabilities (<code>Ofun</code>)</h2>
+            <p>
+                Every governed operation requires an <code>Ofun</code>. The
+                <em>family</em> column is the stable spelling used by
+                <code>ifa.toml</code> <code>[capabilities]</code> and by Babalawo diagnostics;
+                <code>CapabilitySet</code> checks grants against requirements, records violations,
+                and intersects CLI grants with the manifest ceiling so neither side can exceed the
+                other. Its 16×16 <code>OduGrid</code> is an O(1) L1 pre-filter in front of the
+                parameterized L2 check.
+            </p>
+            <table class="field-table" data-no-switch>
+                <tr><th>Variant</th><th>Payload</th><th>Family</th></tr>
+                <tr><td><code>All</code></td><td><code></code></td><td><code>all</code></td></tr>
+<tr><td><code>ReadFiles</code></td><td><code>{ root: PathBuf }</code></td><td><code>read</code></td></tr>
+<tr><td><code>WriteFiles</code></td><td><code>{ root: PathBuf }</code></td><td><code>write</code></td></tr>
+<tr><td><code>Network</code></td><td><code>{ domains: Vec<String> }</code></td><td><code>network</code></td></tr>
+<tr><td><code>Execute</code></td><td><code>{ programs: Vec<String> }</code></td><td><code>exec</code></td></tr>
+<tr><td><code>Environment</code></td><td><code>{ keys: Vec<String> }</code></td><td><code>env</code></td></tr>
+<tr><td><code>Time</code></td><td><code></code></td><td><code>time</code></td></tr>
+<tr><td><code>Random</code></td><td><code></code></td><td><code>random</code></td></tr>
+<tr><td><code>Stdio</code></td><td><code></code></td><td><code>stdio</code></td></tr>
+<tr><td><code>Crypto</code></td><td><code></code></td><td><code>crypto</code></td></tr>
+<tr><td><code>Bridge</code></td><td><code>{ language: String, target: String }</code></td><td><code>bridge</code></td></tr>
+
+            </table>
+            <p>
+                The CLI side of the same model: <code>--allow-all</code>, <code>--allow-read</code>, <code>--allow-write</code>, <code>--allow-net</code>, <code>--allow-env</code>, <code>--allow-exec</code>, <code>--allow-time</code>, <code>--allow-crypto</code>, <code>--allow-random</code>, <code>--allow-js</code>, <code>--allow-python</code>, <code>--allow-wasm</code>.
+                <code>--allow-all</code> grants <code>Ofun::All</code> but is still capped by
+                <code>ifa.toml</code>.
+            </p>
+            <p class="source">Source: crates/ifa-types/src/capability.rs; crates/ifa-sandbox/src/lib.rs</p>
+
+            <h2 class="section-header" id="features">36.4 Cargo Feature Flags</h2>
+            <p>
+                Features are per-crate and additive; the <em>Default</em> column marks what a plain
+                <code>cargo build</code> turns on.
+            </p>
+            <h3><code>ifa-vm</code></h3>
+            <table class="field-table" data-no-switch>
+                <tr><th>Feature</th><th>Enables</th><th>Default</th></tr>
+                <tr><td><code>native</code></td><td><code>[&quot;ifa-sandbox&quot;]</code></td><td>default</td></tr>
+<tr><td><code>std</code></td><td><code>[]</code></td><td></td></tr>
+<tr><td><code>network</code></td><td><code>[&quot;ureq&quot;]</code></td><td></td></tr>
+<tr><td><code>audio</code></td><td><code>[&quot;rodio&quot;]</code></td><td></td></tr>
+<tr><td><code>parallel</code></td><td><code>[]</code></td><td>default</td></tr>
+<tr><td><code>sysinfo</code></td><td><code>[&quot;dep:sysinfo&quot;]</code></td><td>default</td></tr>
+<tr><td><code>gpu</code></td><td><code>[&quot;dep:wgpu&quot;]</code></td><td></td></tr>
+<tr><td><code>compiler</code></td><td><code>[&quot;dep:ifa-parser&quot;, &quot;dep:ifa-compiler&quot;, &quot;dep:ifa-transpiler&quot;]</code></td><td>default</td></tr>
+
+            </table>
+            <h3><code>ifa-std</code></h3>
+            <table class="field-table" data-no-switch>
+                <tr><th>Feature</th><th>Enables</th><th>Default</th></tr>
+                <tr><td><code>full</code></td><td><code>[&quot;default&quot;, &quot;network&quot;, &quot;database&quot;, &quot;tui&quot;, &quot;async_runtime&quot;, &quot;crypto&quot;, &quot;parallel&quot;, &quot;gpu_native&quot;, &quot;persistence&quot;, &quot;kernel&quot;, &quot;sysinfo&quot;, &quot;audio&quot;, &quot;html&quot;]</code></td><td></td></tr>
+<tr><td><code>wasm_ffi</code></td><td><code>[&quot;dep:ifa-sandbox&quot;]</code></td><td></td></tr>
+<tr><td><code>dashmap</code></td><td><code>[&quot;ifa-types/dashmap&quot;, &quot;dep:dashmap&quot;]</code></td><td>default</td></tr>
+<tr><td><code>network</code></td><td><code>[&quot;tokio&quot;, &quot;reqwest&quot;]</code></td><td>default</td></tr>
+<tr><td><code>database</code></td><td><code>[&quot;dep:rusqlite&quot;]</code></td><td>default</td></tr>
+<tr><td><code>tui</code></td><td><code>[&quot;dep:crossterm&quot;, &quot;dep:ratatui&quot;]</code></td><td></td></tr>
+<tr><td><code>async_runtime</code></td><td><code>[&quot;tokio&quot;]</code></td><td></td></tr>
+<tr><td><code>crypto</code></td><td><code>[&quot;ring&quot;]</code></td><td>default</td></tr>
+<tr><td><code>parallel</code></td><td><code>[&quot;ifa-vm/parallel&quot;, &quot;ifa-infra/parallel&quot;]</code></td><td>default</td></tr>
+<tr><td><code>gpu</code></td><td><code>[&quot;ifa-infra/gpu&quot;, &quot;dep:wgpu&quot;, &quot;dep:bytemuck&quot;, &quot;dep:pollster&quot;]</code></td><td></td></tr>
+<tr><td><code>gpu_native</code></td><td><code>[&quot;gpu&quot;, &quot;ifa-infra/gpu_native&quot;]</code></td><td></td></tr>
+<tr><td><code>persistence</code></td><td><code>[&quot;tokio/fs&quot;, &quot;tokio/io-util&quot;, &quot;ifa-infra/persistence&quot;]</code></td><td></td></tr>
+<tr><td><code>kernel</code></td><td><code>[&quot;ifa-infra/kernel&quot;]</code></td><td></td></tr>
+<tr><td><code>sysinfo</code></td><td><code>[&quot;ifa-infra/sysinfo&quot;]</code></td><td></td></tr>
+<tr><td><code>audio</code></td><td><code>[&quot;dep:rodio&quot;]</code></td><td></td></tr>
+<tr><td><code>html</code></td><td><code>[&quot;dep:tl&quot;]</code></td><td></td></tr>
+<tr><td><code>wasm</code></td><td><code>[]</code></td><td></td></tr>
+<tr><td><code>wgpu</code></td><td><code>[&quot;dep:wgpu&quot;]</code></td><td></td></tr>
+<tr><td><code>bytemuck</code></td><td><code>[&quot;dep:bytemuck&quot;]</code></td><td></td></tr>
+
+            </table>
+            <h3><code>ifa-cli</code></h3>
+            <table class="field-table" data-no-switch>
+                <tr><th>Feature</th><th>Enables</th><th>Default</th></tr>
+                <tr><td><code>full</code></td><td><code>[</code></td><td>default</td></tr>
+<tr><td><code>minimal</code></td><td><code>[</code></td><td></td></tr>
+
+            </table>
+            <h3><code>ifa-embedded</code></h3>
+            <table class="field-table" data-no-switch>
+                <tr><th>Feature</th><th>Enables</th><th>Default</th></tr>
+                <tr><td><code>alloc</code></td><td><code>[&quot;ifa-types/alloc&quot;]</code></td><td></td></tr>
+<tr><td><code>iot</code></td><td><code>[&quot;alloc&quot;, &quot;dep:serde&quot;, &quot;dep:serde_json&quot;, &quot;dep:log&quot;]</code></td><td></td></tr>
+<tr><td><code>storage</code></td><td><code>[&quot;alloc&quot;, &quot;dep:bincode&quot;, &quot;dep:serde&quot;]</code></td><td></td></tr>
+<tr><td><code>esp32</code></td><td><code>[]</code></td><td></td></tr>
+<tr><td><code>stm32</code></td><td><code>[]</code></td><td></td></tr>
+<tr><td><code>rp2040</code></td><td><code>[]</code></td><td></td></tr>
+<tr><td><code>force_64bit</code></td><td><code>[] # Evaluate as i64 even on 32-bit (software emulation)</code></td><td></td></tr>
+
+            </table>
+
+            <p class="source">Source: crates/*/Cargo.toml [features]</p>
+
+            <div class="chapter-nav">
+                <a href="ch35-bytecode-opcodes.html">← 35. Bytecode & Opcodes</a>
+                <a href="app-a-env-config.html">Appendix A: Env & Config →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>
