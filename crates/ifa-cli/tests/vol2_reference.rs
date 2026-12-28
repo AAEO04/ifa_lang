@@ -2,7 +2,7 @@
 //!
 //! Generates and verifies `docs/book/vol2/*.html` directly from crate sources:
 //! - `crates/ifa-parser/src/grammar.pest` (keywords, operators, sectioned grammar)
-//! - `ifa_types::odu_metadata::ODU_METHODS` (16 Odù + hardware domains)
+//! - `ifa_types::odu_metadata::ODU_METHODS` (16 canonical Odù domains)
 //! - `ifa_babalawo::diagnose::all_rule_docs()` + `explain_rule()` (diagnostic index)
 //! - `ifa_bytecode::OpCode` (opcodes + stack effects)
 //! - `ifa_bytecode::TargetProfile` + `ifa_bytecode::embedded` (profiles & EmbeddedOpCode)
@@ -20,6 +20,7 @@ use ifa_bytecode::embedded::{
     EMBEDDED_HEADER_LEN, EMBEDDED_MAGIC, EMBEDDED_VERSION, EmbeddedGrant, EmbeddedOpCode,
 };
 use ifa_types::capability::Ofun;
+use ifa_types::domain::OduDomain;
 use ifa_types::odu_metadata::{ODU_METHODS, effect_bits, method_effect_mask_by_id};
 use std::collections::BTreeMap;
 use std::fs;
@@ -56,13 +57,12 @@ fn assert_documented_in_crates(literal: &str) {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, needle, found);
-            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
-                if let Ok(text) = fs::read_to_string(&path) {
-                    if text.contains(needle) {
-                        *found = true;
-                        return;
-                    }
-                }
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs")
+                && let Ok(text) = fs::read_to_string(&path)
+                && text.contains(needle)
+            {
+                *found = true;
+                return;
             }
         }
     }
@@ -157,7 +157,10 @@ fn fixture_snippet(fixture: &str, note: &str) -> String {
         .lines()
         .filter_map(|l| l.trim().strip_prefix("# expect:").map(|s| s.trim()))
         .collect();
-    assert!(!expected.is_empty(), "{rel} must carry # expect: directives");
+    assert!(
+        !expected.is_empty(),
+        "{rel} must carry # expect: directives"
+    );
     assert_eq!(
         expected.join("\n"),
         stdout,
@@ -180,6 +183,7 @@ fn fixture_snippet(fixture: &str, note: &str) -> String {
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_page(
     title: &str,
     description: &str,
@@ -259,7 +263,7 @@ fn render_page(
             </div>
 
             <footer class="book-meta">
-                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v{bytecode_version}</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
             </footer>
         </div>
     </div>
@@ -275,6 +279,7 @@ fn render_page(
         terminal_title = escape_html(terminal_title),
         heading = escape_html(heading),
         subtitle = escape_html(subtitle),
+        bytecode_version = ifa_bytecode::format::VERSION,
     )
 }
 
@@ -596,6 +601,83 @@ fn format_effect_mask(mask: u16) -> String {
     }
 }
 
+fn odu_domain_summary(domain: OduDomain) -> (&'static str, &'static str) {
+    match domain {
+        OduDomain::Ogbe => (
+            "System / Lifecycle",
+            "Pure metadata for `bere`/`args`; `env`/`cwd` require `--allow-env` / `--allow-read`.",
+        ),
+        OduDomain::Oyeku => (
+            "Exit / Sleep",
+            "Process lifecycle and timed sleep (`TIME | BLOCKING`); no file or network capability required.",
+        ),
+        OduDomain::Iwori => (
+            "Time / DateTime",
+            "Clock and timestamp queries (`TIME`); no file or network capability required.",
+        ),
+        OduDomain::Odi => (
+            "Files / Filesystem I/O",
+            "File reads require `--allow-read`, writes/deletes require `--allow-write`; path helpers are pure.",
+        ),
+        OduDomain::Irosu => (
+            "Console / Stdio",
+            "Terminal output and input (`Stdio`); enabled by default on the CLI.",
+        ),
+        OduDomain::Owonrin => (
+            "Random / UUID",
+            "Random numbers, shuffling, and UUIDs (`Random`, `--allow-random`).",
+        ),
+        OduDomain::Obara => (
+            "Math / BigInt (Add, Mul)",
+            "Pure arithmetic, trigonometry, and BigInt math; no host capability required.",
+        ),
+        OduDomain::Okanran => (
+            "Errors / Assertions",
+            "Pure runtime checks, assertions, and error throwing; no host capability required.",
+        ),
+        OduDomain::Ogunda => (
+            "Collections / Process",
+            "List and map operations are pure; subprocesses (`sise`, `bere`) require `--allow-execute`.",
+        ),
+        OduDomain::Osa => (
+            "Concurrency / Actors",
+            "Async tasks, channels, locks, and isolated actors (`SPAWN | TIME | BLOCKING`).",
+        ),
+        OduDomain::Ika => (
+            "Strings / JSON / Regex",
+            "Pure string, JSON, CSV, regex, and rope operations; no host capability required.",
+        ),
+        OduDomain::Oturupon => (
+            "Math (Sub, Div)",
+            "Pure checked and decimal subtraction, division, and remainder operations; no host capability required.",
+        ),
+        OduDomain::Otura => (
+            "Networking / HTTP",
+            "HTTP requests and sockets require `--allow-network` (`Ofun::Network`).",
+        ),
+        OduDomain::Irete => (
+            "Cryptography / Compression",
+            "Hashing, AEAD encryption, Ed25519 signing, and KDF (`--allow-crypto`).",
+        ),
+        OduDomain::Ose => (
+            "Graphics / TUI",
+            "Terminal UI rendering and input (`UI`); requires `--features tui`.",
+        ),
+        OduDomain::Ofun => (
+            "Capabilities / Reflection",
+            "Runtime type reflection and capability inspection (`CAPABILITY`).",
+        ),
+        OduDomain::Coop => (
+            "Wasm FFI Bridge",
+            "External Wasm module loading and calls (`Bridge` / `--allow-bridge`).",
+        ),
+        OduDomain::Opele => (
+            "Reserved: Compound Odù",
+            "Reserved pseudo-domain; no dispatch surface.",
+        ),
+    }
+}
+
 fn build_ch30_stdlib_odu() -> String {
     let mut pills = String::new();
     let mut sections = String::new();
@@ -605,6 +687,7 @@ fn build_ch30_stdlib_odu() -> String {
         total_methods += methods.len();
         let name = format!("{domain:?}");
         let id = slugify(&name);
+        let (english_alias, cap_note) = odu_domain_summary(*domain);
         pills.push_str(&format!(r##"<a href="#{id}">{name}</a>"##));
 
         let mut rows = String::new();
@@ -627,14 +710,26 @@ fn build_ch30_stdlib_odu() -> String {
                 aliases
             ));
         }
+        let domain_link = if domain.binary().is_some() {
+            format!(r#" · <a href="../../domains/{id}.html">Domain guide →</a>"#)
+        } else {
+            String::new()
+        };
+        let bin_prefix = match domain.binary() {
+            Some(bits) => format!("<code>{bits:04b}</code> "),
+            None => String::new(),
+        };
         sections.push_str(&format!(
-            r#"            <h2 class="section-header" id="{id}">{name} ({} methods)</h2>
+            r#"            <h2 class="section-header" id="{id}">{bin_prefix}{name} — {} ({} methods)</h2>
+            <p class="source">{}{domain_link}</p>
             <table class="field-table" data-no-switch>
                 <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
                 {rows}
             </table>
 "#,
-            methods.len()
+            escape_html(english_alias),
+            methods.len(),
+            escape_html(cap_note),
         ));
     }
 
@@ -680,6 +775,14 @@ fn build_ch31_builtins_and_types() -> String {
 
     let body = format!(
         r#"            <h2 class="section-header" id="ifavalue">31.1 Runtime Value Variants (<code>IfaValue</code>)</h2>
+            <p>
+                Every <code>IfaValue</code> fits within <strong>16 bytes</strong> on 64-bit targets
+                (enforced by <code>ifa_value_stays_within_16_bytes_on_64_bit</code>:
+                <code>size_of::&lt;IfaValue&gt;() &lt;= 16</code>). Heap and VM variants (<code>Str</code>,
+                <code>List</code>, <code>Map</code>, <code>Closure</code>, <code>Actor</code>, <code>Resource</code>)
+                are pointer-wrapped (<code>Box</code>, <code>IfaGc</code>, or <code>Arc</code>) so stack slots
+                stay fixed at 16 bytes.
+            </p>
             <table class="field-table" data-no-switch>
                 <tr><th>Variant</th><th>Backing Representation</th><th>Notes</th></tr>
                 <tr><td><code>Int(i64)</code></td><td>64-bit signed integer</td><td>Checked/wrapping arithmetic in VM</td></tr>
@@ -906,6 +1009,7 @@ fn build_ch34_cli_reference() -> String {
         "oja",
         "check",
         "verify",
+        "witness-diff",
         "fmt",
         "lsp",
         "repl",
@@ -934,10 +1038,10 @@ fn build_ch34_cli_reference() -> String {
         }
         match line.strip_prefix("  ") {
             Some(rest) if !rest.starts_with(' ') => {
-                if let Some(name) = rest.split_whitespace().next() {
-                    if name != "help" {
-                        listed.push(name);
-                    }
+                if let Some(name) = rest.split_whitespace().next()
+                    && name != "help"
+                {
+                    listed.push(name);
                 }
             }
             _ => break,
@@ -1046,7 +1150,10 @@ fn build_ch35_bytecode_opcodes() -> String {
         "Every opcode byte, mnemonic, and stack effect in ifa-bytecode",
         &body,
         Some(("ch34-cli-reference.html", "34. CLI Reference")),
-        Some(("ch36-target-profiles.html", "36. Target Profiles & Capabilities")),
+        Some((
+            "ch36-target-profiles.html",
+            "36. Target Profiles & Capabilities",
+        )),
     )
 }
 
@@ -1201,7 +1308,9 @@ fn build_ch36_target_profiles() -> String {
     );
     for (name, _) in &profile_variants {
         assert!(
-            profile_docs.iter().any(|(p, _, _)| profile_name(*p) == *name),
+            profile_docs
+                .iter()
+                .any(|(p, _, _)| profile_name(*p) == *name),
             "TargetProfile variant `{name}` is undocumented in chapter 36"
         );
     }
@@ -1216,9 +1325,7 @@ fn build_ch36_target_profiles() -> String {
 
     // --- 36.2 embedded instruction set --------------------------------------
     let embedded_ops: Vec<(u8, String)> = (0u8..=255)
-        .filter_map(|b| {
-            EmbeddedOpCode::from_byte(b).map(|op| (b, format!("{op:?}")))
-        })
+        .filter_map(|b| EmbeddedOpCode::from_byte(b).map(|op| (b, format!("{op:?}"))))
         .collect();
     assert!(
         !embedded_ops.is_empty(),
@@ -1269,7 +1376,7 @@ fn build_ch36_target_profiles() -> String {
     let run_help = run_ifa_help(&["run", "--help"]);
     let allow_flags: Vec<&str> = run_help
         .lines()
-        .filter_map(|l| l.trim().split_whitespace().next())
+        .filter_map(|l| l.split_whitespace().next())
         .filter(|t| t.starts_with("--allow-"))
         .collect();
     assert!(
@@ -1285,10 +1392,7 @@ fn build_ch36_target_profiles() -> String {
     // --- 36.4 cargo feature flags -------------------------------------------
     let mut feature_sections = String::new();
     for crate_name in ["ifa-vm", "ifa-std", "ifa-cli", "ifa-embedded"] {
-        let path = root
-            .join("crates")
-            .join(crate_name)
-            .join("Cargo.toml");
+        let path = root.join("crates").join(crate_name).join("Cargo.toml");
         let text = fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("{} Cargo.toml must be readable: {e}", crate_name));
         let features = cargo_features(&text);
@@ -1378,7 +1482,9 @@ fn build_ch36_target_profiles() -> String {
         header_len = EMBEDDED_HEADER_LEN,
         embedded_count = embedded_ops.len(),
         full_count = {
-            (0u8..=255).filter(|b| OpCode::from_u8(*b).is_some()).count()
+            (0u8..=255)
+                .filter(|b| OpCode::from_u8(*b).is_some())
+                .count()
         },
         profile_rows = profile_rows,
         embedded_rows = embedded_rows,
@@ -1444,7 +1550,10 @@ fn build_appendices() -> Vec<(&'static str, String)> {
                 <li><code>Iwe.toml</code> — legacy spelling still accepted by the manifest walk.</li>
             </ul>
             <p class="source">Sources: crates/ifa-cli/src/main.rs (manifest walk); crates/ifa-babalawo/src/capability_check.rs</p>"#,
-        Some(("ch36-target-profiles.html", "36. Target Profiles & Capabilities")),
+        Some((
+            "ch36-target-profiles.html",
+            "36. Target Profiles & Capabilities",
+        )),
         Some(("app-b-project-layout.html", "Appendix B: Project Layout")),
     );
 

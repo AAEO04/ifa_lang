@@ -1,0 +1,12 @@
+# expect: assertions-ok
+# Book: Vol I, Ch 27 — combining Okanran assertions and tenumo invariants.
+ese divide_safe(a, b) {
+    tenumo b != 0, "divisor must be non-zero";
+    pada a / b;
+}
+
+Okanran.dogba(divide_safe(20, 4), 5);
+Okanran.yato(divide_safe(20, 4), 4);
+Okanran.beko(false, "unreachable failure");
+Okanran.ko_si("value", "must not be null");
+Irosu.fo("assertions-ok");

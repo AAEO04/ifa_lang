@@ -1,0 +1,7 @@
+# expect: count=0
+# expect: log_ok=true
+# Book: Vol IV, Ch 51 — CLI arguments (Ogbe.ariyanji) and structured logging.
+ayanmo args = Ogbe.ariyanji();
+Irosu.fo("count=" + Ogunda.iwon(args));
+Irosu.iroyin("starting cli task");
+Irosu.fo("log_ok=true");

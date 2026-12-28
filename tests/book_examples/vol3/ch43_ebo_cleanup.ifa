@@ -1,0 +1,10 @@
+# expect: body
+# expect: second
+# expect: first
+# Book: Vol III, Ch 43 — Ebo/defer LIFO unwinding order.
+ese run_scoped() -> effects(Impure) {
+    gbe { Irosu.fo("first"); }
+    gbe { Irosu.fo("second"); }
+    Irosu.fo("body");
+}
+run_scoped();

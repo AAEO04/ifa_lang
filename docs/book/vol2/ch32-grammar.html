@@ -50,7 +50,7 @@
             </div>
 
             <p>
-                Sectioned verbatim from <code>crates/ifa-parser/src/grammar.pest</code> (434 lines).
+                Sectioned verbatim from <code>crates/ifa-parser/src/grammar.pest</code> (440 lines).
             </p>
             <div class="toc-pills"><a href="#if-lang-grammar-pest-format">IFÁ-LANG GRAMMAR - PEST FORMAT</a><a href="#statements">STATEMENTS</a><a href="#expressions">EXPRESSIONS</a><a href="#operators">OPERATORS</a><a href="#keywords-yoruba-english">KEYWORDS (Yoruba + English)</a><a href="#od-domain-names-the-16-principal">ODÙ DOMAIN NAMES (The 16 Principal)</a><a href="#terminals">TERMINALS</a></div>
             <h2 class="section-header" id="if-lang-grammar-pest-format">IFÁ-LANG GRAMMAR - PEST FORMAT</h2>
@@ -81,6 +81,7 @@ program = { SOI ~ statement* ~ EOI }</code></pre>
 
     | iwa_def
     | enum_def
+    | struct_def
     | ese_def
     | if_stmt
     | while_stmt
@@ -178,6 +179,10 @@ odu_call = { odu_name ~ chain_op ~ ident ~ &quot;(&quot; ~ arguments? ~ &quot;)&
 // Enum: iru Color { Red, Rgb(Int, Int, Int) }
 enum_def = { public_mod? ~ enum_kw ~ ident ~ &quot;{&quot; ~ (enum_variant ~ (&quot;,&quot; ~ enum_variant)* ~ &quot;,&quot;?)? ~ &quot;}&quot; }
 enum_variant = { ident ~ (&quot;(&quot; ~ type_name ~ (&quot;,&quot; ~ type_name)* ~ &quot;)&quot;)? }
+
+// Struct: struct Point { x: Int, y: Int }
+struct_def = { public_mod? ~ struct_kw ~ ident ~ &quot;{&quot; ~ (struct_field ~ (&quot;,&quot; ~ struct_field)* ~ &quot;,&quot;?)? ~ &quot;}&quot; }
+struct_field = { ident ~ &quot;:&quot; ~ type_name }
 
 // Protocol/Interface: iwa Logger { log(msg: Str) -&gt; Ase; }
 iwa_def = { public_mod? ~ iwa_kw ~ ident ~ &quot;{&quot; ~ iwa_method* ~ &quot;}&quot; }
@@ -402,6 +407,7 @@ optional_chain_op = { &quot;?.&quot; }</code></pre>
 from_kw = _{ &quot;lati&quot; | &quot;láti&quot; | &quot;from&quot; }
 var_kw = _{ &quot;ayanmo&quot; | &quot;ayanmọ&quot; | &quot;àyànmọ́&quot; | &quot;variable&quot; | &quot;let&quot; | &quot;var&quot; }
 enum_kw = _{ &quot;iru&quot; | &quot;ìrú&quot; | &quot;enum&quot; }
+struct_kw = _{ &quot;struct&quot; }
 iwa_kw = _{ &quot;iwa&quot; | &quot;ìwà&quot; | &quot;protocol&quot; | &quot;interface&quot; }
 ese_kw = _{ &quot;ese&quot; | &quot;ẹsẹ&quot; | &quot;fn&quot; | &quot;function&quot; | &quot;def&quot; }
 if_kw = _{ &quot;ti&quot; | &quot;bí&quot; | &quot;if&quot; }
@@ -427,27 +433,27 @@ iso_kw = _{ &quot;adani&quot; | &quot;àdáni&quot; | &quot;iso&quot; | &quot;is
             <div class="code-example">
                 <div class="code-header"><span class="code-title">grammar.pest</span></div>
                 <pre><code>odu_name = @{
-    &quot;Ogbe&quot; | &quot;Ogbè&quot; |
-    &quot;Oyeku&quot; | &quot;Ọ̀yẹ̀kú&quot; |
-    &quot;Iwori&quot; | &quot;Ìwòrì&quot; |
-    &quot;Odi&quot; | &quot;Òdí&quot; |
-    &quot;Irosu&quot; | &quot;Ìrosù&quot; |
-    &quot;Owonrin&quot; | &quot;Ọ̀wọ́nrín&quot; |
-    &quot;Obara&quot; | &quot;Ọ̀bàrà&quot; |
-    &quot;Okanran&quot; | &quot;Ọ̀kànràn&quot; |
-    &quot;Ogunda&quot; | &quot;Ògúndá&quot; |
-    &quot;Osa&quot; | &quot;Ọ̀sá&quot; |
-    &quot;Ika&quot; | &quot;Ìká&quot; |
-    &quot;Oturupon&quot; | &quot;Òtúúrúpọ̀n&quot; |
-    &quot;Otura&quot; | &quot;Òtúrá&quot; |
-    &quot;Irete&quot; | &quot;Ìrẹtẹ̀&quot; |
-    &quot;Ose&quot; | &quot;Ọ̀ṣẹ́&quot; |
-    &quot;Ofun&quot; | &quot;Òfún&quot; |
-    // Reserved
-    &quot;Coop&quot; | &quot;coop&quot; | &quot;Ajose&quot; | &quot;ajose&quot; | &quot;Àjọṣe&quot; | &quot;àjọṣe&quot; |
-    &quot;Opele&quot; | &quot;opele&quot; | &quot;Ọpẹlẹ&quot; | &quot;ọpẹlẹ&quot; |
-    // Infrastructure
-    &quot;Sys&quot; | &quot;Cpu&quot; | &quot;Gpu&quot; | &quot;Storage&quot;
+    (
+        &quot;Ogbe&quot; | &quot;Ogbè&quot; | &quot;System&quot; | &quot;Lifecycle&quot; |
+        &quot;Oyeku&quot; | &quot;Ọ̀yẹ̀kú&quot; | &quot;Exit&quot; |
+        &quot;Iwori&quot; | &quot;Ìwòrì&quot; | &quot;Time&quot; | &quot;Datetime&quot; |
+        &quot;Odi&quot; | &quot;Òdí&quot; | &quot;File&quot; | &quot;Fs&quot; | &quot;Io&quot; |
+        &quot;Irosu&quot; | &quot;Ìrosù&quot; | &quot;Log&quot; | &quot;Fmt&quot; | &quot;Console&quot; |
+        &quot;Owonrin&quot; | &quot;Ọ̀wọ́nrín&quot; | &quot;Random&quot; | &quot;Rand&quot; |
+        &quot;Obara&quot; | &quot;Ọ̀bàrà&quot; | &quot;Math&quot; |
+        &quot;Okanran&quot; | &quot;Ọ̀kànràn&quot; | &quot;Error&quot; | &quot;Err&quot; |
+        &quot;Ogunda&quot; | &quot;Ògúndá&quot; | &quot;Array&quot; | &quot;Vec&quot; | &quot;List&quot; |
+        &quot;Osa&quot; | &quot;Ọ̀sá&quot; | &quot;Flow&quot; | &quot;Async&quot; | &quot;Thread&quot; |
+        &quot;Ika&quot; | &quot;Ìká&quot; | &quot;String&quot; | &quot;Str&quot; |
+        &quot;Oturupon&quot; | &quot;Òtúúrúpọ̀n&quot; | &quot;Reduce&quot; | &quot;Math_sub&quot; |
+        &quot;Otura&quot; | &quot;Òtúrá&quot; | &quot;Net&quot; | &quot;Http&quot; |
+        &quot;Irete&quot; | &quot;Ìrẹtẹ̀&quot; | &quot;Crypto&quot; | &quot;Hash&quot; |
+        &quot;Ose&quot; | &quot;Ọ̀ṣẹ́&quot; | &quot;Ui&quot; | &quot;Tui&quot; |
+        &quot;Ofun&quot; | &quot;Òfún&quot; | &quot;Root&quot; | &quot;Perm&quot; | &quot;Auth&quot; |
+        // Non-Odù FFI Bridge &amp; Reserved
+        &quot;Coop&quot; | &quot;coop&quot; | &quot;Ajose&quot; | &quot;ajose&quot; | &quot;Àjọṣe&quot; | &quot;àjọṣe&quot; | &quot;Ffi&quot; | &quot;Bridge&quot; |
+        &quot;Opele&quot; | &quot;opele&quot; | &quot;Ọpẹlẹ&quot; | &quot;ọpẹlẹ&quot; | &quot;Oracle&quot;
+    ) ~ !ident_cont
 }</code></pre>
             </div>
             <h2 class="section-header" id="terminals">TERMINALS</h2>
@@ -491,7 +497,7 @@ WHITESPACE = _{ &quot; &quot; | &quot;\t&quot; | &quot;\r&quot; | &quot;\n&quot;
             </div>
 
             <footer class="book-meta">
-                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
             </footer>
         </div>
     </div>

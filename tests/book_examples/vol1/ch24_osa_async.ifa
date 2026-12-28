@@ -1,5 +1,6 @@
 # expect: slept
 # expect: worker-done
+# expect: actor:ping
 # expect: actor-sent
 # Book: Vol I, Ch 24 — Osa timers, daro async functions, and isolated actors with yanda.
 Osa.duro(Osa.sun(20));
@@ -10,7 +11,7 @@ daro ese worker() -> effects(Impure, Async) {
     Irosu.fo("worker-done");
     pada 1;
 }
-worker();
+Osa.duro(worker());
 
 ese handle_msg(msg) -> effects(Impure) {
     Irosu.fo("actor:" + msg);
@@ -18,5 +19,5 @@ ese handle_msg(msg) -> effects(Impure) {
 ayanmo actor = Osa.egbe(handle_msg);
 ayanmo payload = "ping";
 Osa.ran(actor, yanda payload);
-Osa.duro(Osa.sun(30));
+Osa.duro(Osa.sun(150));
 Irosu.fo("actor-sent");

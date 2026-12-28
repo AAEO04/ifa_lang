@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>53. Debugging — The Ifá-Lang Book</title>
+    <meta name="description" content="Debug Adapter Protocol (ifa debug), bytecode disassembly, flight recorder snapshots, and witness replay.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch53-debugging.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>53. Debugging <span class="maturity stable">stable</span></h1>
+                <p class="subtitle">DAP stepping, inline value inspection, disassembly, and witness replay</p>
+            </header>
+
+            <h2 class="section-header">53.1 Debugging Toolkit</h2>
+            <table class="field-table">
+                <tr><th>Tool</th><th>Invocation</th><th>When to use it</th></tr>
+                <tr><td>Debug Adapter (DAP)</td><td><code>ifa debug --file app.ifa</code></td><td>Breakpoints, step-in/over, and stack frame inspection (<code>StackFrameInfo</code>) in VS Code / editors.</td></tr>
+                <tr><td>Inline inspection</td><td><code>Ofun.yewo(val)</code> / <code>Ofun.dbg(val)</code></td><td>Print-and-return debugging without altering expression types.</td></tr>
+                <tr><td>Disassembler</td><td><code>ifa disasm app.ifa</code> (or <code>.ifab</code>)</td><td>Inspect exact emitted <code>OpCode</code> offsets, jump targets, and local slots.</td></tr>
+                <tr><td>Witness replay</td><td><code>ifa verify app.ifa</code> / <code>IFA_PACK_REPLAY</code></td><td>Reproduce a production host-crossing bug deterministically offline.</td></tr>
+            </table>
+            <p class="source">Sources: AGENTS.md; crates/ifa-cli/src/debug_adapter.rs; crates/ifa-vm/src/vm.rs:54-62</p>
+
+            <h2 class="section-header">53.2 Explaining Analyzer Errors</h2>
+            <pre><code>ifa explain --list
+ifa explain EXPLICIT_MOVE_REQUIRED</code></pre>
+            <p>
+                Every documented Babalawo code includes a summary, Odù proverb, mitigation policy, failing example,
+                and verified fix (see <a href="../vol2/ch33-diagnostics.html">Chapter 33</a>).
+            </p>
+            <p class="source">Source: crates/ifa-babalawo/src/diagnose.rs:540-755</p>
+
+            <div class="chapter-nav">
+                <a href="ch52-testing.html">← 52. Testing</a>
+                <a href="ch54-code-quality.html">54. Code Quality →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

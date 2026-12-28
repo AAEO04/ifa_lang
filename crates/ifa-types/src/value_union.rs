@@ -275,10 +275,13 @@ impl IfaValue {
         IfaValue::List(IfaGc::new(items))
     }
 
-    /// Construct a Map from a HashMap (order unspecified; prefer `ordered_map` for deterministic order).
+    /// Construct a Map from a HashMap (sorted by key for deterministic order;
+    /// prefer `ordered_map` to preserve caller insertion order).
     pub fn map(m: HashMap<String, IfaValue>) -> Self {
-        let mut internal = IndexMap::with_capacity(m.len());
-        for (k, v) in m {
+        let mut entries: Vec<(String, IfaValue)> = m.into_iter().collect();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut internal = IndexMap::with_capacity(entries.len());
+        for (k, v) in entries {
             internal.insert(crate::CompactString::new(&k), v);
         }
         IfaValue::Map(IfaGc::new(internal))
@@ -540,7 +543,7 @@ impl IfaValue {
             }
             IfaValue::Map(m) => {
                 let m_ref = m.borrow();
-                let mut frozen_map = HashMap::new();
+                let mut frozen_map = IndexMap::with_capacity(m_ref.len());
                 for (k, v) in m_ref.iter() {
                     frozen_map.insert(k.as_str().into(), v.freeze()?);
                 }
@@ -828,6 +831,26 @@ mod tests {
         assert_eq!(IfaValue::unicode_string_len("hello"), 5);
         assert_eq!(IfaValue::unicode_string_len("e\u{301}"), 2);
         assert_eq!(IfaValue::unicode_string_len("🔥a"), 2);
+    }
+
+    #[test]
+    fn ordered_map_freeze_thaw_preserves_insertion_order() {
+        let mut map = IndexMap::new();
+        map.insert(crate::CompactString::new("zeta"), IfaValue::Int(1));
+        map.insert(crate::CompactString::new("alpha"), IfaValue::Int(2));
+        map.insert(crate::CompactString::new("mu"), IfaValue::Int(3));
+
+        let val = IfaValue::ordered_map(map);
+        let shared = val.freeze().expect("freeze ordered_map should succeed");
+        let thawed = shared.thaw();
+
+        match thawed {
+            IfaValue::Map(m) => {
+                let keys: Vec<String> = m.borrow().keys().map(|k| k.to_string()).collect();
+                assert_eq!(keys, vec!["zeta", "alpha", "mu"]);
+            }
+            other => panic!("expected Map, got {other:?}"),
+        }
     }
 }
 

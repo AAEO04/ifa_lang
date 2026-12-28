@@ -11,8 +11,9 @@
 //! Files without any directive are treated as helpers and skipped.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 fn ifa_binary() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_ifa"))
@@ -43,6 +44,30 @@ fn parse_expected_exit(content: &str) -> Option<i32> {
             .strip_prefix("# expect-exit:")
             .and_then(|s| s.trim().parse::<i32>().ok())
     })
+}
+
+fn parse_args(content: &str) -> Vec<String> {
+    content
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("# args:"))
+        .flat_map(|s| s.split_whitespace().map(str::to_string))
+        .collect()
+}
+
+fn parse_stdin(content: &str) -> Option<String> {
+    let lines: Vec<&str> = content
+        .lines()
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("# stdin:")
+                .map(|s| s.strip_prefix(' ').unwrap_or(s))
+        })
+        .collect();
+    if lines.is_empty() {
+        None
+    } else {
+        Some(format!("{}\n", lines.join("\n")))
+    }
 }
 
 /// `ifa run` prints a banner, then the program output between two `---` lines.
@@ -104,13 +129,36 @@ fn book_examples_match_documented_output() {
             continue; // helper file without expectations
         }
 
-        let output = Command::new(ifa_binary())
-            .arg("run")
+        let extra_args = parse_args(&content);
+        let stdin_data = parse_stdin(&content);
+
+        let mut cmd = Command::new(ifa_binary());
+        cmd.arg("run")
+            .args(&extra_args)
             .arg(path)
             .current_dir(&root)
             .env("RUST_LOG", "error")
-            .output()
-            .expect("failed to spawn `ifa run`");
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let output = if let Some(input) = stdin_data {
+            let mut child = cmd
+                .stdin(Stdio::piped())
+                .spawn()
+                .expect("failed to spawn `ifa run`");
+            if let Some(mut stdin) = child.stdin.take() {
+                stdin
+                    .write_all(input.as_bytes())
+                    .expect("failed to write book example stdin");
+            }
+            child
+                .wait_with_output()
+                .expect("failed to wait on `ifa run`")
+        } else {
+            cmd.stdin(Stdio::null())
+                .output()
+                .expect("failed to spawn `ifa run`")
+        };
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);

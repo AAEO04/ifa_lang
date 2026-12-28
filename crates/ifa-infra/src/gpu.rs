@@ -221,7 +221,7 @@ impl GpuContext {
                 usage: wgpu::BufferUsages::UNIFORM,
             });
 
-        let pipeline = self.create_compute_pipeline("tiled_matmul", TILED_MATMUL_SHADER, "main");
+        let pipeline = self.get_or_create_pipeline("tiled_matmul", TILED_MATMUL_SHADER, "main");
         let bind_group_layout = pipeline.get_bind_group_layout(0);
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("matmul_bind_group"),
@@ -283,7 +283,7 @@ impl GpuContext {
                 usage: wgpu::BufferUsages::UNIFORM,
             });
 
-        let pipeline = self.create_compute_pipeline("relu", RELU_SHADER, "main");
+        let pipeline = self.get_or_create_pipeline("relu", RELU_SHADER, "main");
         let bind_group_layout = pipeline.get_bind_group_layout(0);
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("relu_bind_group"),
@@ -347,8 +347,7 @@ impl GpuContext {
                 usage: wgpu::BufferUsages::UNIFORM,
             });
 
-        let pipeline =
-            self.create_compute_pipeline("map_scale_bias", MAP_SCALE_BIAS_SHADER, "main");
+        let pipeline = self.get_or_create_pipeline("map_scale_bias", MAP_SCALE_BIAS_SHADER, "main");
         let bind_group_layout = pipeline.get_bind_group_layout(0);
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("map_bind_group"),
@@ -621,7 +620,32 @@ impl ComputeBackend for GpuContext {
         data.iter().map(f).collect()
     }
 
-    fn matmul(&self, a: &[f32], b: &[f32], m: usize, n: usize, k: usize) -> Vec<f32> {
+    fn matmul(
+        &self,
+        a: &[f32],
+        b: &[f32],
+        m: usize,
+        n: usize,
+        k: usize,
+    ) -> Result<Vec<f32>, String> {
+        if a.len() != m * k {
+            return Err(format!(
+                "GpuContext::matmul: expected a.len() == {} ({}x{}), got {}",
+                m * k,
+                m,
+                k,
+                a.len()
+            ));
+        }
+        if b.len() != k * n {
+            return Err(format!(
+                "GpuContext::matmul: expected b.len() == {} ({}x{}), got {}",
+                k * n,
+                k,
+                n,
+                b.len()
+            ));
+        }
         use wgpu::util::DeviceExt;
 
         let buf_a = self
@@ -640,10 +664,8 @@ impl ComputeBackend for GpuContext {
             });
 
         let buf_c = self.matmul(&buf_a, &buf_b, m as u32, n as u32, k as u32);
-        let bytes = self
-            .read_buffer(&buf_c)
-            .unwrap_or_else(|_| vec![0u8; m * n * std::mem::size_of::<f32>()]);
-        bytemuck::cast_slice(&bytes).to_vec()
+        let bytes = self.read_buffer(&buf_c)?;
+        Ok(bytemuck::cast_slice(&bytes).to_vec())
     }
 
     fn reduce_sum(&self, data: &[f32]) -> f32 {

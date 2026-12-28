@@ -1,0 +1,13 @@
+# expect: cleanup
+# expect: 42
+# Book: Vol III, Ch 42 — IfaVM FinallyResumption preserves return across finally.
+ese compute() -> effects(Impure) {
+    gbiyanju {
+        pada 42;
+    } gba (_) {
+        pada 0;
+    } nipari {
+        Irosu.fo("cleanup");
+    }
+}
+Irosu.fo(compute());

@@ -1,6 +1,6 @@
 # Ifá-Embedded Observable Behavior Contract (`EmbeddedVm`)
 
-This 1-page specification defines the observable execution contract for `ifa-embedded` (`EmbeddedVm` + `IFAE` v1) and how it relates to hosted `IfaVM`.
+This 1-page specification defines the observable execution contract for `ifa-embedded` (`EmbeddedVm` + `IFAE` v2) and how it relates to hosted `IfaVM`.
 
 ## 1. Numeric Widths & Overflow
 | Type | 32-bit MCU default | 64-bit host / `force_64bit` | Overflow / Wraparound |
@@ -21,7 +21,12 @@ This 1-page specification defines the observable execution contract for `ifa-emb
   - Dispatched through `MmioBus::try_read*` / `try_write*`.
   - Requires an attached `MmioBus` (`HalError("MMIO bus not attached")`), a valid `EmbeddedGrant` bit (`GPIO`, `UART`, `TIMER`, or `RAW_ALL`), an in-window peripheral address, and natural alignment for 16-bit (`addr & 1 == 0`) and 32-bit (`addr & 3 == 0`) accesses — otherwise traps with `Err(EmbeddedError::HalError(_))`.
 
+- **Aggregates (`IFAE` v2 fixed arrays & static records):**
+  - `[e0, e1, ...]` (≤ 255 elements) and static string-keyed records `{ "x": ..., "y": ... }` allocate contiguous `OponRegion` slots inside `opon` and pass `EmbeddedValue::Ptr(base)` on the stack (no heap `Vec` or field-name strings in bytecode).
+  - `GetIndex` / `SetIndex` verify `Ptr(base)` belongs to a live `OponRegion` and trap with `Err(EmbeddedError::MemoryOutOfBounds)` if `idx < 0 || idx >= region.len`.
+  - `EpochBegin` / `EpochEnd` reclaim `opon` and `regions` back to the saved mark on scope exit.
+
 ## 3. Supported Language Profile (`Target::EmbeddedTier0`)
-- **Allowed:** `IfaInt`, `IfaFloat`, `Bool`, `Null`, `ailewu` blocks, `ti`/`bibẹkọ`, `nigba` (`while`) loops, top-level `ese` functions, `EmbeddedIkin` Flash strings (`IFAE` container), cooperative `IrokePoller` yields.
-- **Rejected statically by Babalawo:** Closures, `async`/`reti`, `try`/`catch`, `import`, `List`/`Map`/`Set`, and ungranted `OduDomain`s.
+- **Allowed:** `IfaInt`, `IfaFloat`, `Bool`, `Null`, fixed-size `[T; N]` arrays (≤ 255), static string-keyed records (≤ 255 fields), `ailewu` blocks, `ti`/`bibẹkọ`, `nigba` (`while`) loops, top-level `ese` functions, `EmbeddedIkin` Flash strings (`IFAE` v2 container), cooperative `IrokePoller` yields.
+- **Rejected statically by Babalawo:** Closures, `async`/`reti`, `try`/`catch`, `import`, dynamic `Map`s / `Set`s, arrays/records > 255 elements, and ungranted `OduDomain`s.
 - **Interrupt rule:** ISRs stay native Rust; `IrokePoller` signals `EmbeddedVm` to yield cooperatively between instructions.

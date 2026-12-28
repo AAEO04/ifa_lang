@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ifá-Lang documentation: learn the bilingual Yoruba/English programming language, explore the 16 Odù standard library, and inspect the governed IfaVM runtime.">
     <link rel="stylesheet" href="js/common.css">
     <title>Ifá-Lang Documentation</title>
 </head>
@@ -14,75 +15,64 @@
     <div class="container">
         <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">home.ifa</span></div><div class="terminal-body">
         <header>
-            <h1><span class="pattern">—</span> Ifá-Lang <span class="pattern">—</span></h1>
-            <p class="subtitle">A Yoruba-inspired programming language</p>
+            <h1>Build with Ifá-Lang</h1>
+            <p class="subtitle">A bilingual Yoruba/English language with explicit resource cleanup, deny-by-default capabilities, and a governed bytecode VM.</p>
+            <div style="margin-top: 1.25rem; display: flex; justify-content: center; gap: 0.75rem; flex-wrap: wrap;">
+                <a href="book/vol1/ch06-20-minute-tour.html" class="btn">Start Learning</a>
+                <a href="book/vol2/index.html" class="btn btn-secondary">Language Reference</a>
+            </div>
         </header>
 
+        <h2>Choose Your Path</h2>
+        <div class="nav-grid">
+            <a href="book/vol1/index.html" class="nav-card">
+                <h3>New to Ifá-Lang</h3>
+                <p>Install from source, learn bilingual syntax, and write your first governed program in Volume I.</p>
+            </a>
+            <a href="book/vol1/ch16-protocol-oriented-design.html" class="nav-card">
+                <h3>Experienced Developers</h3>
+                <p>Protocols (Ìwà), types, error handling (Ire/Ibi), Opon memory, and Python/JS migration guides.</p>
+            </a>
+            <a href="book/vol3/index.html" class="nav-card">
+                <h3>Runtime Engineers</h3>
+                <p>Execution pipeline, IfaVM frames, Opon memory profiles, actors, and execution tiers in Volume III.</p>
+            </a>
+            <a href="book/vol3/ch45-esu-capabilities.html" class="nav-card">
+                <h3>Security Researchers</h3>
+                <p>Èṣù capability enforcement, Àṣẹ certificates, WitnessLog replay, and Igbale containment.</p>
+            </a>
+        </div>
+
+        <h2>Explore the Language</h2>
         <div class="nav-grid">
             <a href="book/index.html" class="nav-card">
                 <h3>The Ifá-Lang Book</h3>
-                <p>Five volumes, every example verified in CI, every claim traced to source</p>
+                <p>All five volumes: guide, generated reference, runtime architecture, building software, and formal model.</p>
             </a>
-            <a href="getting-started/index.html" class="nav-card">
-                <h3>Getting Started</h3>
-                <p>Installation, quickstart, and your first program</p>
+            <a href="book/vol2/ch30-stdlib-odu.html" class="nav-card">
+                <h3>Standard Library by Odù</h3>
+                <p>Generated reference for all 16 Odù domains (Ogbè through Òfún) and host FFI.</p>
             </a>
-            <a href="language/index.html" class="nav-card">
-                <h3>Language Reference</h3>
-                <p>Syntax, types, memory model, macros, and philosophy</p>
-            </a>
-            <a href="tutorials/index.html" class="nav-card">
-                <h3>Tutorials</h3>
-                <p>Tour of Ifá (38 lessons), advanced topics, debugging</p>
-            </a>
-            <a href="reference/index.html" class="nav-card">
-                <h3>Reference</h3>
-                <p>Grammar, errors, types, reserved words, migrations</p>
-            </a>
-            <a href="dev/index.html" class="nav-card">
-                <h3>Dev Docs</h3>
-                <p>Architecture map, crate guide, VM, compiler, testing</p>
-            </a>
-            <a href="api/api.html" class="nav-card">
-                <h3>API Reference</h3>
-                <p>Standard library API for all 16 Odù domains</p>
+            <a href="book/vol4/index.html" class="nav-card">
+                <h3>Building Software</h3>
+                <p>CLI applications, testing, debugging, Babalawo quality checks, packaging, and deployment.</p>
             </a>
             <a href="examples/examples.html" class="nav-card">
-                <h3>Examples</h3>
-                <p>Use cases, code samples, and domain-specific demos</p>
-            </a>
-            <a href="tools/cli.html" class="nav-card">
-                <h3>CLI Tools</h3>
-                <p>ifa run, build, test, fmt, babalawo, lsp, and more</p>
-            </a>
-            <a href="community/community.html" class="nav-card">
-                <h3>Community</h3>
-                <p>Contributing, changelog, Babalawo philosophy</p>
-            </a>
-            <a href="deployment/index.html" class="nav-card">
-                <h3>Deployment</h3>
-                <p>Oja package manager, embedded targets, publishing</p>
-            </a>
-            <a href="domains/index.html" class="nav-card">
-                <h3>Odù Domains</h3>
-                <p>All 16 domains: Ogbè through Òfún</p>
-            </a>
-            <a href="design/UNFINISHED.md" class="nav-card">
-                <h3>Design Notes</h3>
-                <p>Unfinished features, rejected ideas, design rationale</p>
+                <h3>Examples &amp; Playground</h3>
+                <p>Runnable code samples, domain demos, use cases, and the interactive browser playground.</p>
             </a>
         </div>
 
         <div class="quick-links">
             <h2>Quick Links</h2>
-            <a href="getting-started/quickstart.html">Quick Start</a>
-            <a href="getting-started/install.html">Installation</a>
-            <a href="language/syntax.html">Syntax</a>
-            <a href="reference/grammar.html">Grammar</a>
-            <a href="reference/errors.html">Error Reference</a>
-            <a href="tutorials/tour/index.html">Tour of Ifá</a>
+            <a href="book/vol1/ch03-installing-ifa-lang.html">Installation</a>
+            <a href="book/vol1/ch05-hello-world.html">Hello World</a>
+            <a href="book/vol2/ch28-keywords.html">Keywords</a>
+            <a href="book/vol2/ch32-grammar.html">Grammar</a>
+            <a href="book/vol2/ch33-diagnostics.html">Diagnostics</a>
+            <a href="book/vol2/ch34-cli-reference.html">CLI Reference</a>
             <a href="playground.html">Playground</a>
-            <a href="tools/sandbox.html">Sandbox</a>
+            <a href="faq.html">FAQ</a>
         </div>
 
         <footer>

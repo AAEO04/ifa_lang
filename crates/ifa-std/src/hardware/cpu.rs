@@ -29,7 +29,7 @@ pub fn dispatch(
         "min" | "kere" => handle_iterator_method("min", args, ctx),
         "max" | "tobi" => handle_iterator_method("max", args, ctx),
         "par_sum" | "apapojo" => handle_iterator_method("par_sum", args, ctx),
-        "par_filter" => handle_iterator_method("par_filter", args, ctx),
+        "par_filter" | "filter" => handle_iterator_method("par_filter", args, ctx),
         "par_sort" | "sort" => handle_iterator_method("par_sort", args, ctx),
 
         "threads" | "num_threads" => Ok(IfaValue::Int(CpuContext::num_threads() as i64)),

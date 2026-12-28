@@ -1,0 +1,10 @@
+# expect: {"count":3,"total":60}
+# Book: Vol IV, Ch 58 — End-to-end JSON + collection summary pipeline.
+ayanmo raw = "[10, 20, 30]";
+ayanmo nums = Ika.yi_pada_json(raw);
+ayanmo total = 0;
+fun n ninu nums {
+    total = total + n;
+}
+ayanmo summary = { "count": Ogunda.iwon(nums), "total": total };
+Irosu.fo(Ika.yi_si_json(summary));

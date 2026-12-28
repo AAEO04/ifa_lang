@@ -1,14 +1,14 @@
 
 # Sys Module Test
-# Verifies system infrastructure access via Sys domain
+# Verifies system infrastructure access via Ogbe domain
 
 # 1. Check CPU Core Count
-ayanmo cores = Sys.cores();
+ayanmo cores = Ogbe.cores();
 Irosu.fo("CPU Cores: " + cores);
 
 # 2. Check Memory Stats
-ayanmo total_mem = Sys.total_memory();
-ayanmo avail_mem = Sys.available_memory();
+ayanmo total_mem = Ogbe.total_memory();
+ayanmo avail_mem = Ogbe.available_memory();
 Irosu.fo("Total Memory: " + total_mem);
 Irosu.fo("Available Memory: " + avail_mem);
 

@@ -1,0 +1,3 @@
+# expect-exit: 1
+# Book: Vol III, Ch 45 — Esu blocks Odi.ka at the crossroads without --allow-read.
+ayanmo _data = Odi.ka("Cargo.toml");

@@ -33,7 +33,7 @@
         <div class="terminal-body">
             <header>
                 <h1>22. Packages and dependencies (oja)</h1>
-                <p class="subtitle">Project scaffolding with <code>ifa oja</code>, <code>Ifa.toml</code> manifests, why <code>[capabilities]</code> is a ceiling in <code>ifa run</code>, and signed <code>ifa pack</code> bundles</p>
+                <p class="subtitle">Project scaffolding with <code>ifa oja</code>, <code>ifa.toml</code> manifests, why <code>[capabilities]</code> is a ceiling in <code>ifa run</code>, and signed <code>ifa pack</code> bundles</p>
             </header>
 
             <h2 class="section-header">22.1 Creating and running a package</h2>
@@ -47,14 +47,17 @@ ifa oja test</code></pre>
 
             <table class="field-table">
                 <tr><th>Command</th><th>Purpose</th></tr>
-                <tr><td><code>ifa oja init [name]</code></td><td>Creates <code>Ifa.toml</code> and <code>src/main.ifa</code></td></tr>
-                <tr><td><code>ifa oja add &lt;pkg&gt;</code> / <code>remove &lt;pkg&gt;</code></td><td>Adds or removes a dependency in <code>Ifa.toml</code></td></tr>
+                <tr><td><code>ifa oja init [name]</code></td><td>Creates <code>ifa.toml</code> and <code>src/main.ifa</code></td></tr>
+                <tr><td><code>ifa oja add &lt;pkg&gt;</code> / <code>remove &lt;pkg&gt;</code></td><td>Adds or removes a dependency in <code>ifa.toml</code></td></tr>
                 <tr><td><code>ifa oja build</code> / <code>run</code> / <code>test</code></td><td>Builds, executes, or tests the package</td></tr>
-                <tr><td><code>ifa oja search</code> / <code>publish</code> / <code>audit</code> / <code>upgrade</code></td><td>Registry lookup, publishing, dependency audit, and upgrades</td></tr>
+                <tr><td><code>ifa oja install</code></td><td>Installs dependencies recorded in <code>ifa.toml</code> / <code>oja.lock</code></td></tr>
+                <tr><td><code>ifa oja search</code> / <code>publish</code> / <code>audit</code> / <code>upgrade</code></td><td>Registry lookup, publishing, dependency audit, and upgrades (regenerating <code>oja.lock</code>)</td></tr>
             </table>
 
-            <h2 class="section-header">22.2 Anatomy of <code>Ifa.toml</code></h2>
-            <p>Capabilities in <code>Ifa.toml</code> use explicit lists—never booleans for <code>env</code>:</p>
+            <h2 class="section-header">22.2 Anatomy of <code>ifa.toml</code></h2>
+            <p><code>ifa</code> walks up from the target file looking for <code>ifa.toml</code> (or legacy
+                <code>Iwe.toml</code>; <span class="source">crates/ifa-cli/src/main.rs:1215-1226</span>). Capabilities
+                use explicit lists—never booleans for <code>env</code>:</p>
             <pre><code class="language-toml">[package]
 name = "my_app"
 version = "0.1.0"
@@ -67,9 +70,9 @@ net = ["api.example.com"]</code></pre>
 
             <h2 class="section-header">22.3 Ceiling vs grant semantics</h2>
             <table class="field-table">
-                <tr><th>Command</th><th>How <code>Ifa.toml</code> capabilities are applied</th></tr>
-                <tr><td><code>ifa run</code> / <code>ifa pack</code></td><td><strong>Ceiling only:</strong> effective permissions are <code>(--allow-* CLI flags) ∩ Ifa.toml</code>. Declaring <code>env = ["APP_ENV"]</code> in <code>Ifa.toml</code> never grants access without <code>--allow-env APP_ENV</code> (or <code>--allow-all</code>).</td></tr>
-                <tr><td><code>ifa test</code> / <code>ifa repl</code> / <code>ifa oja run</code></td><td><strong>Manifest grant:</strong> uses manifest capabilities (or <code>Stdio</code> by default when omitted).</td></tr>
+                <tr><th>Command</th><th>How <code>ifa.toml</code> capabilities are applied</th></tr>
+                <tr><td><code>ifa run</code> / <code>ifa pack</code></td><td><strong>Ceiling only:</strong> effective permissions are <code>(--allow-* CLI flags) ∩ ifa.toml</code>. Declaring <code>env = ["APP_ENV"]</code> in <code>ifa.toml</code> never grants access without <code>--allow-env APP_ENV</code> (or <code>--allow-all</code>).</td></tr>
+                <tr><td><code>ifa test</code> / <code>ifa repl</code> / <code>ifa oja run</code></td><td><strong>Manifest grant:</strong> uses manifest capabilities (or <code>Stdio</code> by default when omitted; <span class="source">crates/ifa-cli/src/main.rs:1262-1263</span>).</td></tr>
             </table>
 
             <h2 class="section-header">22.4 Signed self-executing bundles with <code>ifa pack</code></h2>
@@ -78,13 +81,20 @@ net = ["api.example.com"]</code></pre>
             <pre><code class="language-bash">ifa pack src/main.ifa --allow-read ./data --sign
 ifa pack-verify main.ifapack</code></pre>
 
+            <h2 class="section-header">22.5 Project layout and troubleshooting</h2>
+            <ul>
+                <li><strong>Recommended layout:</strong> Keep entrypoints in <code>src/main.ifa</code>, shared modules in <code>src/</code>, and test suites in <code>tests/*_test.ifa</code>.</li>
+                <li><strong>Lockfile integrity:</strong> Commit <code>oja.lock</code> for reproducible builds and run <code>ifa oja audit</code> before publishing.</li>
+                <li><strong>Permission denied under <code>ifa run</code>:</strong> Check both sides of the intersection—your CLI <code>--allow-*</code> flag <em>and</em> the <code>[capabilities]</code> ceiling in <code>ifa.toml</code>.</li>
+            </ul>
+
             <div class="chapter-nav">
                 <a href="ch21-modules-and-imports.html">← 21. Modules and imports</a>
                 <a href="ch23-files-os-and-capabilities.html">23. Files, operating system and capabilities →</a>
             </div>
 
             <footer class="book-meta">
-                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · updated 2026-12-25</p>
             </footer>
         </div>
     </div>

@@ -9,8 +9,8 @@
 /// from raw headerless instruction slices.
 pub const EMBEDDED_MAGIC: [u8; 4] = *b"IFAE";
 
-/// Binary format version for embedded `.bin` images.
-pub const EMBEDDED_VERSION: u8 = 1;
+/// Binary format version for embedded `.bin` images (v2: fixed arrays, static records, `Opon` regions).
+pub const EMBEDDED_VERSION: u8 = 2;
 
 /// Fixed byte length of the embedded `.bin` header:
 /// `[magic: 4][version: 1][flags: 1][ikin_len: 2 LE][code_len: 4 LE]`.
@@ -143,6 +143,19 @@ pub enum EmbeddedOpCode {
     Print = 0x80,
     /// Print value without trailing newline over attached Serial
     PrintRaw = 0x81,
+
+    /// Begin an Ẹbọ memory epoch (pops name from stack)
+    EpochBegin = 0x5D,
+    /// End the current Ẹbọ memory epoch — reclaims region allocations
+    EpochEnd = 0x5E,
+    /// Allocate a fixed-size aggregate (`[T; N]` / static struct) in `Opon`
+    BuildList = 0x70,
+    /// Bounds-checked index/field read from an `Opon` region `Ptr`
+    GetIndex = 0x72,
+    /// Bounds-checked index/field write to an `Opon` region `Ptr`
+    SetIndex = 0x73,
+    /// Length of an `Opon` region `Ptr`
+    Len = 0x74,
 }
 
 impl EmbeddedOpCode {
@@ -188,6 +201,12 @@ impl EmbeddedOpCode {
             0x56 => Some(EmbeddedOpCode::Yield),
             0x80 => Some(EmbeddedOpCode::Print),
             0x81 => Some(EmbeddedOpCode::PrintRaw),
+            0x5D => Some(EmbeddedOpCode::EpochBegin),
+            0x5E => Some(EmbeddedOpCode::EpochEnd),
+            0x70 => Some(EmbeddedOpCode::BuildList),
+            0x72 => Some(EmbeddedOpCode::GetIndex),
+            0x73 => Some(EmbeddedOpCode::SetIndex),
+            0x74 => Some(EmbeddedOpCode::Len),
             _ => None,
         }
     }

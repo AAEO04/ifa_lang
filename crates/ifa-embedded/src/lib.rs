@@ -355,12 +355,13 @@ impl EmbeddedValue {
 // EMBEDDED VM
 // =============================================================================
 
-/// Minimal embedded VM with fixed-size stack
-///
-/// Uses heapless collections for deterministic memory usage.
-/// Minimal embedded VM with fixed-size stack
-///
-/// Uses heapless collections for deterministic memory usage.
+/// Bounds-checked fixed aggregate region inside `Opon` RAM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct OponRegion {
+    base: u32,
+    len: u16,
+}
+
 /// Minimal embedded VM with fixed-size stack
 ///
 /// Uses heapless collections for deterministic memory usage.
@@ -373,6 +374,10 @@ pub struct EmbeddedVm<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> {
     locals: HVec<EmbeddedValue, 32>,
     /// Opon (Memory) for pointer operations (fixed size)
     opon: HVec<EmbeddedValue, OPON_SIZE>,
+    /// Bounds-checked aggregate region descriptors inside `opon`
+    regions: HVec<OponRegion, 32>,
+    /// Nested Ẹbọ epoch restore marks `(opon_len, regions_len)`
+    epoch_marks: HVec<(usize, usize), 16>,
     /// Instruction pointer
     ip: usize,
     /// Running flag
@@ -395,6 +400,8 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
             frames: HVec::new(),
             locals: HVec::new(),
             opon: HVec::new(),
+            regions: HVec::new(),
+            epoch_marks: HVec::new(),
             ip: 0,
             running: false,
             config,
@@ -1060,6 +1067,97 @@ impl<'a, const OPON_SIZE: usize, const STACK_SIZE: usize> EmbeddedVm<'a, OPON_SI
                     let duration = self.read_u32(code)?;
                     self.running = false; // Stop loop, but don't reset
                     return Ok(VmExit::Yield(duration));
+                }
+                OpCode::EpochBegin => {
+                    let _ = self.pop()?;
+                    self.epoch_marks
+                        .push((self.opon.len(), self.regions.len()))
+                        .map_err(|_| EmbeddedError::MemoryOutOfBounds)?;
+                }
+                OpCode::EpochEnd => {
+                    if let Some((opon_len, regions_len)) = self.epoch_marks.pop() {
+                        self.opon.truncate(opon_len);
+                        self.regions.truncate(regions_len);
+                    }
+                }
+                OpCode::BuildList => {
+                    let count = self.read_u8(code)? as usize;
+                    let mut items: HVec<EmbeddedValue, 255> = HVec::new();
+                    for _ in 0..count {
+                        let v = self.pop()?;
+                        items
+                            .push(v)
+                            .map_err(|_| EmbeddedError::MemoryOutOfBounds)?;
+                    }
+                    let base = self.opon.len();
+                    if base + count > self.opon.capacity()
+                        || self.regions.len() >= self.regions.capacity()
+                    {
+                        return Err(EmbeddedError::MemoryOutOfBounds);
+                    }
+                    while let Some(v) = items.pop() {
+                        self.opon
+                            .push(v)
+                            .map_err(|_| EmbeddedError::MemoryOutOfBounds)?;
+                    }
+                    self.regions
+                        .push(OponRegion {
+                            base: base as u32,
+                            len: count as u16,
+                        })
+                        .map_err(|_| EmbeddedError::MemoryOutOfBounds)?;
+                    self.push(EmbeddedValue::Ptr(base as u32))?;
+                }
+                OpCode::GetIndex => {
+                    let idx_val = self.pop()?;
+                    let ptr_val = self.pop()?;
+                    let (EmbeddedValue::Ptr(base), EmbeddedValue::Int(idx)) = (ptr_val, idx_val)
+                    else {
+                        return Err(EmbeddedError::HalError("GetIndex requires (Ptr, Int)"));
+                    };
+                    let region = self
+                        .regions
+                        .iter()
+                        .find(|r| r.base == base)
+                        .copied()
+                        .ok_or(EmbeddedError::HalError("Invalid aggregate Ptr"))?;
+                    if idx < 0 || (idx as usize) >= region.len as usize {
+                        return Err(EmbeddedError::MemoryOutOfBounds);
+                    }
+                    let val = self.opon[base as usize + idx as usize];
+                    self.push(val)?;
+                }
+                OpCode::SetIndex => {
+                    let val = self.pop()?;
+                    let idx_val = self.pop()?;
+                    let ptr_val = self.pop()?;
+                    let (EmbeddedValue::Ptr(base), EmbeddedValue::Int(idx)) = (ptr_val, idx_val)
+                    else {
+                        return Err(EmbeddedError::HalError("SetIndex requires (Ptr, Int, Val)"));
+                    };
+                    let region = self
+                        .regions
+                        .iter()
+                        .find(|r| r.base == base)
+                        .copied()
+                        .ok_or(EmbeddedError::HalError("Invalid aggregate Ptr"))?;
+                    if idx < 0 || (idx as usize) >= region.len as usize {
+                        return Err(EmbeddedError::MemoryOutOfBounds);
+                    }
+                    self.opon[base as usize + idx as usize] = val;
+                }
+                OpCode::Len => {
+                    let ptr_val = self.pop()?;
+                    let EmbeddedValue::Ptr(base) = ptr_val else {
+                        return Err(EmbeddedError::HalError("Len requires Ptr"));
+                    };
+                    let region = self
+                        .regions
+                        .iter()
+                        .find(|r| r.base == base)
+                        .copied()
+                        .ok_or(EmbeddedError::HalError("Invalid aggregate Ptr"))?;
+                    self.push(EmbeddedValue::Int(region.len as IfaInt))?;
                 }
                 _ => return Err(EmbeddedError::UnknownOpcode(opcode_byte)),
             }

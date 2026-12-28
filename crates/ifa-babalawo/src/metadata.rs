@@ -10,11 +10,28 @@ pub struct OduMethodDescriptor {
     pub description: &'static str,
 }
 
+fn is_odi_mmio_intrinsic(domain: &OduDomain, method: &str) -> bool {
+    *domain == OduDomain::Odi
+        && matches!(
+            method,
+            "addr"
+                | "ref"
+                | "read8"
+                | "read16"
+                | "read32"
+                | "peek32"
+                | "write8"
+                | "write16"
+                | "write32"
+                | "poke32"
+        )
+}
+
 pub fn validate_odu_call(domain: &OduDomain, method: &str) -> Option<&'static str> {
     if domain.is_reserved() {
         return Some("Reserved pseudo-domain has no direct call dispatch");
     }
-    if is_valid_odu_method(domain, method) {
+    if is_odi_mmio_intrinsic(domain, method) || is_valid_odu_method(domain, method) {
         None
     } else {
         let methods = odu_methods(domain);
@@ -27,7 +44,8 @@ pub fn validate_odu_call(domain: &OduDomain, method: &str) -> Option<&'static st
 }
 
 pub fn domain_has_method(domain: &OduDomain, method: &str) -> bool {
-    !domain.is_reserved() && is_valid_odu_method(domain, method)
+    !domain.is_reserved()
+        && (is_odi_mmio_intrinsic(domain, method) || is_valid_odu_method(domain, method))
 }
 
 pub fn list_methods_for_domain(domain: &OduDomain) -> Vec<&'static str> {

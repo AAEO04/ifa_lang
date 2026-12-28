@@ -469,11 +469,81 @@ impl RustTranspiler {
 
 fn is_bridged_odu_method(domain: ifa_types::domain::OduDomain, method: &str) -> bool {
     use ifa_types::domain::OduDomain;
-    // Hardware domains (Cpu, Gpu, Storage, Sys) dispatch directly via StdRegistry.
-    if matches!(
-        domain,
-        OduDomain::Cpu | OduDomain::Gpu | OduDomain::Storage | OduDomain::Sys
-    ) {
+    // Merged hardware/OS methods in Ogbe, Odi, and Obara dispatch via StdRegistry.
+    if domain == OduDomain::Ogbe
+        && matches!(
+            method,
+            "num_cores"
+                | "cores"
+                | "total_memory"
+                | "mem_total"
+                | "available_memory"
+                | "mem_available"
+                | "igba"
+                | "uptime"
+        )
+    {
+        return true;
+    }
+    if domain == OduDomain::Odi
+        && matches!(
+            method,
+            "kv_si"
+                | "kv_open"
+                | "kv_gba"
+                | "kv_get"
+                | "kv_fi"
+                | "kv_set"
+                | "kv_pa"
+                | "kv_delete"
+                | "kv_del"
+                | "kv_di"
+                | "kv_compact"
+        )
+    {
+        return true;
+    }
+    if domain == OduDomain::Obara
+        && matches!(
+            method,
+            "positive"
+                | "rere"
+                | "negative"
+                | "odi"
+                | "nonzero"
+                | "kiiodo"
+                | "even"
+                | "dogba"
+                | "odd"
+                | "aidogba"
+                | "par_product"
+                | "par_prod"
+                | "par_min"
+                | "par_kere"
+                | "par_max"
+                | "par_tobi"
+                | "par_sum"
+                | "apapojo"
+                | "par_filter"
+                | "filter"
+                | "par_sort"
+                | "sort"
+                | "threads"
+                | "num_threads"
+                | "alloc_buffer"
+                | "pinapo"
+                | "read_buffer"
+                | "kaapo"
+                | "write_buffer"
+                | "koapo"
+                | "par_map"
+                | "map"
+                | "par_reduce"
+                | "reduce"
+                | "configure"
+                | "to"
+        )
+    {
         return true;
     }
     // Osa coroutine/future-combinator methods rely on VM bytecode closures/futures.

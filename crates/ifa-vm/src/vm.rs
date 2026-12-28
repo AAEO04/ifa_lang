@@ -4663,6 +4663,11 @@ fn collect_exports_vm(program: &crate::ast::Program) -> Vec<String> {
                 name,
                 visibility: crate::ast::Visibility::Public,
                 ..
+            }
+            | crate::ast::Statement::StructDef {
+                name,
+                visibility: crate::ast::Visibility::Public,
+                ..
             } => out.push(name.clone()),
             _ => {}
         }

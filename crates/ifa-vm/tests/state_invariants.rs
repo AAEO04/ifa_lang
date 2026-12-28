@@ -80,6 +80,12 @@ fn audit(source: &str, source_name: &str) -> Result<Vec<String>, String> {
             vm.ctx.pending_finally.len()
         ));
     }
+    if !vm.ctx.epoch_stack.is_empty() {
+        violations.push(format!(
+            "epoch_stack leaked {} epoch(s)",
+            vm.ctx.epoch_stack.len()
+        ));
+    }
 
     if outcome.is_ok() {
         if !vm.ctx.frames.is_empty() {

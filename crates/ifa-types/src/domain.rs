@@ -2,37 +2,35 @@ use serde::{Deserialize, Serialize};
 
 /// The canonical Odù domain taxonomy.
 ///
-/// Three tiers:
+/// Two active tiers plus one reserved pseudo-domain:
 ///   1. The 16 principal Odù — each has a 4-bit binary Ifá pattern and a
-///      stable VM dispatch ID (0–15). These are the only constructs
-///      addressable via `Odu.method()` syntax in user code.
-///   2. Infrastructure — hardware/OS abstractions managed by the runtime
-///      (Cpu, Gpu, Storage, Sys). Stable dispatch IDs 18–20, 29.
-///   3. Reserved pseudo-domains — architecturally unresolved; no dispatch
-///      ID assigned until the design is concrete.
+///      stable VM dispatch ID (0–15). System info (`Ogbe`), KV storage (`Odi`),
+///      and data-parallel CPU ops (`Obara`) live inside these 16 Odù.
+///   2. `Coop` (Àjọṣe, ID 16) — the non-Odù FFI host bridge boundary,
+///      L2-gated by `Ofun::Bridge`.
+///   3. `Opele` (Ọpẹlẹ) — reserved pseudo-domain; no dispatch ID assigned.
 ///
-/// Application stacks (crypto libraries, ML frameworks, game engines,
-/// backend/frontend HTTP frameworks, audio/video) are **external packages**.
-/// They use the library import system (`iba`), not VM domain dispatch.
-/// They do not belong in this enum.
+/// Application stacks (GPU/wgpu, ML frameworks, game engines, backend/frontend
+/// HTTP frameworks, audio/video) are **external packages**. They use the library
+/// import system (`iba`) or `Coop`, not core VM Odù domain IDs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum OduDomain {
     // =========================================================================
     // Tier 1 — The 16 Canonical Odù (Stable IDs 0–15)
     // =========================================================================
-    /// Ogbè (1111) — System, CLI args, lifecycle
+    /// Ogbè (1111) — System, CLI args, host metrics, lifecycle
     Ogbe,
     /// Ọ̀yẹ̀kú (0000) — Exit, sleep, termination
     Oyeku,
     /// Ìwòrì (0110) — Time, DateTime
     Iwori,
-    /// Òdí (1001) — Files, database I/O
+    /// Òdí (1001) — Files, database, KV persistence
     Odi,
     /// Ìrosù (1100) — Console I/O, logging, audio output
     Irosu,
     /// Ọ̀wọ́nrín (0011) — Random number generation
     Owonrin,
-    /// Ọ̀bàrà (1000) — Math (addition, multiplication)
+    /// Ọ̀bàrà (1000) — Math & data-parallel CPU compute
     Obara,
     /// Ọ̀kànràn (0001) — Errors, assertions
     Okanran,
@@ -54,25 +52,9 @@ pub enum OduDomain {
     Ofun,
 
     // =========================================================================
-    // Tier 2 — Infrastructure (Stable IDs 18–20, 29)
+    // Non-Odù FFI Boundary & Reserved Pseudo-Domain
     // =========================================================================
-    /// CPU — Parallel computing via rayon (ID 18)
-    Cpu,
-    /// GPU — GPU compute via wgpu (ID 19)
-    Gpu,
-    /// Storage — Key-value persistence (ID 20)
-    Storage,
-    /// Sys — Kernel/OS interface, extends Ogbe (ID 29)
-    Sys,
-
-    // =========================================================================
-    // Tier 3 — Reserved (no dispatch ID assigned yet)
-    // =========================================================================
-    /// Àjọṣe (Coop) — FFI bridge mechanism.
-    ///
-    /// Not a dispatchable domain. Architecturally belongs at the grammar/
-    /// compiler layer as a calling-convention qualifier (like `extern "C"`),
-    /// not as a VM dispatch arm. Reserved for future grammar design.
+    /// Àjọṣe (Coop) — Non-Odù FFI host bridge domain (ID 16), L2-gated by `Ofun::Bridge`.
     Coop,
     /// Ọpẹlẹ — Compound Odù / combination divination.
     ///
@@ -109,8 +91,7 @@ impl OduDomain {
     /// The stable VM dispatch integer ID for this domain.
     ///
     /// The 16 canonical Odù use IDs 0–15 matching their enum position.
-    /// Infrastructure occupies IDs 18–20 and 29.
-    /// Reserved domains return `None` — they have no dispatch path.
+    /// `Coop` uses ID 16. `Opele` returns `None` — it has no dispatch path.
     pub const fn dispatch_id(&self) -> Option<u8> {
         match self {
             OduDomain::Ogbe => Some(0),
@@ -129,14 +110,9 @@ impl OduDomain {
             OduDomain::Irete => Some(13),
             OduDomain::Ose => Some(14),
             OduDomain::Ofun => Some(15),
-            // Infrastructure
-            OduDomain::Cpu => Some(18),
-            OduDomain::Gpu => Some(19),
-            OduDomain::Storage => Some(20),
-            OduDomain::Sys => Some(29),
+            OduDomain::Coop => Some(16),
             // Reserved — no dispatch ID
             OduDomain::Opele => None,
-            OduDomain::Coop => Some(16),
         }
     }
 
@@ -148,7 +124,7 @@ impl OduDomain {
     pub fn is_internal_effect(&self) -> bool {
         matches!(
             self,
-            OduDomain::Osa | OduDomain::Ogunda | OduDomain::Oyeku | OduDomain::Cpu
+            OduDomain::Osa | OduDomain::Ogunda | OduDomain::Oyeku | OduDomain::Obara
         )
     }
 
@@ -171,10 +147,6 @@ impl OduDomain {
             OduDomain::Irete => "Ìrẹtẹ̀",
             OduDomain::Ose => "Ọ̀ṣẹ́",
             OduDomain::Ofun => "Òfún",
-            OduDomain::Cpu => "Ẹrọ-ìṣirò",
-            OduDomain::Gpu => "Ẹrọ-àwòrán",
-            OduDomain::Storage => "Àkójọpọ̀",
-            OduDomain::Sys => "Ètò",
             OduDomain::Coop => "Àjọṣe",
             OduDomain::Opele => "Ọpẹlẹ",
         }
@@ -183,14 +155,6 @@ impl OduDomain {
     /// True for the 16 canonical principal Odù.
     pub fn is_traditional(&self) -> bool {
         self.binary().is_some()
-    }
-
-    /// True for hardware/OS infrastructure domains.
-    pub fn is_infrastructure(&self) -> bool {
-        matches!(
-            self,
-            OduDomain::Cpu | OduDomain::Gpu | OduDomain::Storage | OduDomain::Sys
-        )
     }
 
     /// True for reserved pseudo-domains with no current dispatch path.
@@ -209,8 +173,6 @@ impl OduDomain {
                 | OduDomain::Osa
                 | OduDomain::Otura
                 | OduDomain::Ose
-                | OduDomain::Storage
-                | OduDomain::Sys
                 | OduDomain::Coop
         )
     }
@@ -238,7 +200,7 @@ impl OduDomain {
             | ifa_bytecode::OpCode::Load8
             | ifa_bytecode::OpCode::Load16
             | ifa_bytecode::OpCode::Load32
-            | ifa_bytecode::OpCode::Load64 => Some(OduDomain::Cpu),
+            | ifa_bytecode::OpCode::Load64 => Some(OduDomain::Obara),
             _ => None,
         }
     }
@@ -288,10 +250,6 @@ impl std::str::FromStr for OduDomain {
             "irete" => Ok(OduDomain::Irete),
             "ose" => Ok(OduDomain::Ose),
             "ofun" => Ok(OduDomain::Ofun),
-            "cpu" => Ok(OduDomain::Cpu),
-            "gpu" => Ok(OduDomain::Gpu),
-            "storage" => Ok(OduDomain::Storage),
-            "sys" => Ok(OduDomain::Sys),
             "coop" => Ok(OduDomain::Coop),
             "opele" => Ok(OduDomain::Opele),
             _ => Err("Invalid OduDomain name"),

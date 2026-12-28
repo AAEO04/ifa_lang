@@ -425,6 +425,15 @@ fn check_statement_inner(stmt: &Statement, ctx: &mut LintContext, baba: &mut Bab
             );
         }
 
+        Statement::StructDef {
+            name,
+            visibility,
+            span,
+            ..
+        } => {
+            ctx.define_var(name, span.clone(), *visibility);
+        }
+
         Statement::IwaDef(def) => {
             // Register Iwa definition
             ctx.iwa_defs.insert(def.name.clone(), def.clone());

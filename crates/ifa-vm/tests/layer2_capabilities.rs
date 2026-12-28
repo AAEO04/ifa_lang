@@ -12,7 +12,7 @@ use ifa_std::vm_registry::StdRegistry;
 use ifa_vm::IfaValue;
 use ifa_vm::error::IfaError;
 use ifa_vm::vm::IfaVM;
-use ifa_vm::witness::WitnessLog;
+use ifa_vm::witness::{WitnessDivergence, WitnessLog};
 use std::fs;
 
 fn compile_src(source: &str, name: &str) -> ifa_vm::Bytecode {
@@ -254,4 +254,148 @@ fn witness_replay_detects_bytecode_hash_mismatch() {
         !vm_bad.witness.take().unwrap().verify_head(&recorded_head),
         "tampered bytecode_hash must fail chain_head verification"
     );
+}
+
+#[test]
+fn vm_dispatch_gates_odi_kv_open_with_read_and_write() {
+    let dir = std::env::temp_dir().join("ifa_layer2_kv_open");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let db_str = dir
+        .join("store.db")
+        .display()
+        .to_string()
+        .replace('\\', "/");
+    let src = format!(r#"ayanmo kv = Odi.kv_open("{db_str}");"#);
+
+    let err_none = run_with_caps(&src, CapabilitySet::new())
+        .expect_err("Odi.kv_open must fail without capabilities");
+    assert!(matches!(err_none, IfaError::PermissionDenied(_)));
+
+    let mut caps_ro = CapabilitySet::new();
+    caps_ro.grant(Ofun::ReadFiles { root: dir.clone() });
+    let err_ro =
+        run_with_caps(&src, caps_ro).expect_err("Odi.kv_open must fail with ReadFiles alone");
+    assert!(matches!(err_ro, IfaError::PermissionDenied(_)));
+
+    let mut caps_rw = CapabilitySet::new();
+    caps_rw.grant(Ofun::ReadFiles { root: dir.clone() });
+    caps_rw.grant(Ofun::WriteFiles { root: dir.clone() });
+    let res_rw = run_with_caps(&src, caps_rw);
+    assert!(
+        !matches!(res_rw, Err(IfaError::PermissionDenied(_))),
+        "Odi.kv_open with ReadFiles + WriteFiles must pass capability gate: {res_rw:?}"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn vm_dispatch_gates_coop_host_bridge_and_redacts_secrets() {
+    let src = r#"ayanmo tok = Coop.host("vault", "token", []); pada tok;"#;
+    let bytecode = compile_src(src, "coop_bridge_l2.ifa");
+
+    let reg_none = StdRegistry::new();
+    reg_none.register_bridge_fn(
+        "vault",
+        "token",
+        Ofun::Bridge {
+            language: "host".into(),
+            target: "vault:token".into(),
+        },
+        true,
+        |_| Ok(IfaValue::str("super-secret-value")),
+    );
+    let mut vm_none = IfaVM::new().with_registry(Box::new(reg_none));
+    let err = vm_none
+        .execute(&bytecode)
+        .expect_err("Coop.host must be denied without Ofun::Bridge");
+    assert!(matches!(err, IfaError::PermissionDenied(_)));
+
+    let mut caps = CapabilitySet::new();
+    caps.grant(Ofun::Bridge {
+        language: "host".into(),
+        target: "vault:token".into(),
+    });
+    let mut reg_ok = StdRegistry::new();
+    reg_ok.set_capabilities(caps);
+    reg_ok.register_bridge_fn(
+        "vault",
+        "token",
+        Ofun::Bridge {
+            language: "host".into(),
+            target: "vault:token".into(),
+        },
+        true,
+        |_| Ok(IfaValue::str("super-secret-value")),
+    );
+    let mut vm_ok = IfaVM::new().with_registry(Box::new(reg_ok));
+    vm_ok.witness = Some(WitnessLog::record(bytecode.hash()));
+    let val = vm_ok
+        .execute(&bytecode)
+        .expect("Coop.host with Ofun::Bridge should succeed");
+    assert_eq!(val, IfaValue::str("super-secret-value"));
+
+    let log = vm_ok.witness.take().unwrap();
+    assert_eq!(log.events.len(), 1);
+    assert!(
+        matches!(&log.events[0].result, ifa_types::IfaShared::Str(s) if s.starts_with("__REDACTED__:")),
+        "secret bridge output must be redacted in WitnessLog"
+    );
+
+    // Replay of redacted secret call must fail closed.
+    let mut vm_replay = IfaVM::new()
+        .with_registry(Box::new(StdRegistry::new()))
+        .with_witness_replay(log);
+    let replay_err = vm_replay
+        .execute(&bytecode)
+        .expect_err("replay of redacted secret bridge call must fail closed");
+    assert!(
+        matches!(replay_err, IfaError::Runtime(_)),
+        "expected Runtime error on redacted secret replay, got {replay_err:?}"
+    );
+}
+
+#[test]
+fn witness_diff_and_authority_binding_at_vm_layer() {
+    let bc = compile_src(r#"ayanmo t = Iwori.now();"#, "witness_diff_l2.ifa");
+    let mut caps = CapabilitySet::new();
+    caps.grant(Ofun::Time);
+
+    let run_with_auth = |auth: Option<[u8; 32]>| -> WitnessLog {
+        let mut reg = StdRegistry::new();
+        reg.set_capabilities(caps.clone());
+        let mut vm = IfaVM::new().with_registry(Box::new(reg));
+        vm.witness = Some(WitnessLog::record_with_authority(bc.hash(), auth));
+        vm.execute(&bc).expect("Iwori.now should succeed");
+        vm.witness.take().unwrap()
+    };
+
+    let a1 = Some([0x11u8; 32]);
+    let a2 = Some([0x22u8; 32]);
+    let log1 = run_with_auth(a1);
+    let log2 = run_with_auth(a2);
+
+    assert!(log1.diff(&log1).is_none());
+    assert!(matches!(
+        log1.diff(&log2),
+        Some(WitnessDivergence::AuthorityMismatch { .. })
+    ));
+
+    // Distinct crossroads call sequence produces EventMismatch.
+    let bc_other = compile_src(
+        r#"ayanmo t = Iwori.now(); ayanmo r = Owonrin.range(1, 5);"#,
+        "witness_diff_l2_b.ifa",
+    );
+    let mut caps2 = caps;
+    caps2.grant(Ofun::Random);
+    let mut reg_other = StdRegistry::new();
+    reg_other.set_capabilities(caps2);
+    let mut vm_other = IfaVM::new().with_registry(Box::new(reg_other));
+    vm_other.witness = Some(WitnessLog::record_with_authority(bc.hash(), a1));
+    vm_other.execute(&bc_other).expect("other run should pass");
+    let log_other = vm_other.witness.take().unwrap();
+    assert!(matches!(
+        log1.diff(&log_other),
+        Some(WitnessDivergence::LengthMismatch { .. } | WitnessDivergence::EventMismatch { .. })
+    ));
 }

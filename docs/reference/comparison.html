@@ -106,10 +106,10 @@
                     <tbody>
                         <tr>
                             <td><strong>Ifa-Lang</strong></td>
-                            <td>Opon (Vec-based memory store)</td>
-                            <td>No GC (Arc ref-counting + epoch release)</td>
-                            <td>Ebo epochs (scoped deallocation)</td>
-                            <td>Opon memory limit enforcement</td>
+                            <td>Opon bounded heap + thread-local <code>IfaGc</code></td>
+                            <td>Bacon-Rajan cycle collection (plus <code>Oyeku.gbale()</code>)</td>
+                            <td>Ebo LIFO epochs (scoped cleanup)</td>
+                            <td>Opon limits + <code>ailewu</code> epoch pointers</td>
                         </tr>
                         <tr>
                             <td><strong>TypeScript</strong></td>
@@ -138,12 +138,10 @@
 
             <h3>Memory Details</h3>
             <ul>
-                <li>IfaValue is 16 bytes (test-verified)</li>
-                <li>CompactString SSO: strings up to 21 bytes stored inline</li>
-                <li>Strings longer than 21 bytes: Arc&lt;str&gt; (heap, ref-counted)</li>
-                <li>Opon sizes: Kekere (256), Arinrin (4096), Nla (65536), Ailopin (1M ceiling)</li>
-                <li>Ebo epochs provide scoped allocation release</li>
-                <li>No generational GC, no mark-and-sweep</li>
+                <li><code>IfaValue</code> stays within 16 bytes on 64-bit targets (<code>size_of::&lt;IfaValue&gt;() &lt;= 16</code>)</li>
+                <li><code>Str(Box&lt;String&gt;)</code> in VM; <code>CompactString</code> keys in <code>IndexMap</code>; <code>IfaShared</code> freezes to <code>Arc&lt;str&gt;</code> across actors</li>
+                <li><code>List</code>, <code>Map</code>, and <code>Closure</code> use thread-local <code>IfaGc&lt;T&gt;</code> (<code>!Send</code>, Bacon-Rajan cycle collection)</li>
+                <li>Ebo epochs provide LIFO scoped cleanup; <code>ailewu</code> pointers are epoch- and bounds-checked</li>
             </ul>
         </div>
 
@@ -299,10 +297,10 @@ const content = fs.readFileSync('data.txt', 'utf8');</code></pre>
                     <tbody>
                         <tr>
                             <td><strong>Ifa-Lang</strong></td>
-                            <td>Fast (bytecode VM or transpiled to Rust)</td>
-                            <td>Moderate (Arc ref-counting)</td>
-                            <td>Fast</td>
-                            <td>Osa domain + actors</td>
+                            <td>Bytecode VM (<code>IfaVM</code>); experimental ungoverned <code>ifa build</code></td>
+                            <td>Moderate (boxed 16-byte stack values + <code>IfaGc</code>)</td>
+                            <td>Fast (bytecode)</td>
+                            <td>Cooperative tasks + isolated <code>Osa.egbe</code> actors</td>
                         </tr>
                         <tr>
                             <td><strong>TypeScript</strong></td>
@@ -331,11 +329,10 @@ const content = fs.readFileSync('data.txt', 'utf8');</code></pre>
 
             <h3>Ifa-Lang Performance Features</h3>
             <ul>
-                <li>Bytecode VM with direct-threaded dispatch</li>
-                <li>CompactString SSO (0 alloc for strings up to 21 bytes)</li>
-                <li>Small int pool (0-255 cached)</li>
-                <li>Arc sharing for List/Map/Fn (copy-on-write ref-counting)</li>
-                <li>Optional transpilation to Rust for native performance</li>
+                <li>Stack-based bytecode VM (<code>IfaVM</code>) with <code>Opon</code> and fuel budgets</li>
+                <li><code>IfaValue</code> kept within 16 bytes on 64-bit targets</li>
+                <li>Parallel bulk ops via <code>Cpu</code> (Rayon) without sharing <code>IfaGc</code> across threads</li>
+                <li><code>ifa pack</code> bundles governed VM binaries; experimental <code>ifa build</code> transpiles to Rust (ungoverned)</li>
             </ul>
         </div>
 

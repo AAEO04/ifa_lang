@@ -52,7 +52,7 @@
             <p>
                 Captured directly from the compiled <code>ifa</code> binary (cross-platform normalized).
             </p>
-            <div class="toc-pills"><a href="#top-level">ifa</a><a href="#cmd-run">ifa run</a><a href="#cmd-bytecode">ifa bytecode</a><a href="#cmd-disasm">ifa disasm</a><a href="#cmd-runb">ifa runb</a><a href="#cmd-build">ifa build</a><a href="#cmd-pack">ifa pack</a><a href="#cmd-pack-verify">ifa pack-verify</a><a href="#cmd-explain">ifa explain</a><a href="#cmd-cert">ifa cert</a><a href="#cmd-flash">ifa flash</a><a href="#cmd-sandbox">ifa sandbox</a><a href="#cmd-oja">ifa oja</a><a href="#cmd-check">ifa check</a><a href="#cmd-verify">ifa verify</a><a href="#cmd-fmt">ifa fmt</a><a href="#cmd-lsp">ifa lsp</a><a href="#cmd-repl">ifa repl</a><a href="#cmd-version">ifa version</a><a href="#cmd-babalawo">ifa babalawo</a><a href="#cmd-doc">ifa doc</a><a href="#cmd-test">ifa test</a><a href="#cmd-deploy">ifa deploy</a><a href="#cmd-debug">ifa debug</a><a href="#cmd-self-update">ifa self-update</a></div>
+            <div class="toc-pills"><a href="#top-level">ifa</a><a href="#cmd-run">ifa run</a><a href="#cmd-bytecode">ifa bytecode</a><a href="#cmd-disasm">ifa disasm</a><a href="#cmd-runb">ifa runb</a><a href="#cmd-build">ifa build</a><a href="#cmd-pack">ifa pack</a><a href="#cmd-pack-verify">ifa pack-verify</a><a href="#cmd-explain">ifa explain</a><a href="#cmd-cert">ifa cert</a><a href="#cmd-flash">ifa flash</a><a href="#cmd-sandbox">ifa sandbox</a><a href="#cmd-oja">ifa oja</a><a href="#cmd-check">ifa check</a><a href="#cmd-verify">ifa verify</a><a href="#cmd-witness-diff">ifa witness-diff</a><a href="#cmd-fmt">ifa fmt</a><a href="#cmd-lsp">ifa lsp</a><a href="#cmd-repl">ifa repl</a><a href="#cmd-version">ifa version</a><a href="#cmd-babalawo">ifa babalawo</a><a href="#cmd-doc">ifa doc</a><a href="#cmd-test">ifa test</a><a href="#cmd-deploy">ifa deploy</a><a href="#cmd-debug">ifa debug</a><a href="#cmd-self-update">ifa self-update</a></div>
 
             <h2 class="section-header" id="top-level">34.1 Top-Level Commands (<code>ifa --help</code>)</h2>
             <div class="code-example">
@@ -62,38 +62,39 @@
 Usage: ifa &lt;COMMAND&gt;
 
 Commands:
-  run          Run an Ifá-Lang program
-  bytecode     Compile to bytecode (.ifab)
-  disasm       Disassemble .ifa or .ifab bytecode instructions
-  runb         Run compiled bytecode
-  build        [Experimental, ungoverned] Transpile to Rust native executable (use &#39;ifa pack&#39; for full VM parity &amp; governance)
-  pack         Pack .ifa into a self-contained governed VM executable (runtime + .ifab + baked policy)
-  pack-verify  Inspect or verify an IFAPACK governed executable (verifies signature when --trust-key or IFA_PACK_TRUST_KEY is provided)
-  explain      Explain a Babalawo diagnostic rule code (or list all documented rules)
-  cert         Manage Àṣẹ capability delegation certificates (mint, delegate, verify)
-  flash        Flash to embedded device
-  sandbox      Run in sandbox
-  oja          Package management (Ọjà)
-  check        Check syntax without running
-  verify       Verify a witness log against an .ifa source file (signature + deterministic replay)
-  fmt          Format source code
-  lsp          Start Language Server (LSP)
-  repl         Interactive REPL
-  version      Show version info
-  babalawo     Run the Babalawo linter/type checker
-  doc          Generate documentation
-  test         Run tests (Idanwo)
-  deploy       Zero-Config Deployment scanner
-  debug        Start Debug Adapter (DAP)
-  self-update  Update Ifá-Lang toolchain to the latest version
-  help         Print this message or the help of the given subcommand(s)
+  run           Run an Ifá-Lang program
+  bytecode      Compile to bytecode (.ifab)
+  disasm        Disassemble .ifa or .ifab bytecode instructions
+  witness-diff  Diff two recorded `.witness` files and report the first divergence
+  runb          Run compiled bytecode
+  build         [Experimental, ungoverned] Transpile to Rust native executable (use &#39;ifa pack&#39; for full VM parity &amp; governance)
+  pack          Pack .ifa into a self-contained governed VM executable (runtime + .ifab + baked policy)
+  pack-verify   Inspect or verify an IFAPACK governed executable (verifies signature when --trust-key or IFA_PACK_TRUST_KEY is provided)
+  explain       Explain a Babalawo diagnostic rule code (or list all documented rules)
+  cert          Manage Àṣẹ capability delegation certificates (mint, delegate, verify)
+  flash         Flash to embedded device
+  sandbox       Run in sandbox
+  oja           Package management (Ọjà)
+  check         Check syntax without running
+  verify        Verify a witness log against an .ifa source file (signature + deterministic replay)
+  fmt           Format source code
+  lsp           Start Language Server (LSP)
+  repl          Interactive REPL
+  version       Show version info
+  babalawo      Run the Babalawo linter/type checker
+  doc           Generate documentation
+  test          Run tests (Idanwo)
+  deploy        Zero-Config Deployment scanner
+  debug         Start Debug Adapter (DAP)
+  self-update   Update Ifá-Lang toolchain to the latest version
+  help          Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help     Print help
   -V, --version  Print version</code></pre>
             </div>
 
-            <h2 class="section-header">34.2 Subcommand Reference (24 commands)</h2>
+            <h2 class="section-header">34.2 Subcommand Reference (25 commands)</h2>
             <h2 class="section-header" id="cmd-run"><code>ifa run</code></h2>
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ifa run --help</span></div>
@@ -401,6 +402,21 @@ Options:
   -h, --help                     Print help
   -V, --version                  Print version</code></pre>
             </div>
+            <h2 class="section-header" id="cmd-witness-diff"><code>ifa witness-diff</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ifa witness-diff --help</span></div>
+                <pre><code>Diff two recorded `.witness` files and report the first divergence
+
+Usage: ifa witness-diff &lt;LEFT&gt; &lt;RIGHT&gt;
+
+Arguments:
+  &lt;LEFT&gt;   First `.witness` file
+  &lt;RIGHT&gt;  Second `.witness` file
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version</code></pre>
+            </div>
             <h2 class="section-header" id="cmd-fmt"><code>ifa fmt</code></h2>
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ifa fmt --help</span></div>
@@ -545,7 +561,7 @@ Options:
             </div>
 
             <footer class="book-meta">
-                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
             </footer>
         </div>
     </div>

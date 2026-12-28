@@ -46,11 +46,6 @@ pub mod domain {
     pub const OSE: u8 = 14; // Graphics / TUI
     pub const OFUN: u8 = 15; // Permissions
     pub const COOP: u8 = 16; // Polyglot Wasm & Host FFI bridge
-    // Hardware domains (18+)
-    pub const CPU: u8 = 18;
-    pub const GPU: u8 = 19;
-    pub const STORAGE: u8 = 20;
-    pub const SYS: u8 = 29;
 }
 
 // ---------------------------------------------------------------------------
@@ -188,7 +183,7 @@ impl StdRegistry {
             0x04 => "paaro",
             0x05 => "uuid"
         },
-        domain 6 => dispatch_obara, {
+        domain 6 ctx => dispatch_obara, {
             0x01 => "ropo",
             0x02 => "pin",
             0x03 => "sin",
@@ -756,7 +751,7 @@ impl OduRegistry for StdRegistry {
                 .esu
                 .allows_any(|cap| matches!(cap, Ofun::Network { .. })),
             // Internal VM state manipulation — no host authority required.
-            domain::OSA | domain::OGUNDA | domain::CPU | domain::OYEKU => true,
+            domain::OSA | domain::OGUNDA | domain::OBARA | domain::OYEKU => true,
             // Unmapped effectful domain: deny. Adding a new effectful opcode
             // without extending this table fails closed instead of open.
             _ => false,
@@ -830,10 +825,6 @@ impl OduRegistry for StdRegistry {
             "irete" => 13,
             "ose" => 14,
             "ofun" => 15,
-            "cpu" => 18,
-            "gpu" => 19,
-            "storage" => 20,
-            "sys" => 29,
             // Note: Audio methods (ohun) route through irosu (domain 4).
             // Stacks (crypto, ml, gamedev, backend, frontend, iot, fidio)
             // are external packages — resolved via 'iba' imports, not domain IDs.
@@ -877,6 +868,8 @@ impl StdRegistry {
             }
             "bi" | "init" => Ok(IfaValue::null()),
             "eto" | "os" => Ok(IfaValue::str(ogbe.eto())),
+            "num_cores" | "cores" | "total_memory" | "mem_total" | "available_memory"
+            | "mem_available" | "igba" | "uptime" => crate::hardware::sys::dispatch(method, args),
             _ => Err(IfaError::Custom(format!(
                 "Ogbe: unknown method '{}'",
                 method
@@ -1952,6 +1945,30 @@ impl StdRegistry {
                 )?;
                 self.odi().temp_file(&prefix).map(IfaValue::str)
             }
+            "kv_si" | "kv_open" => {
+                let path = args.first().map(|v| v.to_string()).unwrap_or_default();
+                self.require(
+                    &Ofun::ReadFiles {
+                        root: std::path::PathBuf::from(&path),
+                    },
+                    "Odi.kv_open",
+                )?;
+                self.require(
+                    &Ofun::WriteFiles {
+                        root: std::path::PathBuf::from(&path),
+                    },
+                    "Odi.kv_open",
+                )?;
+                crate::hardware::storage::dispatch(&self.storage, "open", args)
+            }
+            "kv_gba" | "kv_get" | "kv_fi" | "kv_set" | "kv_pa" | "kv_delete" | "kv_del"
+            | "kv_di" | "kv_compact" => {
+                let sub = match method {
+                    "kv_pa" => "delete",
+                    other => other.strip_prefix("kv_").unwrap_or(other),
+                };
+                crate::hardware::storage::dispatch(&self.storage, sub, args)
+            }
             _ => Err(IfaError::Custom(format!(
                 "Odi: unknown method '{}'",
                 method
@@ -2308,7 +2325,7 @@ fn extract_num(v: &IfaValue) -> f64 {
     }
 }
 
-fn dispatch_obara(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
+fn dispatch_obara(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaResult<IfaValue> {
     let obara = crate::odu::obara::Obara;
     let a = args.first().map(extract_num).unwrap_or(0.0);
     let b = args.get(1).map(extract_num).unwrap_or(0.0);
@@ -2426,6 +2443,14 @@ fn dispatch_obara(method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
         }
         "pi" | "pai" => Ok(IfaValue::float(obara.pi())),
         "e" | "eula" => Ok(IfaValue::float(obara.e())),
+        "par_product" | "par_prod" => crate::hardware::cpu::dispatch("product", args, ctx),
+        "par_min" | "par_kere" => crate::hardware::cpu::dispatch("min", args, ctx),
+        "par_max" | "par_tobi" => crate::hardware::cpu::dispatch("max", args, ctx),
+        "positive" | "rere" | "negative" | "odi" | "nonzero" | "kiiodo" | "even" | "dogba"
+        | "odd" | "aidogba" | "par_sum" | "apapojo" | "par_filter" | "filter" | "par_sort"
+        | "sort" | "threads" | "num_threads" | "alloc_buffer" | "pinapo" | "read_buffer"
+        | "kaapo" | "write_buffer" | "koapo" | "par_map" | "map" | "par_reduce" | "reduce"
+        | "configure" | "to" => crate::hardware::cpu::dispatch(method, args, ctx),
         _ => Err(IfaError::Custom(format!(
             "Obara: unknown method '{}'",
             method
@@ -3927,6 +3952,75 @@ mod tests {
             .expect("par_sum with sufficient fuel should succeed");
         assert_eq!(sum, IfaValue::Int(640 * 639 / 2));
         assert_eq!(ctx2.remaining_fuel(), Some(80));
+    }
+
+    #[test]
+    fn odi_kv_open_requires_read_and_write_capabilities() {
+        let dir = std::env::temp_dir().join(format!("ifa_odi_kv_cap_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("test_kv.db");
+        let db_str = db_path.to_string_lossy().to_string();
+
+        let mut vm = ifa_vm::vm::IfaVM::new();
+        let bytecode = ifa_vm::bytecode::Bytecode::new("test");
+        let mut ctx = ifa_vm::native::VmContext {
+            vm: &mut vm,
+            bytecode: &bytecode,
+        };
+
+        // 1. Empty capabilities -> denied.
+        let reg_none = StdRegistry::new();
+        let err = reg_none
+            .call(
+                domain::ODI,
+                "kv_open",
+                vec![IfaValue::str(&db_str)],
+                &mut ctx,
+            )
+            .expect_err("kv_open must be denied without file capabilities");
+        assert!(matches!(err, IfaError::PermissionDenied(_)));
+
+        // 2. ReadFiles only -> denied (needs WriteFiles too).
+        let mut caps_ro = CapabilitySet::new();
+        caps_ro.grant(Ofun::ReadFiles { root: dir.clone() });
+        let reg_ro = StdRegistry::new_with_caps(caps_ro);
+        let err_ro = reg_ro
+            .call(
+                domain::ODI,
+                "kv_open",
+                vec![IfaValue::str(&db_str)],
+                &mut ctx,
+            )
+            .expect_err("kv_open must be denied without WriteFiles");
+        assert!(matches!(err_ro, IfaError::PermissionDenied(_)));
+
+        // 3. ReadFiles + WriteFiles -> allowed past the capability gate.
+        let mut caps_rw = CapabilitySet::new();
+        caps_rw.grant(Ofun::ReadFiles { root: dir.clone() });
+        caps_rw.grant(Ofun::WriteFiles { root: dir.clone() });
+        let reg_rw = StdRegistry::new_with_caps(caps_rw);
+        let res = reg_rw.call(
+            domain::ODI,
+            "kv_open",
+            vec![IfaValue::str(&db_str)],
+            &mut ctx,
+        );
+        #[cfg(feature = "persistence")]
+        {
+            let handle = res.expect("kv_open with ReadFiles + WriteFiles should succeed");
+            assert!(matches!(
+                handle,
+                IfaValue::Future(_) | IfaValue::NativeFuture(_) | IfaValue::Int(_)
+            ));
+        }
+        #[cfg(not(feature = "persistence"))]
+        {
+            assert!(
+                !matches!(res, Err(IfaError::PermissionDenied(_))),
+                "kv_open with ReadFiles + WriteFiles should not be denied by capabilities: {res:?}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(feature = "network")]

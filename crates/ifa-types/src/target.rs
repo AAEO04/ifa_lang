@@ -57,14 +57,14 @@ impl Target {
             Target::Native | Target::Wasm => OduGrid::ALL,
             Target::EmbeddedTier0 => {
                 let mut g = OduGrid::EMPTY;
-                for id in [0u8, 1, 2, 4, 5, 6, 7, 10, 11, 15] {
+                for id in [0u8, 1, 2, 3, 4, 5, 6, 7, 10, 11, 15] {
                     g.allow_domain(id);
                 }
                 g
             }
             Target::EmbeddedTier1 => {
                 let mut g = Target::EmbeddedTier0.default_odu_grid();
-                for id in [3u8, 12, 13] {
+                for id in [12u8, 13] {
                     g.allow_domain(id);
                 }
                 g
@@ -82,8 +82,6 @@ impl Target {
                 let shift = ((id as usize) % 4) * 16;
                 ((grid.0[word] >> shift) & 0xFFFF) != 0
             }
-            // Storage (dispatch_id 20) backs MMIO read32/write32 on embedded targets.
-            Some(20) if self.is_embedded() => true,
             _ => self.allows_odu_domains(),
         }
     }

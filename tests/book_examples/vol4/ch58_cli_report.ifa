@@ -1,0 +1,15 @@
+# expect: report:{"items":3,"sum":150}
+# Book: Vol IV, Ch 58 — validated report builder with Okanran invariant check.
+ese build_report(raw_json) {
+    ayanmo items = Ika.yi_pada_json(raw_json);
+    tenumo Ogunda.iwon(items) > 0, "input must be non-empty";
+    ayanmo sum = 0;
+    fun x ninu items {
+        sum = sum + x;
+    }
+    pada Ika.yi_si_json({ "items": Ogunda.iwon(items), "sum": sum });
+}
+
+ayanmo out = build_report("[40, 50, 60]");
+Okanran.beeni(Ika.ni(out, "150"), "summary must contain sum");
+Irosu.fo("report:" + out);

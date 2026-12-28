@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>64. Determinism &amp; Replay Guarantees — The Ifá-Lang Book</title>
+    <meta name="description" content="Deterministic IndexMap ordering, cooperative tick scheduling, and native vs OmniBox WitnessLog parity.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch64-determinism-replay.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>64. Determinism &amp; Replay Guarantees <span class="maturity stable">stable</span></h1>
+                <p class="subtitle">What is deterministic across runs, and where concurrency introduces nondeterminism</p>
+            </header>
+
+            <h2 class="section-header">64.1 Deterministic Guarantees</h2>
+            <ul>
+                <li><strong>Map iteration order:</strong> <code>IfaValue::Map</code> is backed by <code>IndexMap</code> and <code>WitnessLog</code> canonicalizes <code>IfaShared::Map</code> in insertion order.</li>
+                <li><strong>Cooperative scheduling:</strong> Single-VM async tasks (<code>daro ese</code>) execute under deterministic tick scheduling.</li>
+                <li><strong>Native vs. Wasm parity:</strong> Headless <code>ifa-vm</code> inside <code>OmniBox</code> produces bit-identical <code>WitnessLog</code> <code>chain_head</code> hashes against native <code>IfaVM</code> on witnessed runs.</li>
+            </ul>
+            <p class="source">Sources: docs/claims.md; crates/ifa-types/src/value_union.rs; crates/ifa-vm/src/witness.rs</p>
+
+            <h2 class="section-header">64.2 Boundaries of Determinism</h2>
+            <p>
+                OS-scheduled actor threads (<code>Osa.egbe</code>) and wall-clock timers can interleave across threads
+                when not synchronized, and <code>ifa-embedded</code> software floats may differ slightly from x86_64
+                hardware floats. Replay substitutes recorded <code>WitnessLog</code> responses rather than re-running
+                external I/O.
+            </p>
+            <p class="source">Sources: COMPATIBILITY.md; docs/claims.md</p>
+
+            <div class="chapter-nav">
+                <a href="ch63-ofun-and-bridge.html">← 63. Ofun Capability Model</a>
+                <a href="ch65-cost-model.html">65. Cost Model →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

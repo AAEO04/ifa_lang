@@ -1,65 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Oja Package Manager - Ifa-Lang</title>
-    <meta name="description" content="Ifa-Lang Oja package manager">
+    <meta http-equiv="refresh" content="0; url=../book/vol1/ch22-packages-and-oja.html">
+    <link rel="canonical" href="../book/vol1/ch22-packages-and-oja.html">
+    <title>Redirecting — Ch 22 — Packages and Oja</title>
     <link rel="stylesheet" href="../js/common.css">
-    <script src="../js/nav.js"></script>
+    <script>window.location.replace("../book/vol1/ch22-packages-and-oja.html");</script>
 </head>
-
 <body>
-    <div id="nav-placeholder"></div>
-    <div class="breadcrumbs">
-        <div class="breadcrumbs-container">
-            <ul class="breadcrumb-list">
-            </ul>
-        </div>
-    </div>
     <div class="container">
-        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">oja.ifa</span></div><div class="terminal-body">
-        <header>
-            <h1>Oja Package Manager</h1>
-            <p class="subtitle">Ifa-Lang Package Ecosystem</p>
-        </header>
-
-        <div class="step">
-            <h2>Overview</h2>
-            <p>Oja (marketplace) is the package manager built into the <code>ifa</code> CLI. Access it via <code>ifa oja &lt;command&gt;</code>. It provides package discovery, publishing, dependency management, and auditing.</p>
-            <p><strong>Source:</strong> <code>crates/ifa-cli/src/main.rs</code> (oja subcommand)</p>
+        <div class="terminal-body">
+            <p>This page has moved to <a href="../book/vol1/ch22-packages-and-oja.html">Ch 22 — Packages and Oja</a>. Redirecting…</p>
         </div>
-
-        <div class="step">
-            <h2>Commands</h2>
-            <div class="code-example">
-                <div class="code-header">
-                    <span class="code-title">ifa oja commands</span>
-                </div>
-                <pre><code>ifa oja init          # Initialize new project
-ifa oja add &lt;url&gt;     # Add dependency
-ifa oja remove &lt;name&gt; # Remove dependency
-ifa oja build         # Build project
-ifa oja run [args]    # Run project
-ifa oja test          # Run project tests
-ifa oja search &lt;q&gt;    # Search registry
-ifa oja publish       # Publish to registry
-ifa oja audit         # Audit vulnerabilities
-ifa oja upgrade       # Upgrade ifa CLI</code></pre>
-            </div>
-        </div>
-
-        <div class="step">
-            <h2>Project Manifest</h2>
-            <p>Oja uses <code>ifa.toml</code> for project configuration (see <code>crates/ifa-cli/src/main.rs</code>).</p>
-        </div>
-
-        <footer>
-            <p><a href="index.html">Deployment Documentation</a></p>
-        </footer>
     </div>
-    <script src="../js/common.js"></script>
 </body>
-
 </html>

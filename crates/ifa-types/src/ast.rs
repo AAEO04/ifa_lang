@@ -129,6 +129,14 @@ pub enum Statement {
         span: Span,
     },
 
+    /// Typed struct definition: struct Point { x: Int, y: Int }
+    StructDef {
+        name: String,
+        visibility: Visibility,
+        fields: Vec<StructField>,
+        span: Span,
+    },
+
     EseDef {
         name: String,
         visibility: Visibility,
@@ -267,6 +275,13 @@ pub enum Statement {
     /// Throw an exception: ta expr;
     /// Dual lexicon: ta; or throw;
     Throw { value: Expression, span: Span },
+}
+
+/// A struct field definition
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StructField {
+    pub name: String,
+    pub type_hint: TypeHint,
 }
 
 /// Enum variant definition
@@ -666,6 +681,7 @@ impl Statement {
             | Statement::Alias { span, .. }
             | Statement::Instruction { span, .. }
             | Statement::EnumDef { span, .. }
+            | Statement::StructDef { span, .. }
             | Statement::EseDef { span, .. }
             | Statement::If { span, .. }
             | Statement::While { span, .. }

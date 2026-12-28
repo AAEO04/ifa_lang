@@ -1,91 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="refresh" content="0; url=../book/vol3/ch47-igbale-containment.html">
+    <link rel="canonical" href="../book/vol3/ch47-igbale-containment.html">
+    <title>Redirecting — Ch 47 — Igbale Containment</title>
     <link rel="stylesheet" href="../js/common.css">
-    <title>Sandbox - Ifa-Lang</title>
+    <script>window.location.replace("../book/vol3/ch47-igbale-containment.html");</script>
 </head>
-
 <body>
-    <div id="nav-placeholder"></div>
-    <div class="breadcrumbs">
-        <div class="breadcrumbs-container">
-            <ul class="breadcrumb-list">
-            </ul>
+    <div class="container">
+        <div class="terminal-body">
+            <p>This page has moved to <a href="../book/vol3/ch47-igbale-containment.html">Ch 47 — Igbale Containment</a>. Redirecting…</p>
         </div>
     </div>
-    <div class="container">
-        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">sandbox.ifa</span></div><div class="terminal-body"><header>
-            <h1>Sandbox</h1>
-            <p style="color: var(--text-dim);">Secure runtime isolation and capability-based security</p>
-        </header>
-
-        <p>The <code>ifa-sandbox</code> crate provides a deny-by-default security model for running untrusted Ifa-Lang code safely.</p>
-        <p><strong>Source:</strong> <code>crates/ifa-sandbox/src/</code></p>
-
-        <h2>Ofun Capability System</h2>
-        <p>The <code>Ofun</code> enum defines all capabilities. No code can access system resources without explicit grants:</p>
-
-        <div class="api-card">
-            <h4>enum Ofun</h4>
-            <pre><code>pub enum Ofun {
-    ReadFiles { root: PathBuf },
-    WriteFiles { root: PathBuf },
-    Network { domains: Vec&lt;String&gt; },
-    Execute { programs: Vec&lt;String&gt; },
-    Environment { keys: Vec&lt;String&gt; },
-    Time,
-    Random,
-    Stdio,
-    Crypto,
-    Bridge { language: String },
-}</code></pre>
-        </div>
-
-        <h3>CapabilitySet</h3>
-        <p>Collection of granted capabilities, passed to interpreter/VM for runtime enforcement.</p>
-        <div class="api-card">
-            <pre><code>let mut caps = CapabilitySet::new();
-caps.grant(Ofun::Stdio);
-caps.grant(Ofun::ReadFiles { root: "/tmp".into() });
-
-if caps.has(&amp;Ofun::Time) {
-    // allowed
-}</code></pre>
-        </div>
-
-        <h2>Security Profiles</h2>
-        <table>
-            <tr><th>Profile</th><th>Capabilities</th><th>Use Case</th></tr>
-            <tr><td><code>Minimal</code></td><td>None</td><td>Pure computation</td></tr>
-            <tr><td><code>Default</code></td><td>Stdio, Random</td><td>General scripts</td></tr>
-            <tr><td><code>Development</code></td><td>Stdio, Random, Time, ReadFiles</td><td>Local dev</td></tr>
-            <tr><td><code>Unrestricted</code></td><td>All</td><td>Trusted code only</td></tr>
-        </table>
-
-        <h2>Runtime Integration</h2>
-        <p>CapabilitySet is passed to the interpreter or VM via Esu (the crossroads). Each domain's dispatch checks capabilities through <code>Esu::enforce_crossroads()</code> before performing operations.</p>
-
-        <pre><code>let sandbox = Sandbox::new(config);
-sandbox.grant_capability(Ofun::Stdio);
-assert!(sandbox.has_capability(Ofun::Stdio));</code></pre>
-
-        <h2>OmniBox (WASM Isolation)</h2>
-        <p>Complete isolation via WebAssembly, with WASI context built from CapabilitySet:</p>
-        <pre><code>let omnibox = OmniBox::new(config);
-let result = omnibox.run(bytecode)?;</code></pre>
-
-        <h2>ResourceMonitor</h2>
-        <p>Track resource usage within sandboxed execution.</p>
-
-        <footer class="doc-footer">
-            <p><a href="../api/api.html">API Reference</a></p>
-            <p><a href="../index.html">Documentation Home</a></p>
-        </footer></div></div>
-    <script src="../../js/nav.js"></script>
-    <script src="../../js/common.js"></script>
 </body>
-
 </html>

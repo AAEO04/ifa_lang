@@ -1,0 +1,8 @@
+# expect: sqrt=5
+# expect: upper=IFA
+# Book: Vol I, Ch 21 — standard library domain usage alongside local module imports.
+iba std.obara;
+iba std.ika;
+
+Irosu.fo("sqrt=" + obara.gbongbo(25));
+Irosu.fo("upper=" + ika.nla("ifa"));

@@ -18,7 +18,7 @@ pub fn check_statement_target(stmt: &Statement, target: &Target, baba: &mut Baba
                 );
             }
         }
-        Statement::EnumDef { .. } => {}
+        Statement::EnumDef { .. } | Statement::StructDef { .. } => {}
         Statement::Try { span, .. } => {
             if !target.allows_exceptions() {
                 baba.error(
@@ -86,7 +86,39 @@ pub fn check_expression_target(
                 );
             }
         }
-        ExprKind::List(_) | ExprKind::Map(_) | ExprKind::Set(_) => {
+        ExprKind::List(items) => {
+            if !target.allows_collections() && items.len() > 255 {
+                baba.error(
+                    "EMBEDDED_FEATURE",
+                    &format!(
+                        "Fixed-size arrays on target '{:?}' are limited to 255 elements",
+                        target
+                    ),
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+        }
+        ExprKind::Map(entries) => {
+            let static_record = entries.len() <= 255
+                && entries
+                    .iter()
+                    .all(|(k, _)| matches!(k.kind, ExprKind::String(_)));
+            if !target.allows_collections() && !static_record {
+                baba.error(
+                    "EMBEDDED_FEATURE",
+                    &format!(
+                        "Dynamic maps are not supported on target '{:?}' (only static string-keyed records up to 255 fields)",
+                        target
+                    ),
+                    file,
+                    span.line,
+                    span.column,
+                );
+            }
+        }
+        ExprKind::Set(_) => {
             if !target.allows_collections() {
                 baba.error(
                     "EMBEDDED_FEATURE",

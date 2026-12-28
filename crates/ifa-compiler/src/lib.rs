@@ -982,6 +982,8 @@ impl Compiler {
                 }
             }
 
+            Statement::StructDef { .. } => {}
+
             Statement::Import { path, names, .. } => {
                 let is_std = path.first().map(|p| p == "std").unwrap_or(false);
                 let import_path = path.join(".");
@@ -2315,8 +2317,8 @@ impl Compiler {
             )));
         }
 
-        // Intrinsic: Storage.write8/16/32 and read8/16/32
-        if call.domain == OduDomain::Storage {
+        // Intrinsic: Odi.write8/16/32 and read8/16/32 (low-level MMIO/memory)
+        if call.domain == OduDomain::Odi {
             if call.method == "write8" && call.args.len() == 2 {
                 // write8(ptr, val). Expected stack: [Val, Ptr]
                 self.compile_expression(&call.args[1])?; // Val
@@ -2422,8 +2424,8 @@ impl Compiler {
 /// Convert `OduDomain` to its stable VM dispatch byte.
 ///
 /// Delegates to `OduDomain::dispatch_id()` which is the single source of
-/// truth for ID assignments. Reserved pseudo-domains (Coop, Opele) have no
-/// dispatch ID; reaching this function with one is a compiler bug.
+/// truth for ID assignments. `Coop` uses ID 16; `Opele` has no dispatch ID,
+/// so reaching this function with `Opele` is a compiler bug.
 fn domain_to_byte(domain: &OduDomain) -> u8 {
     domain.dispatch_id().unwrap_or_else(|| {
         panic!(

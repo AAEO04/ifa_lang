@@ -226,38 +226,6 @@ pub const ODU_DOMAINS: &[OduInfo] = &[
         meaning: "The Creator",
         description: "Object creation, inheritance",
     },
-    OduInfo {
-        name: "Cpu",
-        slug: "cpu",
-        alias: "Parallel",
-        binary: "10010",
-        meaning: "The Multitasker",
-        description: "Parallel computing via rayon",
-    },
-    OduInfo {
-        name: "Gpu",
-        slug: "gpu",
-        alias: "Compute",
-        binary: "10011",
-        meaning: "The Accelerator",
-        description: "GPU compute via wgpu",
-    },
-    OduInfo {
-        name: "Storage",
-        slug: "storage",
-        alias: "DB",
-        binary: "10100",
-        meaning: "The Vault",
-        description: "Key-value persistence",
-    },
-    OduInfo {
-        name: "Sys",
-        slug: "sys",
-        alias: "Kernel",
-        binary: "11101",
-        meaning: "The Core",
-        description: "Kernel/OS interface",
-    },
 ];
 
 /// CSS for the documentation site
@@ -1205,10 +1173,6 @@ pub fn generate_docs(input_path: &Path, output_dir: &Path) -> Result<()> {
             "irete" => Some(OduDomain::Irete),
             "ose" => Some(OduDomain::Ose),
             "ofun" => Some(OduDomain::Ofun),
-            "cpu" => Some(OduDomain::Cpu),
-            "gpu" => Some(OduDomain::Gpu),
-            "storage" => Some(OduDomain::Storage),
-            "sys" => Some(OduDomain::Sys),
             _ => None,
         };
 

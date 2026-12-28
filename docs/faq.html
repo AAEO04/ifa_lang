@@ -37,8 +37,10 @@
 
         <div class="faq-item">
             <h3>⚡ Is it fast?</h3>
-            <p>Yes! Ifá-Lang compiles to optimized bytecode and uses a Rust-based VM. It allows zero-cost abstractions
-                and safe low-level control. For high-performance tasks, it supports parallel execution (Osa domain).</p>
+            <p>Ifá-Lang compiles to bytecode executed by <code>IfaVM</code> with bounded <code>Opon</code> memory and
+                Rayon-backed <code>Cpu</code> offload for data-parallel work. Canonical VM execution prioritizes
+                capability enforcement (<code>Esu</code>) and witness determinism over raw native speed;
+                <code>ifa build</code> offers experimental native Rust transpilation, which bypasses VM governance.</p>
         </div>
 
         <div class="faq-item">
@@ -51,16 +53,18 @@
 
         <div class="faq-item">
             <h3>📦 How do I manage packages?</h3>
-            <p>We use <strong>Ọjà</strong> (Market), a built-in package manager. You can install packages with
-                <code>ifa install &lt;package&gt;</code> and publish your own to the registry.
+            <p>We use <strong>Ọjà</strong> (Market), the built-in package manager. You can manage dependencies with
+                <code>ifa oja add &lt;package&gt;</code>, build with <code>ifa oja build</code>, and publish to the registry.
             </p>
         </div>
 
         <div class="faq-item">
             <h3>🔒 Is it memory safe?</h3>
-            <p>Yes. Ifá-Lang uses a hybrid resource management model called <strong>Ẹbọ (Sacrifice)</strong>. Resources
-                must be explicitly "sacrificed" (freed/consumed) or they are managed by the runtime's garbage
-                collector/RC, ensuring safety without complexity.</p>
+            <p>Safe Ifá-Lang code is runtime-managed on <code>IfaVM</code> using <code>Opon</code> bounded heaps,
+                <code>Arc</code> / thread-local <code>IfaGc</code> (Bacon-Rajan cycle collection plus explicit
+                <code>Oyeku.gbale()</code>), and deterministic <code>ebo</code> cleanup. Raw pointers are confined
+                to explicit <code>ailewu</code> regions with epoch checks.
+            </p>
         </div>
 
         <footer>

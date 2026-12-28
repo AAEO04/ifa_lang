@@ -1,109 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Embedded Deployment - Ifa-Lang</title>
-    <meta name="description" content="Deploying Ifa-Lang on embedded systems and microcontrollers">
+    <meta http-equiv="refresh" content="0; url=../book/vol3/ch48-execution-tiers.html">
+    <link rel="canonical" href="../book/vol3/ch48-execution-tiers.html">
+    <title>Redirecting — Ch 48 — Execution Tiers</title>
     <link rel="stylesheet" href="../js/common.css">
-    <script src="../js/nav.js"></script>
+    <script>window.location.replace("../book/vol3/ch48-execution-tiers.html");</script>
 </head>
-
 <body>
-    <div id="nav-placeholder"></div>
-    <div class="breadcrumbs">
-        <div class="breadcrumbs-container">
-            <ul class="breadcrumb-list">
-            </ul>
-        </div>
-    </div>
     <div class="container">
-        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">embedded.ifa</span></div><div class="terminal-body">
-        <header>
-            <h1>Embedded Deployment</h1>
-            <p class="subtitle">Ifa-Lang on Microcontrollers and IoT Devices</p>
-        </header>
-
-        <div class="step">
-            <h2>Overview</h2>
-            <p>Ifa-Lang Embedded (ifa-embedded) provides a no_std runtime for microcontrollers and IoT devices with memory constraints. It uses <code>ifa-vm</code> with <code>default-features = false</code> and <code>heapless</code> bounded collections. Two tiers: Tier 0 (no_std, no_alloc, stack-only) and Tier 1 (IoT, enables heap allocation).</p>
-            <p><strong>Source:</strong> <code>crates/ifa-embedded/</code></p>
+        <div class="terminal-body">
+            <p>This page has moved to <a href="../book/vol3/ch48-execution-tiers.html">Ch 48 — Execution Tiers</a>. Redirecting…</p>
         </div>
-
-        <div class="step">
-            <h2>Supported Targets</h2>
-            <ul>
-                <li><strong>esp32</strong> — Espressif ESP32</li>
-                <li><strong>stm32</strong> — STM32 Cortex-M series</li>
-                <li><strong>rp2040</strong> — Raspberry Pi RP2040</li>
-            </ul>
-
-            <div class="code-example">
-                <div class="code-header">
-                    <span class="code-title">Build for embedded target</span>
-                </div>
-                <pre><code># Build for ESP32
-cargo build --features esp32
-
-# Build for STM32
-cargo build --features stm32
-
-# Build for RP2040
-cargo build --features rp2040</code></pre>
-            </div>
-        </div>
-
-        <div class="step">
-            <h2>Cargo.toml</h2>
-            <div class="code-example">
-                <div class="code-header">
-                    <span class="code-title">Embedded Project Configuration</span>
-                </div>
-                <pre><code>[dependencies]
-ifa-vm = { path = "../ifa-vm", default-features = false }
-heapless = "0.8"
-critical-section = "1.1"
-
-[features]
-default = []
-alloc = []        # Tier 1: heap allocation
-iot = ["alloc", "serde", "serde_json", "log"]
-storage = ["alloc", "bincode", "serde"]
-esp32 = []
-stm32 = []
-rp2040 = []</code></pre>
-            </div>
-        </div>
-
-        <div class="step">
-            <h2>Memory Model</h2>
-            <p>Bounded collections via heapless:</p>
-            <ul>
-                <li><code>heapless::Vec&lt;T, N&gt;</code> — Fixed-capacity vector</li>
-                <li><code>heapless::String&lt;N&gt;</code> — Fixed-capacity string</li>
-                <li>No heap allocation in Tier 0</li>
-                <li>Static memory pools in Tier 1 with alloc feature</li>
-            </ul>
-        </div>
-
-        <div class="step">
-            <h2>Opon Memory System</h2>
-            <p>Embedded uses <code>Opon::embedded()</code> for smaller history:</p>
-            <div class="code-example">
-                <pre><code>let mut opon = Opon::embedded();
-opon.record("Irosu", "fo", &IfaValue::str("Hello"));
-
-// History has bounded size on embedded
-let history = opon.get_history();</code></pre>
-            </div>
-        </div>
-
-        <footer>
-            <p><a href="index.html">Deployment Documentation</a></p>
-        </footer>
     </div>
-    <script src="../js/common.js"></script>
 </body>
-
 </html>

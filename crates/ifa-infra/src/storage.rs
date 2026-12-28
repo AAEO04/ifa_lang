@@ -17,7 +17,7 @@ pub const MAX_KEY_SIZE: u64 = 1024 * 1024;
 /// Maximum allowed value size (100 MB)
 pub const MAX_VALUE_SIZE: u64 = 100 * 1024 * 1024;
 /// Maximum allowed decoded payload size for a single stored value
-pub const MAX_STORED_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_STORED_BYTES: u64 = MAX_VALUE_SIZE;
 /// Magic bytes for file format validation
 const MAGIC: &[u8; 4] = b"IFAS";
 /// Current file format version
@@ -122,6 +122,7 @@ impl OduStore {
             file.write_all(MAGIC).await?;
             file.write_u8(VERSION).await?;
             file.flush().await?;
+            file.sync_all().await?;
         } else {
             // Validate header
             let mut magic = [0u8; 4];
@@ -181,20 +182,32 @@ impl OduStore {
         while pos < file_len {
             let record_start = pos;
 
+            macro_rules! read_or_truncate_tail {
+                ($expr:expr) => {
+                    match $expr {
+                        Ok(v) => v,
+                        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                            // Torn tail write from a crash: truncate cleanly to the last complete record.
+                            file_guard.set_len(record_start).await?;
+                            file_guard.sync_all().await?;
+                            break;
+                        }
+                        Err(e) => return Err(StorageError::Io(e)),
+                    }
+                };
+            }
+
             // Read CRC32
-            let stored_crc = match file_guard.read_u32_le().await {
-                Ok(crc) => crc,
-                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-                Err(e) => return Err(StorageError::Io(e)),
-            };
+            let stored_crc = read_or_truncate_tail!(file_guard.read_u32_le().await);
             pos += 4;
 
             // Read record type
-            let record_type = RecordType::try_from(file_guard.read_u8().await?)?;
+            let record_type_raw = read_or_truncate_tail!(file_guard.read_u8().await);
+            let record_type = RecordType::try_from(record_type_raw)?;
             pos += 1;
 
             // Read KeyLen (u32 for v2)
-            let key_len = file_guard.read_u32_le().await? as u64;
+            let key_len = read_or_truncate_tail!(file_guard.read_u32_le().await) as u64;
             pos += 4;
 
             // Validate key length
@@ -208,7 +221,7 @@ impl OduStore {
             // Read Key
             let key_len_usize = key_len as usize;
             let mut key_bytes = vec![0u8; key_len_usize];
-            file_guard.read_exact(&mut key_bytes).await?;
+            read_or_truncate_tail!(file_guard.read_exact(&mut key_bytes).await);
             pos += key_len;
 
             let key = String::from_utf8(key_bytes.clone())
@@ -216,7 +229,7 @@ impl OduStore {
 
             // For Put records, read value
             let val_bytes = if record_type == RecordType::Put {
-                let val_len = file_guard.read_u32_le().await? as u64;
+                let val_len = read_or_truncate_tail!(file_guard.read_u32_le().await) as u64;
                 pos += 4;
 
                 if val_len > MAX_VALUE_SIZE {
@@ -227,7 +240,7 @@ impl OduStore {
                 }
 
                 let mut val_bytes = vec![0u8; val_len as usize];
-                file_guard.read_exact(&mut val_bytes).await?;
+                read_or_truncate_tail!(file_guard.read_exact(&mut val_bytes).await);
                 pos += val_len;
                 val_bytes
             } else {
@@ -310,6 +323,7 @@ impl OduStore {
         }
 
         file.flush().await?;
+        file.sync_all().await?;
         self.record_count += 1;
 
         Ok(offset)
@@ -352,16 +366,22 @@ impl OduStore {
         let mut file = self.file.lock().await;
         file.seek(SeekFrom::Start(*offset)).await?;
 
-        // Skip CRC32
-        file.seek(SeekFrom::Current(4)).await?;
+        // Read CRC32
+        let stored_crc = file.read_u32_le().await?;
 
-        // Skip record type
-        let _record_type = file.read_u8().await?;
+        // Read record type
+        let record_type = RecordType::try_from(file.read_u8().await?)?;
 
-        // Read and skip key
+        // Read key
         let key_len = file.read_u32_le().await?;
-        let key_len_i64 = i64::from(key_len);
-        file.seek(SeekFrom::Current(key_len_i64)).await?;
+        if key_len as u64 > MAX_KEY_SIZE {
+            return Err(StorageError::CorruptedLog(format!(
+                "Invalid key length {} at offset {}",
+                key_len, offset
+            )));
+        }
+        let mut key_bytes = vec![0u8; key_len as usize];
+        file.read_exact(&mut key_bytes).await?;
 
         // Read ValLen
         let val_len = file.read_u32_le().await?;
@@ -374,6 +394,20 @@ impl OduStore {
         // Read Value
         let mut buffer = vec![0u8; val_len as usize];
         file.read_exact(&mut buffer).await?;
+
+        // Verify CRC32 before deserializing
+        let mut check_data = vec![record_type as u8];
+        check_data.extend_from_slice(&key_len.to_le_bytes());
+        check_data.extend_from_slice(&key_bytes);
+        check_data.extend_from_slice(&val_len.to_le_bytes());
+        check_data.extend_from_slice(&buffer);
+        let computed_crc = crc32(&check_data);
+        if computed_crc != stored_crc {
+            return Err(StorageError::ChecksumMismatch {
+                expected: stored_crc,
+                actual: computed_crc,
+            });
+        }
 
         let opts = bincode::DefaultOptions::new()
             .with_fixint_encoding()
@@ -453,12 +487,11 @@ impl OduStore {
         let file = self.file.lock().await;
 
         for (key, &old_offset) in &self.index {
-            // Read original record
+            // Read and verify original record before re-writing
             let mut file_clone = file.try_clone().await?;
-            file_clone.seek(SeekFrom::Start(old_offset + 4)).await?; // Skip CRC
-
-            // Skip record type
-            let _record_type = file_clone.read_u8().await?;
+            file_clone.seek(SeekFrom::Start(old_offset)).await?;
+            let stored_crc = file_clone.read_u32_le().await?;
+            let record_type = RecordType::try_from(file_clone.read_u8().await?)?;
 
             // Read key
             let key_len = file_clone.read_u32_le().await?;
@@ -470,17 +503,23 @@ impl OduStore {
             let mut val_bytes = vec![0u8; val_len as usize];
             file_clone.read_exact(&mut val_bytes).await?;
 
-            // Write to compact file
-            let new_offset = compact_file.seek(SeekFrom::End(0)).await?;
-
-            // Build record data for checksum
-            let mut check_data = vec![RecordType::Put as u8];
+            // Build record data for checksum verification
+            let mut check_data = vec![record_type as u8];
             check_data.extend_from_slice(&key_len.to_le_bytes());
             check_data.extend_from_slice(&key_bytes);
             check_data.extend_from_slice(&val_len.to_le_bytes());
             check_data.extend_from_slice(&val_bytes);
 
             let crc = crc32(&check_data);
+            if crc != stored_crc {
+                return Err(StorageError::ChecksumMismatch {
+                    expected: stored_crc,
+                    actual: crc,
+                });
+            }
+
+            // Write to compact file
+            let new_offset = compact_file.seek(SeekFrom::End(0)).await?;
 
             compact_file.write_u32_le(crc).await?;
             compact_file.write_u8(RecordType::Put as u8).await?;
@@ -493,6 +532,7 @@ impl OduStore {
         }
 
         compact_file.flush().await?;
+        compact_file.sync_all().await?;
         drop(file);
         drop(compact_file);
 

@@ -133,6 +133,36 @@ pada add_mul(4, 6);
 "#,
             30i64,
         ),
+        (
+            "fixed_array_index_and_assign",
+            r#"
+ayanmo arr = [10, 20, 30];
+arr[1] = 25;
+pada arr[0] + arr[1] + arr[2];
+"#,
+            65i64,
+        ),
+        (
+            "static_record_fields",
+            r#"
+ayanmo pt = { "x": 12, "y": 30 };
+pt.x = pt.x + 8;
+pada pt.x + pt.y;
+"#,
+            50i64,
+        ),
+        (
+            "typed_struct_across_functions",
+            r#"
+struct Point { x: Int, y: Int }
+ese sum_pt(pt: Point) {
+    pada pt.x + pt.y;
+}
+ayanmo p: Point = { "y": 30, "x": 12 };
+pada sum_pt(p);
+"#,
+            42i64,
+        ),
     ];
 
     for (name, source, expected) in programs {
@@ -364,4 +394,31 @@ pada x;
 
     assert_eq!(vm_res, IfaValue::Int(15));
     assert_eq!(emb_res, EmbeddedValue::Int(15));
+}
+
+#[test]
+fn ifae_v2_rejects_oob_array_access_and_v1_images() {
+    let source = r#"
+ayanmo arr = [1, 2, 3];
+pada arr[5];
+"#;
+    let ast = ifa_parser::parse(source).expect("parse oob array");
+    let codegen =
+        ifa_compiler::embedded::EmbeddedCodegen::new(ifa_types::target::Target::EmbeddedTier0);
+    let mut image = codegen.compile(&ast).expect("EmbeddedCodegen failed");
+
+    let mut emb_vm = EmbeddedVm::<256, 64>::new(EmbeddedConfig::standard());
+    let code = emb_vm.load_image(&image).expect("load_image failed");
+    let err = emb_vm
+        .start(code)
+        .expect_err("out-of-bounds array index must trap");
+    assert_eq!(err, ifa_embedded::EmbeddedError::MemoryOutOfBounds);
+
+    // Downgrade IFAE header version to v1 -> must be rejected loudly.
+    image[4] = 1;
+    let mut emb_vm2 = EmbeddedVm::<256, 64>::new(EmbeddedConfig::standard());
+    assert_eq!(
+        emb_vm2.load_image(&image).unwrap_err(),
+        ifa_embedded::EmbeddedError::InvalidBytecode
+    );
 }

@@ -28,7 +28,7 @@ indexmap = { version = "2", optional = true }
 [features]
 default = ["std", "serde", "dashmap"]
 std = ["dep:thiserror", "ifa-bytecode/std", "ifa-bytecode/serde", "dep:dashmap", "dep:indexmap"]
-serde = ["dep:serde", "dep:bincode", "ifa-bytecode/serde"]
+serde = ["dep:serde", "dep:bincode", "ifa-bytecode/serde", "indexmap?/serde"]
 dashmap = ["dep:dashmap"]
 vm = [] # Extensions for VM usage (AstFn, BytecodeFn, Ptr, Class)
 alloc = ["ifa-bytecode/alloc"] # For future no_std support with alloc

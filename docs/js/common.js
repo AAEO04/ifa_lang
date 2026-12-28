@@ -95,7 +95,7 @@ function initCodeActions() {
 
 // Add version footer
 function addVersionFooter() {
-    const version = '1.3.0';
+    const version = '1.3.1';
     const footer = document.querySelector('footer, .doc-footer');
     if (footer && !footer.querySelector('.version')) {
         const versionEl = document.createElement('p');

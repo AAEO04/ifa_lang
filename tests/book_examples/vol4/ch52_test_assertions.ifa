@@ -1,0 +1,9 @@
+# expect: checks_passed
+# Book: Vol IV, Ch 52 — Okanran assertions in unit tests.
+ese add(a, b) {
+    pada a + b;
+}
+Okanran.dogba(add(2, 3), 5);
+Okanran.beeni(add(10, -2) == 8);
+Okanran.yato(add(1, 1), 3);
+Irosu.fo("checks_passed");

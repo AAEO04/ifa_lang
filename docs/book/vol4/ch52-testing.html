@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>52. Testing — The Ifá-Lang Book</title>
+    <meta name="description" content="Unit testing with ifa test, Okanran assertions, conformance suites, property testing, and fuzzing.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch52-testing.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>52. Testing <span class="maturity stable">stable</span></h1>
+                <p class="subtitle">Unit tests with <code>ifa test</code>, conformance suites, property tests, and fuzzing</p>
+            </header>
+
+            <h2 class="section-header">52.1 The Four Testing Layers</h2>
+            <table class="field-table">
+                <tr><th>Layer</th><th>Command / Target</th><th>What it covers</th></tr>
+                <tr><td>Unit (<code>.ifa</code>)</td><td><code>ifa test [path]</code> (<code>--verbose</code>, <code>--coverage</code>)</td><td>Discovers <code>*_test.ifa</code> and <code>test_*.ifa</code> files.</td></tr>
+                <tr><td>Book &amp; Conformance</td><td><code>cargo test -p ifa-cli --test book_examples</code>, <code>conformance_tier1</code></td><td>Runs real <code>.ifa</code> programs against <code># expect:</code> and <code># expect-exit:</code>.</td></tr>
+                <tr><td>Property-based</td><td><code>proptest_roundtrip</code> (<code>ifa-vm</code>)</td><td>Bytecode serialization and VM roundtrip invariants.</td></tr>
+                <tr><td>Fuzzing</td><td><code>fuzz/</code></td><td>Parser, compiler, and bytecode validator robustness on untrusted bytes.</td></tr>
+            </table>
+            <p class="source">Sources: AGENTS.md; crates/ifa-cli/src/main.rs:1346-1353</p>
+
+            <h2 class="section-header">52.2 Verified Assertions (<code>Okanran</code>)</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch52_test_assertions.ifa</span></div>
+                <pre><code>ese add(a, b) {
+    pada a + b;
+}
+Okanran.dogba(add(2, 3), 5);
+Okanran.beeni(add(10, -2) == 8);
+Okanran.yato(add(1, 1), 3);
+Irosu.fo("checks_passed");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>checks_passed</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch52_test_assertions.ifa</p>
+
+            <div class="chapter-nav">
+                <a href="ch51-cli-applications.html">← 51. CLI Applications</a>
+                <a href="ch53-debugging.html">53. Debugging →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

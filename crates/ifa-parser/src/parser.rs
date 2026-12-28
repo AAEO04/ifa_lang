@@ -684,6 +684,54 @@ fn parse_statement(pair: pest::iterators::Pair<Rule>) -> IfaResult<Option<Statem
                 span,
             }))
         }
+        Rule::struct_def => {
+            let mut inner = pair.into_inner();
+            let mut visibility = Visibility::Private;
+
+            let first = inner
+                .next()
+                .ok_or(IfaError::Parse("Struct missing name or modifier".into()))?;
+            let (name, remaining) = if first.as_rule() == Rule::public_mod {
+                visibility = Visibility::Public;
+                (
+                    inner
+                        .next()
+                        .ok_or(IfaError::Parse("Struct missing name".into()))?
+                        .as_str()
+                        .to_string(),
+                    inner,
+                )
+            } else {
+                (first.as_str().to_string(), inner)
+            };
+
+            let mut fields = Vec::new();
+            for p in remaining {
+                if p.as_rule() == Rule::struct_field {
+                    let mut f_inner = p.into_inner();
+                    let f_name = f_inner
+                        .next()
+                        .ok_or(IfaError::Parse("Struct field missing name".into()))?
+                        .as_str()
+                        .to_string();
+                    let f_type_pair = f_inner
+                        .next()
+                        .ok_or(IfaError::Parse("Struct field missing type".into()))?;
+                    let type_hint = parse_type_hint(f_type_pair)?;
+                    fields.push(ifa_types::ast::StructField {
+                        name: f_name,
+                        type_hint,
+                    });
+                }
+            }
+
+            Ok(Some(Statement::StructDef {
+                name,
+                visibility,
+                fields,
+                span,
+            }))
+        }
 
         Rule::iwa_def => {
             let mut inner = pair.into_inner();
@@ -1581,31 +1629,25 @@ fn parse_odu_domain(s: &str) -> IfaResult<OduDomain> {
         .replace(['ù', 'ú'], "u");
 
     match lower.as_str() {
-        "ogbe" => Ok(OduDomain::Ogbe),
-        "oyeku" => Ok(OduDomain::Oyeku),
-        "iwori" => Ok(OduDomain::Iwori),
-        "odi" => Ok(OduDomain::Odi),
-        "irosu" => Ok(OduDomain::Irosu),
-        "owonrin" => Ok(OduDomain::Owonrin),
-        "obara" => Ok(OduDomain::Obara),
-        "okanran" => Ok(OduDomain::Okanran),
-        "ogunda" => Ok(OduDomain::Ogunda),
-        "osa" => Ok(OduDomain::Osa),
-        "ika" => Ok(OduDomain::Ika),
-        "oturupon" => Ok(OduDomain::Oturupon),
-        "otura" => Ok(OduDomain::Otura),
-        "irete" => Ok(OduDomain::Irete),
-        "ose" => Ok(OduDomain::Ose),
-        "ofun" => Ok(OduDomain::Ofun),
-        // Reserved pseudo-domains (no dispatch ID yet)
-        "coop" | "ajose" => Ok(OduDomain::Coop),
+        "ogbe" | "system" | "lifecycle" => Ok(OduDomain::Ogbe),
+        "oyeku" | "exit" => Ok(OduDomain::Oyeku),
+        "iwori" | "time" | "datetime" => Ok(OduDomain::Iwori),
+        "odi" | "file" | "fs" | "io" => Ok(OduDomain::Odi),
+        "irosu" | "log" | "fmt" | "console" => Ok(OduDomain::Irosu),
+        "owonrin" | "random" | "rand" => Ok(OduDomain::Owonrin),
+        "obara" | "math" => Ok(OduDomain::Obara),
+        "okanran" | "error" | "err" => Ok(OduDomain::Okanran),
+        "ogunda" | "array" | "vec" | "list" => Ok(OduDomain::Ogunda),
+        "osa" | "flow" | "async" | "thread" => Ok(OduDomain::Osa),
+        "ika" | "string" | "str" => Ok(OduDomain::Ika),
+        "oturupon" | "reduce" | "math_sub" => Ok(OduDomain::Oturupon),
+        "otura" | "net" | "http" => Ok(OduDomain::Otura),
+        "irete" | "crypto" | "hash" => Ok(OduDomain::Irete),
+        "ose" | "ui" | "tui" => Ok(OduDomain::Ose),
+        "ofun" | "root" | "perm" | "auth" => Ok(OduDomain::Ofun),
+        // Non-Odù FFI bridge & reserved pseudo-domain
+        "coop" | "ajose" | "ffi" | "bridge" => Ok(OduDomain::Coop),
         "opele" | "oracle" => Ok(OduDomain::Opele),
-
-        // Infrastructure
-        "sys" | "system" => Ok(OduDomain::Sys),
-        "cpu" => Ok(OduDomain::Cpu),
-        "gpu" => Ok(OduDomain::Gpu),
-        "storage" | "store" | "db" => Ok(OduDomain::Storage),
 
         // Note: Audio (ohun) belongs to Irosu dispatch.
         // Video (fidio), Backend, Frontend, Crypto, Ml, GameDev, IoT

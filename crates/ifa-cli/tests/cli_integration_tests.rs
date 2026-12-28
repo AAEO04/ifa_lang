@@ -255,7 +255,7 @@ fn test_cli_embedded_ikin_flash_strings_and_mmio_end_to_end() {
         format!(
             r#"
 Irosu.fo("Booting STM32...");
-Storage.write32({bsrr_addr}, 32);
+Odi.write32({bsrr_addr}, 32);
 ayanmo count = 0;
 nigba (count < 3) {{
     count = count + 1;
@@ -1886,4 +1886,88 @@ fn test_cli_explain_lists_and_explains_rules() {
         .output()
         .expect("Failed to run ifa explain NO_SUCH_RULE");
     assert!(!unknown_out.status.success());
+}
+
+#[test]
+fn test_cli_witness_diff_detects_matching_and_diverged_runs() {
+    let dir = std::env::temp_dir().join("ifa_cli_integ_witness_diff");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let src = dir.join("prog.ifa");
+    fs::write(&src, "ayanmo a = Ogbe.args();\nIrosu.fo(a);\n").unwrap();
+
+    let w1 = dir.join("run1.witness");
+    let w2 = dir.join("run2.witness");
+    let w3 = dir.join("run3.witness");
+
+    let run1 = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["run", "--witness"])
+        .arg(&w1)
+        .arg(&src)
+        .arg("--")
+        .arg("same")
+        .output()
+        .expect("run1 failed");
+    assert!(
+        run1.status.success(),
+        "run1 failed: {}",
+        String::from_utf8_lossy(&run1.stderr)
+    );
+
+    let run2 = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["run", "--witness"])
+        .arg(&w2)
+        .arg(&src)
+        .arg("--")
+        .arg("same")
+        .output()
+        .expect("run2 failed");
+    assert!(
+        run2.status.success(),
+        "run2 failed: {}",
+        String::from_utf8_lossy(&run2.stderr)
+    );
+
+    let run3 = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .args(["run", "--witness"])
+        .arg(&w3)
+        .arg(&src)
+        .args(["--", "one", "two"])
+        .output()
+        .expect("run3 failed");
+    assert!(
+        run3.status.success(),
+        "run3 failed: {}",
+        String::from_utf8_lossy(&run3.stderr)
+    );
+
+    let same_diff = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("witness-diff")
+        .arg(&w1)
+        .arg(&w2)
+        .output()
+        .expect("witness-diff same failed");
+    assert!(
+        same_diff.status.success(),
+        "identical runs should match: {}",
+        String::from_utf8_lossy(&same_diff.stderr)
+    );
+    assert!(String::from_utf8_lossy(&same_diff.stdout).contains("Witness logs match"));
+
+    let diverged_diff = Command::new(env!("CARGO_BIN_EXE_ifa"))
+        .arg("witness-diff")
+        .arg(&w1)
+        .arg(&w3)
+        .output()
+        .expect("witness-diff diverged failed");
+    assert!(!diverged_diff.status.success());
+    let err_txt = format!(
+        "{}{}",
+        String::from_utf8_lossy(&diverged_diff.stdout),
+        String::from_utf8_lossy(&diverged_diff.stderr)
+    );
+    assert!(err_txt.contains("Event mismatch at index 0"), "{err_txt}");
+
+    let _ = fs::remove_dir_all(&dir);
 }

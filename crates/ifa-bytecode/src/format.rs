@@ -4,7 +4,7 @@
 pub const MAGIC: [u8; 4] = [0x49, 0x46, 0x41, 0x00];
 
 /// Current bytecode format version
-pub const VERSION: u16 = 4;
+pub const VERSION: u16 = 5;
 
 /// Header for .ifab files (15 bytes)
 #[repr(C)]
@@ -13,7 +13,7 @@ pub struct BytecodeHeader {
     /// Magic bytes: "IFA\0"
     pub magic: [u8; 4],
 
-    /// Format version (current: 4)
+    /// Format version (current: 5)
     pub version: u16,
 
     /// Instruction section size in bytes
@@ -105,5 +105,15 @@ mod tests {
         assert_eq!(decoded.instruction_size, 100);
         assert_eq!(decoded.constant_size, 200);
         assert_eq!(decoded.opon_size, 1);
+    }
+
+    #[test]
+    fn v4_header_is_rejected_with_unsupported_version() {
+        let mut bytes = BytecodeHeader::new(10, 20, 1).to_bytes();
+        bytes[4..6].copy_from_slice(&4u16.to_le_bytes());
+        assert!(matches!(
+            BytecodeHeader::from_bytes(&bytes),
+            Err(FormatError::UnsupportedVersion(4))
+        ));
     }
 }

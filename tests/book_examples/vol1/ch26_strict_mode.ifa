@@ -1,0 +1,13 @@
+# expect: strict-ok
+# Book: Vol I, Ch 26 — strict Babalawo mode (abo) with #opon and #ori budgets.
+abo;
+#opon arinrin;
+#ori 50000;
+
+ese square(n) {
+    pada n * n;
+}
+
+ti square(4) == 16 {
+    Irosu.fo("strict-ok");
+}

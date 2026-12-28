@@ -86,12 +86,12 @@ pub fn domain_effects(domain: ifa_types::domain::OduDomain) -> Vec<Effect> {
     match domain {
         ifa_types::domain::OduDomain::Osa => vec![Effect::Async],
         ifa_types::domain::OduDomain::Otura => vec![Effect::Network],
-        ifa_types::domain::OduDomain::Odi | ifa_types::domain::OduDomain::Storage => {
+        ifa_types::domain::OduDomain::Odi => {
             vec![Effect::FileIO]
         }
-        ifa_types::domain::OduDomain::Ofun
-        | ifa_types::domain::OduDomain::Sys
-        | ifa_types::domain::OduDomain::Coop => vec![Effect::Impure],
+        ifa_types::domain::OduDomain::Ofun | ifa_types::domain::OduDomain::Coop => {
+            vec![Effect::Impure]
+        }
         _ => {
             if domain.has_side_effects() {
                 vec![Effect::Impure]

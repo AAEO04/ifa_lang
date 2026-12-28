@@ -60,7 +60,7 @@ fn classify_domain(slice: &str) -> Option<OduDomain> {
                 "file" | "fs" | "io" => Some(OduDomain::Odi),
 
                 // Irosu (1100) - Console/Logging
-                "log" | "fmt" => Some(OduDomain::Irosu),
+                "log" | "fmt" | "console" => Some(OduDomain::Irosu),
 
                 // Owonrin (0011) - Random
                 "random" | "rand" => Some(OduDomain::Owonrin),
@@ -100,12 +100,6 @@ fn classify_domain(slice: &str) -> Option<OduDomain> {
 
                 // Coop - FFI Bridge
                 "ffi" | "bridge" => Some(OduDomain::Coop),
-
-                // Sys (11011) - System Info
-                "sys" => Some(OduDomain::Sys),
-                "cpu" | "parallel" => Some(OduDomain::Cpu),
-                "gpu" | "compute" => Some(OduDomain::Gpu),
-                "storage" | "kv" | "db" => Some(OduDomain::Storage),
 
                 // Note: audio/sound → Irosu (console I/O domain handles audio output)
                 // Note: stacks (backend, frontend, ml, gamedev, iot, video)

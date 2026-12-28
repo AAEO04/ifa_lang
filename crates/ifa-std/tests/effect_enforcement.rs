@@ -70,7 +70,7 @@ fn network_requires_a_network_grant() {
 #[test]
 fn internal_domains_need_no_grant() {
     let registry = registry_with(CapabilitySet::new());
-    for id in [domain::OYEKU, domain::OGUNDA, domain::OSA, domain::CPU] {
+    for id in [domain::OYEKU, domain::OGUNDA, domain::OSA, domain::OBARA] {
         assert!(
             registry.check_effect(id).is_ok(),
             "domain {id} is VM-internal and must not need a grant"
@@ -95,7 +95,7 @@ fn unknown_effectful_domain_is_denied() {
     });
     let registry = registry_with(caps);
 
-    for id in [2u8, 5, 6, 7, 10, 11, 13, 14, 15, 19, 20, 29, 99, 255] {
+    for id in [2u8, 5, 7, 10, 11, 13, 14, 15, 18, 19, 20, 29, 99, 255] {
         assert!(
             registry.check_effect(id).is_err(),
             "domain {id} has no capability mapping and must be denied"

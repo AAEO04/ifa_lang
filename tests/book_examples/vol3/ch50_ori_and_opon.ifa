@@ -1,0 +1,5 @@
+# expect: bounded
+# Book: Vol III, Ch 50 — #opon and #ori resource directives.
+#opon kekere;
+#ori 5000;
+Irosu.fo("bounded");

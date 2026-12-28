@@ -26,7 +26,7 @@ fn canonicalize_shared(val: &IfaShared) -> IfaShared {
         }
         IfaShared::List(items) => IfaShared::List(items.iter().map(canonicalize_shared).collect()),
         IfaShared::Map(map) => {
-            let mut out = std::collections::HashMap::with_capacity(map.len());
+            let mut out = indexmap::IndexMap::with_capacity(map.len());
             for (k, v) in map {
                 out.insert(k.clone(), canonicalize_shared(v));
             }
@@ -116,6 +116,33 @@ pub struct CrossroadsEvent {
 pub enum WitnessMode {
     Record,
     Replay(usize),
+}
+
+/// First point of divergence between two [`WitnessLog`]s.
+#[derive(Debug, Clone)]
+pub enum WitnessDivergence {
+    BytecodeHashMismatch {
+        left: u64,
+        right: u64,
+    },
+    AuthorityMismatch {
+        left: Option<[u8; 32]>,
+        right: Option<[u8; 32]>,
+    },
+    EventMismatch {
+        index: usize,
+        left: Box<CrossroadsEvent>,
+        right: Box<CrossroadsEvent>,
+    },
+    LengthMismatch {
+        common_prefix: usize,
+        left_len: usize,
+        right_len: usize,
+    },
+    ChainHeadMismatch {
+        left: [u8; 32],
+        right: [u8; 32],
+    },
 }
 
 /// Append-only witnessed execution log and SHA-256 hash chain.
@@ -215,7 +242,7 @@ impl WitnessLog {
                 Ok(IfaShared::List(out))
             }
             IfaShared::Map(map) => {
-                let mut out = std::collections::HashMap::with_capacity(map.len());
+                let mut out = indexmap::IndexMap::with_capacity(map.len());
                 for (k, v) in map {
                     out.insert(
                         k.clone(),
@@ -376,6 +403,48 @@ impl WitnessLog {
         bincode::deserialize(bytes)
             .map_err(|e| IfaError::Runtime(format!("Witness decode failed: {e}")))
     }
+
+    /// Compare two witness logs and return the first divergence, if any.
+    pub fn diff(&self, other: &WitnessLog) -> Option<WitnessDivergence> {
+        if self.bytecode_hash != other.bytecode_hash {
+            return Some(WitnessDivergence::BytecodeHashMismatch {
+                left: self.bytecode_hash,
+                right: other.bytecode_hash,
+            });
+        }
+        if self.cert_chain_hash != other.cert_chain_hash {
+            return Some(WitnessDivergence::AuthorityMismatch {
+                left: self.cert_chain_hash,
+                right: other.cert_chain_hash,
+            });
+        }
+        let common = self.events.len().min(other.events.len());
+        for i in 0..common {
+            let a = &self.events[i];
+            let b = &other.events[i];
+            if step_chain_head(&[0u8; 32], a) != step_chain_head(&[0u8; 32], b) {
+                return Some(WitnessDivergence::EventMismatch {
+                    index: i,
+                    left: Box::new(a.clone()),
+                    right: Box::new(b.clone()),
+                });
+            }
+        }
+        if self.events.len() != other.events.len() {
+            return Some(WitnessDivergence::LengthMismatch {
+                common_prefix: common,
+                left_len: self.events.len(),
+                right_len: other.events.len(),
+            });
+        }
+        if self.chain_head != other.chain_head {
+            return Some(WitnessDivergence::ChainHeadMismatch {
+                left: self.chain_head,
+                right: other.chain_head,
+            });
+        }
+        None
+    }
 }
 
 fn is_sensitive_crossroads_call(domain_id: u8, method: &str) -> bool {
@@ -510,5 +579,32 @@ mod tests {
             .next_replay_event(1, 4, "fo", &[IfaValue::str("hello")])
             .unwrap();
         assert!(!replay_wrong.verify_head(&rec.chain_head));
+    }
+
+    #[test]
+    fn witness_diff_reports_identical_and_first_divergence() {
+        let mut a = WitnessLog::record(0x1111);
+        a.record_event(1, 5, "yan_laarin", &[IfaValue::Int(1)], &IfaValue::Int(42))
+            .unwrap();
+        a.record_event(2, 4, "fo", &[IfaValue::str("ok")], &IfaValue::null())
+            .unwrap();
+
+        let b = a.clone();
+        assert!(a.diff(&b).is_none());
+
+        let mut c = WitnessLog::record(0x1111);
+        c.record_event(1, 5, "yan_laarin", &[IfaValue::Int(1)], &IfaValue::Int(99))
+            .unwrap();
+        c.record_event(2, 4, "fo", &[IfaValue::str("ok")], &IfaValue::null())
+            .unwrap();
+
+        match a.diff(&c) {
+            Some(WitnessDivergence::EventMismatch { index, left, right }) => {
+                assert_eq!(index, 0);
+                assert_eq!(left.method, "yan_laarin");
+                assert_eq!(right.method, "yan_laarin");
+            }
+            other => panic!("expected EventMismatch at index 0, got {other:?}"),
+        }
     }
 }

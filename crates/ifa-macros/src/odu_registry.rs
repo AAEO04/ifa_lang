@@ -110,11 +110,6 @@ pub fn odu_registry_dispatch(input: TokenStream) -> TokenStream {
         call_arms.push(call_arm);
     }
 
-    // We emit just the match bodies so the caller can place them inside their methods
-    let path_cpu: syn::Path = syn::parse_str("crate::hardware::cpu::dispatch").unwrap();
-    let path_gpu: syn::Path = syn::parse_str("crate::hardware::gpu::dispatch").unwrap();
-    let path_storage: syn::Path = syn::parse_str("crate::hardware::storage::dispatch").unwrap();
-
     let expanded = quote! {
         pub(crate) fn generated_call(
             &self,
@@ -125,14 +120,6 @@ pub fn odu_registry_dispatch(input: TokenStream) -> TokenStream {
         ) -> IfaResult<IfaValue> {
             match domain_id {
                 #(#call_arms,)*
-                17 => Err(IfaError::Custom("Domain 17 (Opele) is a reserved pseudo-domain and has no runtime dispatch".to_string())),
-                18 => #path_cpu(method_name, args, ctx),
-                #[cfg(feature = "gpu")]
-                19 => #path_gpu(method_name, args, ctx),
-                #[cfg(not(feature = "gpu"))]
-                19 => Err(IfaError::Custom("GPU feature is disabled".to_string())),
-                20 => #path_storage(&self.storage, method_name, args),
-                29 => crate::hardware::sys::dispatch(method_name, args),
                 _ => Err(IfaError::Custom(format!("Unknown domain {}", domain_id))),
             }
         }

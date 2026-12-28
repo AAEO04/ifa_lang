@@ -120,15 +120,17 @@ fn scan_odu_call(call: &OduCall, base: &Path, out: &mut Vec<CapabilityRequiremen
         }
         "odi" => match method {
             "ka" | "ka_bytes" | "ka_ila" | "read" | "wa" | "exists" | "akojo" | "ls" | "list"
-            | "iwon" | "size" | "ipo" | "stat" => {
+            | "iwon" | "size" | "ipo" | "stat" | "kv_gba" | "kv_get" | "read8" | "read16"
+            | "read32" | "peek32" | "addr" | "ref" => {
                 push(out, span, read_requirement(literal_path(&call.args)));
             }
             "ko" | "fi" | "write" | "append" | "pa_faili" | "remove" | "delete" | "seda_apoti"
-            | "mkdir" | "fidi_igba" | "temp_file" => {
+            | "mkdir" | "fidi_igba" | "temp_file" | "kv_fi" | "kv_set" | "kv_pa" | "kv_delete"
+            | "kv_del" | "kv_di" | "kv_compact" | "write8" | "write16" | "write32" | "poke32" => {
                 push(out, span, write_requirement(literal_path(&call.args)));
             }
-            // SQLite opens read-write (`odi.rs:188-194`).
-            "so_db" | "open_db" => {
+            // SQLite & KV store open read-write (`odi.rs:188-194`, `storage.rs`).
+            "so_db" | "open_db" | "kv_si" | "kv_open" => {
                 let path = literal_path(&call.args);
                 push(out, span, read_requirement(path.clone()));
                 push(out, span, write_requirement(path));
@@ -185,16 +187,6 @@ fn scan_odu_call(call: &OduCall, base: &Path, out: &mut Vec<CapabilityRequiremen
             }
         }
         "irete" => push(out, span, (Ofun::Crypto, false)),
-        "storage" => match method {
-            "write8" | "write16" | "write32" | "poke32" | "set" | "delete" | "del" | "compact"
-            | "open" => {
-                push(out, span, write_requirement(literal_path(&call.args)));
-            }
-            "read8" | "read16" | "read32" | "peek32" | "addr" | "ref" | "get" => {
-                push(out, span, read_requirement(literal_path(&call.args)));
-            }
-            _ => {}
-        },
         _ => {}
     }
 

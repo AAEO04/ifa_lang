@@ -866,7 +866,7 @@ fn handle_view_odu_call(
         {
             baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
         }
-    } else if (call.domain == ifa_types::OduDomain::Cpu || call.domain == ifa_types::OduDomain::Gpu)
+    } else if call.domain == ifa_types::OduDomain::Obara
         && (call.method == "launch" || call.method == "dispatch")
     {
         for arg in &call.args {
@@ -883,9 +883,7 @@ fn handle_view_odu_call(
                 baba.error("VIEW_CONFLICT", &msg, file, span.line, span.column);
             }
         }
-    } else if (call.domain == ifa_types::OduDomain::Cpu || call.domain == ifa_types::OduDomain::Gpu)
-        && call.method == "sync"
-    {
+    } else if call.domain == ifa_types::OduDomain::Obara && call.method == "sync" {
         ctx.iwa_engine.release_device_views();
     }
 }

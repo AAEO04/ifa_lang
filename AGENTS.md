@@ -30,6 +30,7 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 | `ifa pack <file>` | Bundle `.ifab` + capability/witness policy (`--sign` Ed25519, `--cert-chain` Àṣẹ) into a self-executing binary (`IFA_PACK_WITNESS` / `IFA_PACK_REPLAY` bind `cert_chain_hash`). |
 | `ifa pack-verify <file>` | Inspect or verify an `IFAPACK\0` bundle (`--trust-key` / `IFA_PACK_TRUST_KEY`). |
 | `ifa disasm <file.ifab>` | Disassemble `.ifab` bytecode. |
+| `ifa witness-diff <a.witness> <b.witness>` | Compare two recorded `.witness` runs and report the first divergence. |
 | `ifa oja <cmd>` | Package manager (init/add/remove/build/run/test/search/publish/audit/upgrade). |
 | `ifa deploy` | Zero-config deployment scanner. |
 | `ifa debug --file <path>` | Debug Adapter Protocol. |
@@ -58,7 +59,7 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 
 **Single execution path**: bytecode `ifa-vm` (`IfaVM`). The tree-walking `ifa-interpreter` crate has been archived — all execution goes through the compilation pipeline above.
 
-**Standard library** (`ifa-std`): 16 Odù domains in `odu/`, feature-gated: `async_runtime`, `network`, `tui`, `crypto` (`crypto`, `network`, `parallel`, `database`, `dashmap` are in `default`). Always-available: ogbe, oyeku, iwori, odi, irosu, owonrin, obara, okanran, ogunda, ika, oturupon, ofun. Gated: osa (`async_runtime`), otura (`network`), ose (`tui`), irete (`crypto`). Hardware domains in `hardware/` (`cpu`, `gpu`, `storage`, `sys`). Cryptographic divination chain in `opele.rs`. Extensible host bridge via `StdRegistry::register_bridge_fn` / `Coop` (`wasm_ffi`). Application stacks (`ml`, `gamedev`, etc.) are external packages, not built into `ifa-std`.
+**Standard library** (`ifa-std`): 16 Odù domains (IDs 0–15) + `Coop` (ID 16, FFI bridge) in `odu/`, feature-gated: `async_runtime`, `network`, `tui`, `crypto` (`crypto`, `network`, `parallel`, `database`, `dashmap` are in `default`). Always-available: ogbe (includes system info), oyeku, iwori, odi (includes KV persistence & MMIO intrinsics), irosu, owonrin, obara (includes data-parallel CPU ops), okanran, ogunda, ika, oturupon, ofun. Gated: osa (`async_runtime`), otura (`network`), ose (`tui`), irete (`crypto`). Hardware substrates in `hardware/` (`cpu`, `gpu` parked behind `gpu` feature, `storage`, `sys`). Cryptographic divination chain in `opele.rs`. Extensible host bridge via `StdRegistry::register_bridge_fn` / `Coop` (`wasm_ffi`). Application stacks (`ml`, `gamedev`, etc.) are external packages, not built into `ifa-std`.
 
 **Capability security** (`ifa-sandbox`): `Ofun` enum (`ReadFiles`, `WriteFiles`, `Network`, `Execute`, `Environment`, `Time`, `Random`, `Stdio`, `Crypto`, `Bridge { language, target }`). Passed as `CapabilitySet` to `ifa-vm`.
 

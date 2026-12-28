@@ -50,163 +50,81 @@
 
     const ROOT = getBasePath();
 
-    // Navigation structure
+    // Navigation structure (6 user-intent groups)
     const navItems = [
         {
-            label: '📚 The Book',
+            label: '📘 Learn',
             items: [
-                { href: 'book/index.html', label: '📖 Book Home' },
+                { href: 'book/index.html', label: '📖 The Ifá-Lang Book' },
                 { href: 'book/vol1/index.html', label: '📘 Vol I — The Language' },
-                { href: 'book/vol1/ch01-introduction.html', label: '1. Introduction' },
-                { href: 'book/vol1/ch02-programming-models.html', label: '2. Programming Models' },
-                { href: 'book/vol1/ch04-development-environment.html', label: '4. Development Environment' },
-                { href: 'book/vol1/ch05-hello-world.html', label: '5. Your First Program' },
-                { href: 'book/vol1/ch06-20-minute-tour.html', label: '6. The 20-Minute Tour' },
-                { href: 'book/vol1/ch07-lexical-structure.html', label: '7. Lexical Structure' },
-                { href: 'book/vol2/index.html', label: '📗 Vol II — Reference' },
-                { href: 'book/vol3/index.html', label: '📙 Vol III — Runtime' },
+                { href: 'book/vol1/ch03-installing-ifa-lang.html', label: '⚙️ Installation' },
+                { href: 'book/vol1/ch05-hello-world.html', label: '👋 Your First Program' },
+                { href: 'book/vol1/ch06-20-minute-tour.html', label: '🚀 The 20-Minute Tour' },
                 { href: 'book/vol4/index.html', label: '📕 Vol IV — Building Software' },
-                { href: 'book/vol5/index.html', label: '📓 Vol V — Philosophy & Spec' }
-            ]
-        },
-        {
-            label: '🚀 Getting Started',
-            items: [
-                { href: 'getting-started/quickstart.html', label: ' Quick Start' },
-                { href: 'getting-started/install.html', label: ' Installation' },
-                { href: 'getting-started/installer.html', label: ' Installer Architecture' },
-                { href: 'getting-started/hello-world.html', label: ' Hello World' }
-            ]
-        },
-        {
-            label: '📖 Language',
-            items: [
-                { href: 'book/vol1/ch07-lexical-structure.html', label: '📝 Syntax & Keywords' },
-                { href: 'book/vol1/ch09-data-types.html', label: '🏗️ Data Types' },
-                { href: 'book/vol1/ch16-protocol-oriented-design.html', label: '🧩 Protocols & Enums' },
-                { href: 'book/vol1/ch18-error-handling.html', label: '🛡️ Errors & Assertions (tenumo)' },
-                { href: 'book/vol1/ch19-opon-ebo-and-epochs.html', label: '🧠 Memory (Opon & Ebo)' },
-                { href: 'book/vol1/ch26-metaprogramming.html', label: '⚙️ Directives & Macros' },
-                { href: 'language/philosophy.html', label: '🔮 Philosophy' },
-                { href: 'language/ajose.html', label: '🔄 Àjọṣe (Reactivity)' },
-                { href: 'language/native-methods.html', label: '📊 Native Methods' }
-            ]
-        },
-        {
-            label: '📚 API',
-            items: [
-                { href: 'api/api.html', label: '📖 API Reference' }
-            ]
-        },
-        {
-            label: '📘 Reference',
-            items: [
-                { href: 'reference/index.html', label: '📋 Reference Home' },
-                { href: 'reference/types.html', label: '🏗️ Type System' },
-                { href: 'reference/grammar.html', label: '📐 Grammar' },
-                { href: 'reference/reserved-words.html', label: '🔤 Reserved Words' },
-                { href: 'reference/memory.html', label: '💾 Memory Management' },
-                { href: 'reference/errors.html', label: '🚨 Errors' },
-                { href: 'reference/comparison.html', label: '🆚 vs Others' },
                 { href: 'reference/migrating-from-python.html', label: '🐍 Python Migration' },
                 { href: 'reference/migrating-from-javascript.html', label: '🟨 JS Migration' }
+            ]
+        },
+        {
+            label: '📝 Language',
+            items: [
+                { href: 'book/vol1/ch07-lexical-structure.html', label: '🔤 Syntax & Keywords' },
+                { href: 'book/vol1/ch09-data-types.html', label: '🏗️ Data Types' },
+                { href: 'book/vol1/ch16-protocol-oriented-design.html', label: '🧩 Protocols & Enums' },
+                { href: 'book/vol1/ch18-error-handling.html', label: '🛡️ Errors & Assertions' },
+                { href: 'book/vol1/ch19-opon-ebo-and-epochs.html', label: '🧠 Memory (Opon & Ebo)' },
+                { href: 'book/vol1/ch24-concurrency-osa.html', label: '⚡ Concurrency (Osa)' },
+                { href: 'book/vol1/ch26-metaprogramming.html', label: '⚙️ Directives & Macros' },
+                { href: 'language/philosophy.html', label: '🔮 Philosophy' },
+                { href: 'language/ajose.html', label: '🔄 Àjọṣe Reactivity' }
+            ]
+        },
+        {
+            label: '📗 Reference',
+            items: [
+                { href: 'book/vol2/index.html', label: '📋 Vol II — Reference Home' },
+                { href: 'book/vol2/ch30-stdlib-odu.html', label: '📚 Standard Library by Odù' },
+                { href: 'domains/index.html', label: '🗺️ 16 Odù Domains' },
+                { href: 'book/vol2/ch28-keywords.html', label: '🔤 Keyword Reference' },
+                { href: 'book/vol2/ch32-grammar.html', label: '📐 Annotated Grammar' },
+                { href: 'book/vol2/ch34-cli-reference.html', label: '⌨️ CLI Reference' },
+                { href: 'book/vol2/ch33-diagnostics.html', label: '🚨 Diagnostic Index' },
+                { href: 'book/vol2/ch35-bytecode-opcodes.html', label: '🔢 Bytecode & Opcodes' },
+                { href: 'reference/comparison.html', label: '🆚 Language Comparison' }
+            ]
+        },
+        {
+            label: '📙 Architecture',
+            items: [
+                { href: 'book/vol3/index.html', label: '🗺️ Vol III — Runtime Home' },
+                { href: 'book/vol3/ch41-execution-pipeline.html', label: '📦 Execution Pipeline' },
+                { href: 'book/vol3/ch42-ifavm.html', label: '⚡ The IfaVM' },
+                { href: 'book/vol3/ch43-opon-and-flight-recorder.html', label: '🧠 Opon & Flight Recorder' },
+                { href: 'book/vol3/ch45-esu-capabilities.html', label: '🛡️ Èṣù Capabilities' },
+                { href: 'book/vol3/ch46-witness-and-replay.html', label: '📜 Witness Chains & Replay' },
+                { href: 'book/vol3/ch48-execution-tiers.html', label: '🏗️ Execution Tiers' },
+                { href: 'dev/crate-map.html', label: '📦 Crate Map' },
+                { href: 'book/vol5/index.html', label: '📓 Vol V — Formal Model' }
             ]
         },
         {
             label: '💡 Examples',
             items: [
                 { href: 'examples/examples.html', label: '📚 Examples Gallery' },
-                { href: 'examples/playground.html', label: '🎮 Playground' },
+                { href: 'playground.html', label: '🎮 Playground' },
                 { href: 'examples/use-cases/index.html', label: '🔧 Use Cases' },
                 { href: 'examples/showcase-life.html', label: '🧬 Life Simulation' }
-            ]
-        },
-        {
-            label: '🚀 Deployment',
-            items: [
-                { href: 'deployment/deployment.html', label: '📦 Deployment Guide' },
-                { href: 'deployment/embedded.html', label: '⚡ Embedded' },
-                { href: 'deployment/oja.html', label: '📦 Oja Manager' },
-                { href: 'deployment/oja-publishing.html', label: '📤 Oja Publishing' }
-            ]
-        },
-        {
-            label: '🔧 Tools',
-            items: [
-                { href: 'tools/cli.html', label: '⌨️ CLI' },
-                { href: 'tools/ide-integration.html', label: '🎨 IDE Integration' },
-                { href: 'tools/sandbox.html', label: '🧪 Sandbox' }
-            ]
-        },
-        {
-            label: '🎓 Tutorials',
-            items: [
-                { href: 'tutorials/index.html', label: '📚 All Tutorials' },
-                { href: 'tutorials/tour/index.html', label: '🚶 Language Tour' },
-                { href: 'tutorials/advanced/index.html', label: '🔬 Advanced' },
-                { href: 'tutorials/testing.html', label: '🧪 Testing' },
-                { href: 'tutorials/debugging.html', label: '🐛 Debugging' },
-                { href: 'tutorials/performance.html', label: '⚡ Performance' }
-            ]
-        },
-        {
-            label: '🧩 Domains',
-            items: [
-                { href: 'domains/index.html', label: '🗺️ All 16 Domains' },
-                { href: 'domains/ogbe.html', label: ' Ogbe (System)' },
-                { href: 'domains/oyeku.html', label: ' Òyèkú (Random)' },
-                { href: 'domains/iwori.html', label: ' Ìwòrì (Time)' },
-                { href: 'domains/odi.html', label: ' Òdí (Errors)' },
-                { href: 'domains/irosu.html', label: ' Ìròsú (Console)' },
-                { href: 'domains/owonrin.html', label: ' Ọ̀wọ́nrín (Collections)' },
-                { href: 'domains/obara.html', label: ' Ọ̀bàrà (Math)' },
-                { href: 'domains/okanran.html', label: ' Ọ̀kànràn (Debug)' },
-                { href: 'domains/ogunda.html', label: ' Ògúndá (Process)' },
-                { href: 'domains/osa.html', label: ' Ọ̀sá (Concurrency)' },
-                { href: 'domains/ika.html', label: ' Ìká (Strings)' },
-                { href: 'domains/oturupon.html', label: ' Òtúúrúpọ̀n (Math)' },
-                { href: 'domains/otura.html', label: ' Òtúrá (Networking)' },
-                { href: 'domains/irete.html', label: ' Ìrẹtẹ̀ (Crypto)' },
-                { href: 'domains/ose.html', label: ' Ọ̀ṣẹ́ (Graphics)' },
-                { href: 'domains/ofun.html', label: ' Òfún (Capabilities)' }
-            ]
-        },
-        {
-            label: '🔬 Infrastructure',
-            items: [
-                { href: 'infrastructure/index.html', label: '📋 Overview' },
-                { href: 'infrastructure/infra/index.html', label: '🖥️ Infra Modules' },
-                { href: 'infrastructure/internals/index.html', label: '⚙️ Internals' }
             ]
         },
         {
             label: '🌍 Community',
             items: [
                 { href: 'community/community.html', label: '👥 Community Hub' },
+                { href: 'faq.html', label: '❓ FAQ' },
                 { href: 'community/contributing.html', label: '🤝 Contributing' },
                 { href: 'community/babalawo.html', label: '🧙‍♂️ Babalawo' },
                 { href: 'community/changelog.html', label: '📋 Changelog' },
-                { href: 'community/faq.html', label: '❓ FAQ' }
-            ]
-        },
-        {
-            label: '🔧 Development',
-            items: [
-                { href: 'dev/index.html', label: '🗺️ Dev Docs' },
-                { href: 'dev/crate-map.html', label: '📦 Crate Map' },
-                { href: 'dev/vm.html', label: '⚡ VM Internals' },
-                { href: 'dev/compiler.html', label: '📦 Compiler' },
-                { href: 'dev/value-system.html', label: '🔢 Value System' },
-                { href: 'dev/adding-a-domain.html', label: '📦 External Packages' },
-                { href: 'dev/testing.html', label: '🧪 Testing' }
-            ]
-        },
-        {
-            label: '🔐 Maintainers',
-            items: [
-                { href: 'maintainers/index.html', label: '📋 Maintainer Docs' },
-                { href: 'maintainers/release-process.html', label: '📤 Release Process' },
-                { href: 'maintainers/ci-cd.html', label: '⚙️ CI/CD' }
+                { href: 'maintainers/index.html', label: '🔐 Maintainers' }
             ]
         }
     ];
@@ -223,8 +141,9 @@
           </a>
           
           <div class="nav-search">
-            <input type="text" id="doc-search" placeholder="Search docs..." aria-label="Search documentation">
-            <div id="search-results" class="search-results"></div>
+            <input type="text" id="doc-search" placeholder="Search docs..." aria-label="Search documentation" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results">
+            <div id="search-results" class="search-results" role="listbox" aria-label="Search results"></div>
+            <div id="search-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
           </div>
 
           <button class="nav-toggle" onclick="toggleNav()" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
@@ -235,7 +154,7 @@
         for (const section of navItems) {
             html += `
               <li class="nav-dropdown">
-                <a href="#" onclick="toggleDropdown(event, this)">${section.label}</a>
+                <a href="#" aria-haspopup="true" aria-expanded="false" onclick="toggleDropdown(event, this)">${section.label}</a>
                 <div class="nav-dropdown-content">
       `;
             for (const item of section.items) {
@@ -273,7 +192,11 @@
 
         // Close all dropdowns when closing menu
         if (!isOpen) {
-            document.querySelectorAll('.nav-dropdown').forEach(d => d.classList.remove('dropdown-open'));
+            document.querySelectorAll('.nav-dropdown').forEach(d => {
+                d.classList.remove('dropdown-open');
+                const toggle = d.querySelector('a[aria-expanded]');
+                if (toggle) toggle.setAttribute('aria-expanded', 'false');
+            });
         }
     };
 
@@ -289,11 +212,16 @@
         const isOpen = dropdown.classList.contains('dropdown-open');
 
         // Close all other dropdowns
-        document.querySelectorAll('.nav-dropdown').forEach(d => d.classList.remove('dropdown-open'));
+        document.querySelectorAll('.nav-dropdown').forEach(d => {
+            d.classList.remove('dropdown-open');
+            const toggle = d.querySelector('a[aria-expanded]');
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        });
 
         // Toggle this one
         if (!isOpen) {
             dropdown.classList.add('dropdown-open');
+            element.setAttribute('aria-expanded', 'true');
         }
     };
 
@@ -373,7 +301,13 @@
             'reference': 'Reference',
             'tools': 'Tools',
             'getting-started': 'Getting Started',
-            'api': 'API'
+            'api': 'API',
+            'book': 'The Book',
+            'vol1': 'Volume I',
+            'vol2': 'Volume II',
+            'vol3': 'Volume III',
+            'vol4': 'Volume IV',
+            'vol5': 'Volume V'
         };
         return map[seg] || seg.charAt(0).toUpperCase() + seg.slice(1);
     }
@@ -384,10 +318,20 @@
         if (navPlaceholder) {
             navPlaceholder.innerHTML = buildNav();
 
-            // Load search script
-            const script = document.createElement('script');
-            script.src = ROOT + 'js/search.js';
-            document.body.appendChild(script);
+            // Load generated search index, then search UI script
+            const indexScript = document.createElement('script');
+            indexScript.src = ROOT + 'js/search-index.js';
+            indexScript.onload = function () {
+                const script = document.createElement('script');
+                script.src = ROOT + 'js/search.js';
+                document.body.appendChild(script);
+            };
+            indexScript.onerror = function () {
+                const script = document.createElement('script');
+                script.src = ROOT + 'js/search.js';
+                document.body.appendChild(script);
+            };
+            document.body.appendChild(indexScript);
             // Load highlight script
             const highlightScript = document.createElement('script');
             highlightScript.src = ROOT + 'js/highlight.js';
@@ -395,6 +339,102 @@
         }
 
         buildBreadcrumbs();
+
+        // Ensure skip-link target #main-content exists
+        if (!document.getElementById('main-content')) {
+            const mainTarget = document.querySelector('main, .container, .terminal-body');
+            if (mainTarget) {
+                mainTarget.id = 'main-content';
+                if (mainTarget.tagName !== 'MAIN' && !mainTarget.hasAttribute('role')) {
+                    mainTarget.setAttribute('role', 'main');
+                }
+            }
+        }
+
+        // Mark active nav link with aria-current="page"
+        const currentPath = window.location.pathname;
+        document.querySelectorAll('.nav-dropdown-content a').forEach(a => {
+            try {
+                const linkPath = new URL(a.href, window.location.href).pathname;
+                if (linkPath === currentPath) {
+                    a.setAttribute('aria-current', 'page');
+                }
+            } catch (_) { }
+        });
+
+        // Escape key closes mobile nav, dropdowns, and search results
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return;
+            const menu = document.getElementById('nav-menu');
+            const btn = document.querySelector('.nav-toggle');
+            if (menu && menu.classList.contains('nav-open')) {
+                menu.classList.remove('nav-open');
+                if (btn) btn.setAttribute('aria-expanded', 'false');
+            }
+            document.querySelectorAll('.nav-dropdown').forEach(d => {
+                d.classList.remove('dropdown-open');
+                const toggle = d.querySelector('a[aria-expanded]');
+                if (toggle) toggle.setAttribute('aria-expanded', 'false');
+            });
+            const searchResults = document.getElementById('search-results');
+            if (searchResults) searchResults.style.display = 'none';
+        });
+
+        // Inject Book quick-nav and on-page TOC on /book/ pages
+        if (currentPath.includes('/book/')) {
+            const body = document.querySelector('.terminal-body');
+            const header = body ? body.querySelector('header') : null;
+            if (body && header && !body.querySelector('.book-toc-bar')) {
+                const bar = document.createElement('nav');
+                bar.className = 'book-toc-bar';
+                bar.setAttribute('aria-label', 'Book navigation');
+
+                const vols = document.createElement('div');
+                vols.className = 'book-toc-volumes';
+                const volLinks = [
+                    { href: 'book/index.html', label: 'Book Home', match: '/book/index.html' },
+                    { href: 'book/vol1/index.html', label: 'Vol I', match: '/book/vol1/' },
+                    { href: 'book/vol2/index.html', label: 'Vol II', match: '/book/vol2/' },
+                    { href: 'book/vol3/index.html', label: 'Vol III', match: '/book/vol3/' },
+                    { href: 'book/vol4/index.html', label: 'Vol IV', match: '/book/vol4/' },
+                    { href: 'book/vol5/index.html', label: 'Vol V', match: '/book/vol5/' }
+                ];
+                volLinks.forEach(v => {
+                    const a = document.createElement('a');
+                    a.href = ROOT + v.href;
+                    a.textContent = v.label;
+                    if (currentPath.includes(v.match)) a.className = 'active-vol';
+                    vols.appendChild(a);
+                });
+                bar.appendChild(vols);
+
+                const headings = Array.from(body.querySelectorAll('h2'));
+                if (headings.length > 0) {
+                    const details = document.createElement('details');
+                    details.className = 'book-toc-headings';
+                    const summary = document.createElement('summary');
+                    summary.textContent = `On this page (${headings.length} sections)`;
+                    details.appendChild(summary);
+
+                    const ul = document.createElement('ul');
+                    headings.forEach((h, idx) => {
+                        if (!h.id) {
+                            h.id = 'sec-' + (idx + 1) + '-' + h.textContent.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+                        }
+                        const li = document.createElement('li');
+                        const a = document.createElement('a');
+                        a.href = '#' + h.id;
+                        a.textContent = h.textContent.replace(/#$/, '').trim();
+                        li.appendChild(a);
+                        ul.appendChild(li);
+                    });
+                    details.appendChild(ul);
+                    bar.appendChild(details);
+                }
+
+                header.insertAdjacentElement('afterend', bar);
+            }
+        }
 
         // Load universal language switcher (for all pages with code)
         const langSwitcherStyle = document.createElement('link');

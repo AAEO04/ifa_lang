@@ -1,94 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Deployment Targets - Ifa-Lang</title>
-    <meta name="description" content="Deployment guide for Ifa-Lang across native, web, embedded, and sandboxed platforms">
+    <meta http-equiv="refresh" content="0; url=../book/vol4/ch57-packaging-and-deployment.html">
+    <link rel="canonical" href="../book/vol4/ch57-packaging-and-deployment.html">
+    <title>Redirecting — Ch 57 — Packaging & Deployment</title>
     <link rel="stylesheet" href="../js/common.css">
-    <script src="../js/nav.js"></script>
+    <script>window.location.replace("../book/vol4/ch57-packaging-and-deployment.html");</script>
 </head>
-
 <body>
-    <div id="nav-placeholder"></div>
-    <div class="breadcrumbs">
-        <div class="breadcrumbs-container">
-            <ul class="breadcrumb-list">
-            </ul>
-        </div>
-    </div>
     <div class="container">
-        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">deployment.ifa</span></div><div class="terminal-body">
-        <header>
-            <h1>Deployment Targets</h1>
-            <p class="subtitle">Multi-Platform Runtime Architecture</p>
-        </header>
-
-        <div class="step">
-            <h2>Overview</h2>
-            <p>Ifa-Lang supports multiple deployment targets through a unified codebase with platform-specific optimizations. The compilation pipeline (parser from ifa-parser, compiler from ifa-compiler, bytecode VM from ifa-vm) adapts to different environments.</p>
+        <div class="terminal-body">
+            <p>This page has moved to <a href="../book/vol4/ch57-packaging-and-deployment.html">Ch 57 — Packaging & Deployment</a>. Redirecting…</p>
         </div>
-
-        <div class="step">
-            <h2>Native Deployment (ifa-cli)</h2>
-            <p>The native CLI provides the complete Ifa-Lang experience with all features enabled. Built on IfaVM (bytecode VM with step() dispatch loop), Opon epoch memory system, and IfaValue (16-byte tagged union, Box&lt;String&gt; for strings, IfaGc/Arc for heap types).</p>
-
-            <h3>Installation</h3>
-            <div class="code-example">
-                <pre><code>git clone https://github.com/ifa-lang/ifa-lang
-cd ifa-lang
-cargo install --path crates/ifa-cli
-
-# Or install via
-cargo install ifa-cli --git https://github.com/ifa-lang/ifa-lang</code></pre>
-            </div>
-
-            <h3>Feature Flags</h3>
-            <p>Granular feature flags: <code>native</code>, <code>parallel</code> (rayon), <code>sysinfo</code>, <code>gpu</code> (wgpu), <code>persistence</code>, <code>network</code> (ureq), <code>audio</code> (rodio), <code>crypto</code>, <code>ml</code>, <code>js</code>, <code>python</code>, <code>native_ffi</code>, <code>wasm</code>.</p>
-        </div>
-
-        <div class="step">
-            <h2>WebAssembly Deployment (ifa-wasm)</h2>
-            <p>WASM target with browser bindings via wasm-bindgen.</p>
-            <div class="code-example">
-                <pre><code>cargo build --target wasm32-unknown-unknown --package ifa-wasm</code></pre>
-            </div>
-        </div>
-
-        <div class="step">
-            <h2>Embedded Deployment (ifa-embedded)</h2>
-            <p>no_std runtime using ifa-vm with default-features=false, heapless bounded collections. Targets: esp32, stm32, rp2040.</p>
-            <p>Two tiers: Tier 0 (no_std, no_alloc, stack-only) and Tier 1 (IoT with alloc feature).</p>
-            <p>See <a href="embedded.html">Embedded Deployment</a> for full details.</p>
-        </div>
-
-        <div class="step">
-            <h2>Sandboxed Deployment (ifa-sandbox)</h2>
-            <p>Capability-based security model using the Ofun enum: ReadFiles, WriteFiles, Network, Execute, Environment, Time, Random, Stdio, Crypto, Bridge. CapabilitySet is passed to interpreter/VM for runtime enforcement.</p>
-            <p>See <a href="../tools/sandbox.html">Sandbox Guide</a> for full details.</p>
-        </div>
-
-        <div class="step">
-            <h2>Feature Flags Reference</h2>
-            <p>Granular feature flags are defined per-crate in their Cargo.toml files. Key flags:</p>
-            <ul>
-                <li><strong>parallel</strong> — Rayon-based parallel iterators (CPU domain)</li>
-                <li><strong>gpu</strong> — WGPU GPU compute (GPU domain)</li>
-                <li><strong>persistence</strong> — Storage domain with OduStore</li>
-                <li><strong>sysinfo</strong> — System information (Sys domain memory/uptime)</li>
-                <li><strong>network</strong> — HTTP and socket support for the Otura domain</li>
-                <li><strong>crypto</strong> — Cryptographic operations (Irete domain)</li>
-                <li><strong>database</strong> — SQLite-backed database support in Odi</li>
-                <li><strong>tui</strong> — Terminal UI support for the Ose domain</li>
-            </ul>
-        </div>
-
-        <footer>
-            <p><a href="index.html">Deployment Documentation</a></p>
-        </footer>
     </div>
-    <script src="../js/common.js"></script>
 </body>
-
 </html>

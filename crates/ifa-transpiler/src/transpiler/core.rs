@@ -129,14 +129,9 @@ pub(crate) fn std_domain_from_name(name: &str) -> Option<OduDomain> {
         "irete" => Some(OduDomain::Irete),
         "ose" => Some(OduDomain::Ose),
         "ofun" => Some(OduDomain::Ofun),
-        // Reserved pseudo-domains
+        // Non-Odù FFI bridge & reserved pseudo-domain
         "coop" => Some(OduDomain::Coop),
         "opele" => Some(OduDomain::Opele),
-        // Infrastructure
-        "cpu" => Some(OduDomain::Cpu),
-        "gpu" => Some(OduDomain::Gpu),
-        "storage" => Some(OduDomain::Storage),
-        "sys" => Some(OduDomain::Sys),
         // Stacks (audio, video, ml, gamedev, crypto, backend, frontend, iot)
         // are external packages resolved via 'iba' imports.
         _ => None,

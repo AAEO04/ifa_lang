@@ -149,8 +149,10 @@ logged</code>
 
             <div class="code-example" data-env="native">
                 <div class="code-header"><span class="code-title">ch11_stdin_echo.ifa</span></div>
-                <pre><code># expect: Hello,
-# expect: Next year:
+                <pre><code># stdin: Ada
+# stdin: 20
+# expect: Name: Age: Hello, Ada!
+# expect: Next year: 21
 # Book: Vol I, Ch 11 — reading trimmed lines (gbo) and integers (gbo_nomba) from stdin.
 ayanmo name = Irosu.gbo("Name: ");
 ayanmo age = Irosu.gbo_nomba("Age: ");
@@ -158,10 +160,10 @@ Irosu.fo("Hello, " + name + "!");
 Irosu.fo("Next year: " + (age + 1));</code></pre>
             </div>
             <div class="output">
-                <div class="output-label">Console (piped stdin: "Ada\n42"):</div>
-                <code>$ printf "Ada\n42\n" | ifa run tests/book_examples/vol1/ch11_stdin_echo.ifa
+                <div class="output-label">Console (piped stdin: "Ada\n20"):</div>
+                <code>$ printf "Ada\n20\n" | ifa run tests/book_examples/vol1/ch11_stdin_echo.ifa
 Name: Age: Hello, Ada!
-Next year: 43</code>
+Next year: 21</code>
             </div>
 
             <div class="chapter-nav">
@@ -170,7 +172,7 @@ Next year: 43</code>
             </div>
 
             <footer class="book-meta">
-                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · updated 2026-12-25</p>
             </footer>
         </div>
     </div>

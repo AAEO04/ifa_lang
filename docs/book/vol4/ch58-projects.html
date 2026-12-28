@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>58. Projects — End-to-End Builds — The Ifá-Lang Book</title>
+    <meta name="description" content="Complete end-to-end patterns combining CLI args, JSON pipelines, actors, and governed packaging.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch58-projects.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>58. Projects <span class="maturity stable">stable</span></h1>
+                <p class="subtitle">Putting CLI args, JSON serialization, assertions, and packaging together</p>
+            </header>
+
+            <h2 class="section-header">58.1 Project 1: Deterministic JSON Summary Pipeline</h2>
+            <p>
+                Parses a JSON array via <code>Ika.yi_pada_json</code>, aggregates in a <code>fun ... ninu</code> loop,
+                builds an insertion-ordered map, and serializes back via <code>Ika.yi_si_json</code> — zero host
+                capabilities required.
+            </p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch58_pipeline_project.ifa</span></div>
+                <pre><code>ayanmo raw = "[10, 20, 30]";
+ayanmo nums = Ika.yi_pada_json(raw);
+ayanmo total = 0;
+fun n ninu nums {
+    total = total + n;
+}
+ayanmo summary = { "count": Ogunda.iwon(nums), "total": total };
+Irosu.fo(Ika.yi_si_json(summary));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>{"count":3,"total":60}</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch58_pipeline_project.ifa</p>
+
+            <h2 class="section-header">58.2 Project 2: Validated Report Builder</h2>
+            <p>
+                Combines <code>tenumo</code> preconditions, <code>Ika</code> JSON parsing/serialization, and
+                <code>Okanran</code> assertions into a self-verifying module:
+            </p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch58_cli_report.ifa</span></div>
+                <pre><code>ese build_report(raw_json) {
+    ayanmo items = Ika.yi_pada_json(raw_json);
+    tenumo Ogunda.iwon(items) &gt; 0, "input must be non-empty";
+    ayanmo sum = 0;
+    fun x ninu items {
+        sum = sum + x;
+    }
+    pada Ika.yi_si_json({ "items": Ogunda.iwon(items), "sum": sum });
+}
+
+ayanmo out = build_report("[40, 50, 60]");
+Okanran.beeni(Ika.ni(out, "150"), "summary must contain sum");
+Irosu.fo("report:" + out);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>report:{"items":3,"sum":150}</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch58_cli_report.ifa</p>
+
+            <h2 class="section-header">58.3 Full Lifecycle: Design → Implement → Test → Debug → Package → Deploy</h2>
+            <pre><code># 1. Scaffold &amp; declare capability ceiling in ifa.toml
+ifa oja init report_cli
+
+# 2. Implement src/main.ifa + tests/report_test.ifa, then lint &amp; format
+ifa fmt src/main.ifa
+ifa check src/main.ifa
+ifa babalawo --strict src/main.ifa
+
+# 3. Run test suite under ifa.toml capability grants
+ifa test tests/
+
+# 4. Record &amp; compare deterministic witness receipts
+IFA_PACK_WITNESS=run1.witness ifa run --allow-read ./data src/main.ifa
+ifa witness-diff run1.witness run2.witness
+
+# 5. Package, sign, and verify standalone artifact
+ifa pack src/main.ifa --allow-read ./data --sign
+ifa pack-verify main.ifapack</code></pre>
+            <ul>
+                <li><strong>CLI entrypoint:</strong> Combine <a href="ch51-cli-applications.html">Chapter 51</a> (<code>Ogbe.ariyanji</code> + <code>Irosu</code> logs) with <a href="ch54-code-quality.html">Chapter 54</a> (<code>ifa check</code> + <code>ifa babalawo --strict</code>).</li>
+                <li><strong>Actor worker:</strong> Combine <a href="../vol3/ch44-actor-runtime.html">Chapter 44</a> (<code>Osa.egbe</code> + <code>yanda</code>) with <a href="ch52-testing.html">Chapter 52</a> (<code>Okanran</code> assertions).</li>
+                <li><strong>Release artifact:</strong> Package with <code>ifa pack --sign</code> and verify with <code>ifa pack-verify</code> (<a href="ch57-packaging-and-deployment.html">Chapter 57</a>).</li>
+            </ul>
+
+            <div class="chapter-nav">
+                <a href="ch57-packaging-and-deployment.html">← 57. Packaging &amp; Deployment</a>
+                <a href="../vol5/index.html">Volume V →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

@@ -27,6 +27,7 @@ statement = {
 
     | iwa_def
     | enum_def
+    | struct_def
     | ese_def
     | if_stmt
     | while_stmt
@@ -124,6 +125,10 @@ odu_call = { odu_name ~ chain_op ~ ident ~ "(" ~ arguments? ~ ")" }
 // Enum: iru Color { Red, Rgb(Int, Int, Int) }
 enum_def = { public_mod? ~ enum_kw ~ ident ~ "{" ~ (enum_variant ~ ("," ~ enum_variant)* ~ ","?)? ~ "}" }
 enum_variant = { ident ~ ("(" ~ type_name ~ ("," ~ type_name)* ~ ")")? }
+
+// Struct: struct Point { x: Int, y: Int }
+struct_def = { public_mod? ~ struct_kw ~ ident ~ "{" ~ (struct_field ~ ("," ~ struct_field)* ~ ","?)? ~ "}" }
+struct_field = { ident ~ ":" ~ type_name }
 
 // Protocol/Interface: iwa Logger { log(msg: Str) -> Ase; }
 iwa_def = { public_mod? ~ iwa_kw ~ ident ~ "{" ~ iwa_method* ~ "}" }
@@ -351,6 +356,7 @@ import_kw = @{ ("iba" | "ìbà" | "import" | "mu") ~ !ident_cont }
 from_kw = _{ "lati" | "láti" | "from" }
 var_kw = _{ "ayanmo" | "ayanmọ" | "àyànmọ́" | "variable" | "let" | "var" }
 enum_kw = _{ "iru" | "ìrú" | "enum" }
+struct_kw = _{ "struct" }
 iwa_kw = _{ "iwa" | "ìwà" | "protocol" | "interface" }
 ese_kw = _{ "ese" | "ẹsẹ" | "fn" | "function" | "def" }
 if_kw = _{ "ti" | "bí" | "if" }
@@ -377,27 +383,27 @@ iso_kw = _{ "adani" | "àdáni" | "iso" | "isolated" }
 // ═══════════════════════════════════════════════════════════════════════════
 
 odu_name = @{
-    "Ogbe" | "Ogbè" |
-    "Oyeku" | "Ọ̀yẹ̀kú" |
-    "Iwori" | "Ìwòrì" |
-    "Odi" | "Òdí" |
-    "Irosu" | "Ìrosù" |
-    "Owonrin" | "Ọ̀wọ́nrín" |
-    "Obara" | "Ọ̀bàrà" |
-    "Okanran" | "Ọ̀kànràn" |
-    "Ogunda" | "Ògúndá" |
-    "Osa" | "Ọ̀sá" |
-    "Ika" | "Ìká" |
-    "Oturupon" | "Òtúúrúpọ̀n" |
-    "Otura" | "Òtúrá" |
-    "Irete" | "Ìrẹtẹ̀" |
-    "Ose" | "Ọ̀ṣẹ́" |
-    "Ofun" | "Òfún" |
-    // Reserved
-    "Coop" | "coop" | "Ajose" | "ajose" | "Àjọṣe" | "àjọṣe" |
-    "Opele" | "opele" | "Ọpẹlẹ" | "ọpẹlẹ" |
-    // Infrastructure
-    "Sys" | "Cpu" | "Gpu" | "Storage"
+    (
+        "Ogbe" | "Ogbè" | "System" | "Lifecycle" |
+        "Oyeku" | "Ọ̀yẹ̀kú" | "Exit" |
+        "Iwori" | "Ìwòrì" | "Time" | "Datetime" |
+        "Odi" | "Òdí" | "File" | "Fs" | "Io" |
+        "Irosu" | "Ìrosù" | "Log" | "Fmt" | "Console" |
+        "Owonrin" | "Ọ̀wọ́nrín" | "Random" | "Rand" |
+        "Obara" | "Ọ̀bàrà" | "Math" |
+        "Okanran" | "Ọ̀kànràn" | "Error" | "Err" |
+        "Ogunda" | "Ògúndá" | "Array" | "Vec" | "List" |
+        "Osa" | "Ọ̀sá" | "Flow" | "Async" | "Thread" |
+        "Ika" | "Ìká" | "String" | "Str" |
+        "Oturupon" | "Òtúúrúpọ̀n" | "Reduce" | "Math_sub" |
+        "Otura" | "Òtúrá" | "Net" | "Http" |
+        "Irete" | "Ìrẹtẹ̀" | "Crypto" | "Hash" |
+        "Ose" | "Ọ̀ṣẹ́" | "Ui" | "Tui" |
+        "Ofun" | "Òfún" | "Root" | "Perm" | "Auth" |
+        // Non-Odù FFI Bridge & Reserved
+        "Coop" | "coop" | "Ajose" | "ajose" | "Àjọṣe" | "àjọṣe" | "Ffi" | "Bridge" |
+        "Opele" | "opele" | "Ọpẹlẹ" | "ọpẹlẹ" | "Oracle"
+    ) ~ !ident_cont
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

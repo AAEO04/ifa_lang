@@ -74,13 +74,45 @@ total=110
 Hello from module, Ada</code>
             </div>
 
+            <h2 class="section-header">21.2 Importing standard library domains</h2>
+            <p>Standard library domains (<code>std.obara</code>, <code>std.ika</code>, <code>std.otura</code>, etc.)
+                are compiled into <code>OpCode::Import</code> (<span class="source">crates/ifa-compiler/src/lib.rs:987-1025</span>)
+                and do not require <code>--allow-read</code> because they resolve to built-in domains rather than
+                <code>.ifa</code> files on disk. Note that importing a local file still requires <code>--allow-read</code>
+                and is recorded as an <code>Odi.import</code> event when witness logging is active.</p>
+
+            <div class="code-example" data-env="native">
+                <div class="code-header"><span class="code-title">ch21_std_import.ifa</span></div>
+                <pre><code># expect: sqrt=5
+# expect: upper=IFA
+# Book: Vol I, Ch 21 — standard library domain usage alongside local module imports.
+iba std.obara;
+iba std.ika;
+
+Irosu.fo("sqrt=" + obara.gbongbo(25));
+Irosu.fo("upper=" + ika.nla("ifa"));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch21_std_import.ifa
+sqrt=5
+upper=IFA</code>
+            </div>
+
+            <h2 class="section-header">21.3 Visibility boundaries and module layout</h2>
+            <ul>
+                <li><strong>Public vs internal:</strong> Prefix exported functions and constants with <code>gbangba</code> (<code>public</code> / <code>export</code>). Keep helper functions unexported so callers depend only on your module's public surface.</li>
+                <li><strong>Resolution &amp; LSP support:</strong> Local imports resolve relative to the importing file's directory (<span class="source">crates/ifa-cli/src/lsp.rs:864</span>); the LSP follows transitive imports for go-to-definition and diagnostics.</li>
+                <li><strong>Avoid circular imports:</strong> Factor shared types or constants into a leaf module (for example <code>common.ifa</code>) imported by both callers rather than creating mutual <code>iba</code> cycles.</li>
+            </ul>
+
             <div class="chapter-nav">
                 <a href="ch20-pointers-and-ailewu.html">← 20. Pointers and ailewu regions</a>
                 <a href="ch22-packages-and-oja.html">22. Packages and dependencies (oja) →</a>
             </div>
 
             <footer class="book-meta">
-                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · updated 2026-12-25</p>
             </footer>
         </div>
     </div>

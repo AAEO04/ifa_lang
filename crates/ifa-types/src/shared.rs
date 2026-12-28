@@ -10,7 +10,9 @@
 
 use crate::IfaValue;
 use crate::token::ResourceToken;
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+#[cfg(not(feature = "dashmap"))]
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -32,8 +34,8 @@ pub enum IfaShared {
     Bool(bool),
     /// List is value-type here (cloned on move)
     List(Vec<IfaShared>),
-    /// Map is value-type here
-    Map(HashMap<Arc<str>, IfaShared>),
+    /// Map is value-type here (insertion-ordered)
+    Map(IndexMap<Arc<str>, IfaShared>),
 
     Resource(ResourceToken),
 

@@ -71,6 +71,7 @@ fn __to_vm_val(v: &IfaValue) -> ifa_vm::IfaValue {
             ifa_vm::ifa_types::value_union::ResultPayload::Ibi(__to_vm_val(inner)),
         )),
         IfaValue::Nil => ifa_vm::IfaValue::Null,
+        IfaValue::Fn(_) => ifa_vm::IfaValue::Null,
     }
 }
 
@@ -936,6 +937,8 @@ fn __opon_load(ptr: IfaValue) -> IfaValue {{
                 result.push_str(&format!("{}}}", indent));
                 result
             }
+
+            Statement::StructDef { .. } => String::new(),
 
             Statement::EnumDef { name, variants, .. } => {
                 let m_name = self.mangle_identifier(name);

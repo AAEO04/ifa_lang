@@ -1824,18 +1824,51 @@ fn conformance_vm_ewo_failure_throws_error_and_passing_ewo_continues() {
 
 #[test]
 fn conformance_vm_parallel_for_preserves_ikin_fuel_and_order() {
-    let source = r#"
-    ese tag(x) {
-        pada "ok:" + x;
+    use ifa_vm::OpCode;
+    use ifa_vm::bytecode::Bytecode;
+
+    let mut bc = Bytecode::new("parallel_for_preserves_ikin_fuel");
+    bc.strings = vec![
+        "ok:".into(),
+        "a".into(),
+        "b".into(),
+        "c".into(),
+        "tag".into(),
+    ];
+
+    // Layout:
+    // 0..5: Jump(fn_end)
+    // fn_start (5): PushStr(0) [3B], LoadLocal(0) [3B], Add [1B], Return [1B] -> fn_end = 13
+    let fn_start: u32 = 5;
+    let fn_end: u32 = 13;
+    let mut code = Vec::new();
+    code.push(OpCode::Jump as u8);
+    code.extend_from_slice(&fn_end.to_le_bytes());
+
+    // Function body at ip = 5: "ok:" + x
+    code.push(OpCode::PushStr as u8);
+    code.extend_from_slice(&0u16.to_le_bytes());
+    code.push(OpCode::LoadLocal as u8);
+    code.extend_from_slice(&0u16.to_le_bytes());
+    code.push(OpCode::Add as u8);
+    code.push(OpCode::Return as u8);
+    assert_eq!(code.len() as u32, fn_end);
+
+    // Main at ip = 13: ["a", "b", "c"], tag, ParallelFor, Return
+    for idx in [1u16, 2u16, 3u16] {
+        code.push(OpCode::PushStr as u8);
+        code.extend_from_slice(&idx.to_le_bytes());
     }
-    ayanmo items = ["a", "b", "c"];
-    ayanmo out = Iwori.yipo.ori(items, tag);
-    pada out;
-    "#;
-    let ast = parse(source).expect("parse failed");
-    let bc = Compiler::new("parallel_for_preserves_ikin_fuel")
-        .compile(&ast)
-        .expect("compile failed");
+    code.push(OpCode::BuildList as u8);
+    code.push(3);
+    code.push(OpCode::PushFn as u8);
+    code.extend_from_slice(&4u16.to_le_bytes());
+    code.extend_from_slice(&fn_start.to_le_bytes());
+    code.push(1); // arity
+    code.push(0); // is_async
+    code.push(OpCode::ParallelFor as u8);
+    code.push(OpCode::Return as u8);
+    bc.code = code;
 
     // 1. String constants (ikin) and fuel accounting both work on `self`.
     let mut vm = IfaVM::new().with_fuel(10_000);

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>61. Opele Traces, Ikin Constants &amp; Witness Chain — The Ifá-Lang Book</title>
+    <meta name="description" content="Ikin constant pools, source_hash and vm_version pinning, WitnessLog SHA-256 hash chains, and ifa witness-diff.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .maturity { display: inline-block; font-size: 0.65rem; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); vertical-align: middle; margin-left: 0.4rem; }
+        .maturity.stable { color: var(--green); border-color: var(--green); }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs">
+        <div class="breadcrumbs-container">
+            <ul class="breadcrumb-list"></ul>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch61-opele-ikin-witness.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>61. Opele Traces, Ikin Constants &amp; the Witness Chain <span class="maturity stable">stable</span></h1>
+                <p class="subtitle">Immutable constant pools, artifact provenance, and cryptographic host-crossing logs</p>
+            </header>
+
+            <h2 class="section-header">61.1 <code>Ikin</code> Constant Pool &amp; Artifact Pinning</h2>
+            <p>
+                Compiled <code>.ifab</code> artifacts carry an immutable <code>Ikin</code> constant pool (loaded into
+                both main and actor <code>IfaVM</code> instances, and flash-resident <code>EmbeddedIkin</code> on
+                microcontrollers) plus <code>source_hash</code> and <code>vm_version</code> checked by
+                <code>ifa runb</code>.
+            </p>
+            <p class="source">Sources: crates/ifa-types/src/bytecode.rs; crates/ifa-vm/src/actor.rs; docs/claims.md</p>
+
+            <h2 class="section-header">61.2 <code>WitnessLog</code> &amp; Authority Binding</h2>
+            <p>
+                <code>WitnessLog</code> records every host crossing as a SHA-256 chain of
+                <code>CrossroadsEvent</code> entries, optionally signed with Ed25519 (<code>--sign-witness</code>) and
+                bound to the active Àṣẹ <code>cert_chain_hash</code>. Two recorded runs can be compared offline via
+                <code>WitnessLog::diff</code> / <code>ifa witness-diff &lt;a.witness&gt; &lt;b.witness&gt;</code>,
+                which pinpoints the first diverging event, <code>bytecode_hash</code>, or <code>cert_chain_hash</code>.
+            </p>
+            <p>
+                Dynamic per-value taint/provenance tracking inside <code>IfaValue</code> is deliberately out of scope
+                to preserve the 16-byte value layout and VM dispatch speed.
+            </p>
+            <p class="source">Sources: crates/ifa-vm/src/witness.rs; docs/claims.md</p>
+
+            <div class="chapter-nav">
+                <a href="ch60-opon-and-ebo-semantics.html">← 60. Opon &amp; Ebo Semantics</a>
+                <a href="ch62-babalawo-and-iwa-pele.html">62. Babalawo &amp; Iwa Pele →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

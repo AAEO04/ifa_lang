@@ -1,0 +1,11 @@
+# expect: actor:hello
+# expect: done
+# Book: Vol III, Ch 44 — Osa.egbe isolated actor VM with yanda freeze/thaw.
+ese handler(msg) -> effects(Impure) {
+    Irosu.fo("actor:" + msg);
+}
+ayanmo a = Osa.egbe(handler);
+ayanmo payload = "hello";
+Osa.ran(a, yanda payload);
+Osa.duro(Osa.sun(40));
+Irosu.fo("done");

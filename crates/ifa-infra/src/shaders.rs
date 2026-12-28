@@ -91,7 +91,8 @@ struct ReduceParams {
 }
 
 @group(0) @binding(0) var<uniform> params: ReduceParams;
-@group(0) @binding(1) var<storage, read_write> data: array<f32>;
+@group(0) @binding(1) var<storage, read> data: array<f32>;
+@group(0) @binding(2) var<storage, read_write> partials: array<f32>;
 
 const WORKGROUP_SIZE: u32 = 256u;
 var<workgroup> shared_data: array<f32, 256>;
@@ -121,9 +122,9 @@ fn main(
         workgroupBarrier();
     }
     
-    // Write result from first thread
+    // Write result from first thread into separate partials buffer (avoids multi-workgroup race)
     if (tid == 0u) {
-        data[group_id.x] = shared_data[0];
+        partials[group_id.x] = shared_data[0];
     }
 }
 "#;
@@ -138,7 +139,8 @@ struct ReduceParams {
 }
 
 @group(0) @binding(0) var<uniform> params: ReduceParams;
-@group(0) @binding(1) var<storage, read_write> data: array<f32>;
+@group(0) @binding(1) var<storage, read> data: array<f32>;
+@group(0) @binding(2) var<storage, read_write> partials: array<f32>;
 
 const WORKGROUP_SIZE: u32 = 256u;
 var<workgroup> shared_data: array<f32, 256>;
@@ -167,7 +169,7 @@ fn main(
     }
     
     if (tid == 0u) {
-        data[group_id.x] = shared_data[0];
+        partials[group_id.x] = shared_data[0];
     }
 }
 "#;

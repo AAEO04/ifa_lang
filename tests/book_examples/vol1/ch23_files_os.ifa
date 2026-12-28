@@ -1,3 +1,4 @@
+# args: --allow-all
 # expect: wrote=true
 # expect: read_back=Ifa capability check
 # expect: cwd_nonempty=true

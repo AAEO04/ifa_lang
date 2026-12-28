@@ -90,13 +90,51 @@ error (Ibi)[Ọ̀kànràn] tests/book_examples/vol1/ch26_taboo_violation_error.i
   Mitigation: HumanApproval</code>
             </div>
 
+            <h2 class="section-header">26.3 Strict Babalawo mode (<code>abo</code>)</h2>
+            <p>Adding <code>abo;</code> (<code>strict;</code>) at the top of a file opts into strict Babalawo checking,
+                combining well with explicit <code>#opon</code> and <code>#ori</code> resource budgets:</p>
+
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch26_strict_mode.ifa</span></div>
+                <pre><code># expect: strict-ok
+# Book: Vol I, Ch 26 — strict Babalawo mode (abo) with #opon and #ori budgets.
+abo;
+#opon arinrin;
+#ori 50000;
+
+ese square(n) {
+    pada n * n;
+}
+
+ti square(4) == 16 {
+    Irosu.fo("strict-ok");
+}</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch26_strict_mode.ifa
+strict-ok</code>
+            </div>
+
+            <h2 class="section-header">26.4 Rust-side procedural macros (<code>crates/ifa-macros</code>)</h2>
+            <p>Host and runtime extensions written in Rust can use the procedural macros exported by
+                <span class="source">crates/ifa-macros/src/lib.rs</span>:</p>
+            <table class="field-table">
+                <tr><th>Macro</th><th>Kind</th><th>Purpose</th></tr>
+                <tr><td><code>#[derive(Ebo)]</code></td><td>Derive (<code>ebo</code> attr)</td><td>Generates <code>Drop</code>-based resource cleanup boilerplate</td></tr>
+                <tr><td><code>#[iwa_pele]</code></td><td>Attribute</td><td>Wraps Rust functions with Iwa Pele balance/safety checks</td></tr>
+                <tr><td><code>#[observable]</code></td><td>Attribute</td><td>Generates reactive state change hooks for host structs</td></tr>
+                <tr><td><code>odu_registry_dispatch!</code></td><td>Function-like</td><td>Generates Odù domain dispatch boilerplate</td></tr>
+                <tr><td><code>ebo_block!</code> / <code>idahun!</code> / <code>ajose!</code></td><td>Function-like</td><td>Scoped resource blocks, response helpers, and reactive bindings</td></tr>
+            </table>
+
             <div class="chapter-nav">
                 <a href="ch25-networking-otura.html">← 25. Networking with Otura</a>
                 <a href="ch27-testing-your-programs.html">27. Testing your programs →</a>
             </div>
 
             <footer class="book-meta">
-                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v4</strong> · updated 2026-12-25</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · updated 2026-12-25</p>
             </footer>
         </div>
     </div>

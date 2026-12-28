@@ -19,6 +19,8 @@ pub struct EmbeddedCodegen {
     functions: std::collections::HashMap<String, usize>,
     forward_calls: Vec<(usize, String, u8)>, // (bytecode_offset_of_addr, fn_name, arg_count)
     strings: Vec<String>,
+    struct_defs: std::collections::HashMap<String, Vec<String>>,
+    record_layouts: std::collections::HashMap<String, Vec<String>>,
     profile: TargetProfile,
 }
 
@@ -33,6 +35,8 @@ impl EmbeddedCodegen {
             functions: std::collections::HashMap::new(),
             forward_calls: Vec::new(),
             strings: Vec::new(),
+            struct_defs: std::collections::HashMap::new(),
+            record_layouts: std::collections::HashMap::new(),
             profile: TargetProfile::Embedded32,
         }
     }
@@ -83,10 +87,22 @@ impl EmbeddedCodegen {
         let mut top_level = Vec::new();
 
         for stmt in &program.statements {
-            if let Statement::EseDef { .. } = stmt {
-                functions.push(stmt);
-            } else {
-                top_level.push(stmt);
+            match stmt {
+                Statement::StructDef { name, fields, .. } => {
+                    let mut names = Vec::with_capacity(fields.len());
+                    for f in fields {
+                        if names.contains(&f.name) {
+                            return Err(format!(
+                                "Duplicate field '{}' in struct '{}'",
+                                f.name, name
+                            ));
+                        }
+                        names.push(f.name.clone());
+                    }
+                    self.struct_defs.insert(name.clone(), names);
+                }
+                Statement::EseDef { .. } => functions.push(stmt),
+                _ => top_level.push(stmt),
             }
         }
 
@@ -230,25 +246,104 @@ impl EmbeddedCodegen {
         u16::try_from(idx).map_err(|_| "String pool exceeded u16 capacity on embedded".to_string())
     }
 
+    fn compile_var_binding(
+        &mut self,
+        name: &str,
+        type_hint: Option<&ifa_types::ast::TypeHint>,
+        value: &Expression,
+    ) -> Result<(), String> {
+        if let Some(ifa_types::ast::TypeHint::Custom(struct_name)) = type_hint
+            && let Some(canonical_fields) = self.struct_defs.get(struct_name).cloned()
+        {
+            if let ExprKind::Map(entries) = &value.kind {
+                let count = u8::try_from(canonical_fields.len())
+                    .map_err(|_| "Embedded static struct exceeds 255-field limit".to_string())?;
+                let mut by_name = std::collections::HashMap::with_capacity(entries.len());
+                for (k, v) in entries {
+                    let ExprKind::String(field_name) = &k.kind else {
+                        return Err("Embedded structs require static string field names".into());
+                    };
+                    if by_name.insert(field_name.as_str(), v).is_some() {
+                        return Err(format!(
+                            "Duplicate field '{}' in struct '{}' initializer",
+                            field_name, struct_name
+                        ));
+                    }
+                }
+                for field_name in &canonical_fields {
+                    let expr = by_name.remove(field_name.as_str()).ok_or_else(|| {
+                        format!(
+                            "Missing field '{}' in struct '{}' initializer",
+                            field_name, struct_name
+                        )
+                    })?;
+                    self.compile_expression(expr)?;
+                }
+                if let Some((extra, _)) = by_name.into_iter().next() {
+                    return Err(format!(
+                        "Unknown field '{}' for struct '{}'",
+                        extra, struct_name
+                    ));
+                }
+                self.emit(OpCode::BuildList)?;
+                self.emit_u8(count);
+            } else {
+                self.compile_expression(value)?;
+            }
+            self.record_layouts
+                .insert(name.to_string(), canonical_fields);
+        } else {
+            if let ExprKind::Map(entries) = &value.kind {
+                let mut fields = Vec::with_capacity(entries.len());
+                for (k, _) in entries {
+                    match &k.kind {
+                        ExprKind::String(field_name) => {
+                            if fields.contains(field_name) {
+                                return Err(format!(
+                                    "Duplicate field '{}' in embedded record '{}'",
+                                    field_name, name
+                                ));
+                            }
+                            fields.push(field_name.clone());
+                        }
+                        _ => {
+                            return Err("Embedded records require static string field names".into());
+                        }
+                    }
+                }
+                self.record_layouts.insert(name.to_string(), fields);
+            }
+            self.compile_expression(value)?;
+        }
+
+        let idx = if let Some(&existing) = self.locals.get(name) {
+            existing
+        } else {
+            let next_idx = self.locals.len();
+            if next_idx >= 32 {
+                return Err("Too many local variables for embedded target (max 32)".to_string());
+            }
+            let idx = next_idx as u8;
+            self.locals.insert(name.to_string(), idx);
+            idx
+        };
+        self.emit(OpCode::StoreLocal)?;
+        self.emit_u8(idx);
+        Ok(())
+    }
+
     fn compile_statement(&mut self, stmt: &Statement) -> Result<(), String> {
         match stmt {
-            Statement::VarDecl { name, value, .. } | Statement::Const { name, value, .. } => {
-                self.compile_expression(value)?;
-                let idx = if let Some(&existing) = self.locals.get(name) {
-                    existing
-                } else {
-                    let next_idx = self.locals.len();
-                    if next_idx >= 32 {
-                        return Err(
-                            "Too many local variables for embedded target (max 32)".to_string()
-                        );
-                    }
-                    let idx = next_idx as u8;
-                    self.locals.insert(name.clone(), idx);
-                    idx
-                };
-                self.emit(OpCode::StoreLocal)?;
-                self.emit_u8(idx);
+            Statement::VarDecl {
+                name,
+                type_hint,
+                value,
+                ..
+            } => {
+                self.compile_var_binding(name, type_hint.as_ref(), value)?;
+            }
+            Statement::Const { name, value, .. } => {
+                self.compile_var_binding(name, None, value)?;
             }
             Statement::Assignment { target, value, .. } => match target {
                 AssignTarget::Variable(name) => {
@@ -260,14 +355,52 @@ impl EmbeddedCodegen {
                     self.emit(OpCode::StoreLocal)?;
                     self.emit_u8(idx);
                 }
+                AssignTarget::Index { name, index } => {
+                    let &idx = self
+                        .locals
+                        .get(name)
+                        .ok_or_else(|| format!("Undefined array '{}'", name))?;
+                    self.emit(OpCode::LoadLocal)?;
+                    self.emit_u8(idx);
+                    self.compile_expression(index)?;
+                    self.compile_expression(value)?;
+                    self.emit(OpCode::SetIndex)?;
+                }
+                AssignTarget::Field { object, fields } => {
+                    if fields.len() != 1 {
+                        return Err(
+                            "Nested field assignment is not supported on embedded".to_string()
+                        );
+                    }
+                    let &local_idx = self
+                        .locals
+                        .get(object)
+                        .ok_or_else(|| format!("Undefined record '{}'", object))?;
+                    let layout = self.record_layouts.get(object).ok_or_else(|| {
+                        format!(
+                            "Variable '{}' does not have a static embedded record layout",
+                            object
+                        )
+                    })?;
+                    let field_idx =
+                        layout.iter().position(|f| f == &fields[0]).ok_or_else(|| {
+                            format!(
+                                "Unknown field '{}' on embedded record '{}'",
+                                fields[0], object
+                            )
+                        })?;
+                    self.emit(OpCode::LoadLocal)?;
+                    self.emit_u8(local_idx);
+                    self.emit(OpCode::PushInt)?;
+                    self.emit_i32(field_idx as i32);
+                    self.compile_expression(value)?;
+                    self.emit(OpCode::SetIndex)?;
+                }
                 AssignTarget::Dereference(addr_expr) => {
                     // EmbeddedVm Store32 pops addr first, then val: push val, then push addr
                     self.compile_expression(value)?;
                     self.compile_expression(addr_expr)?;
                     self.emit(OpCode::Store32)?;
-                }
-                _ => {
-                    return Err("Indexed assignment is not supported on embedded".to_string());
                 }
             },
             Statement::Instruction { call, .. } => {
@@ -377,10 +510,16 @@ impl EmbeddedCodegen {
                     ));
                 }
                 let old_locals = std::mem::take(&mut self.locals);
+                let old_layouts = std::mem::take(&mut self.record_layouts);
 
-                // Map parameters to local slots
+                // Map parameters to local slots (and bind struct layouts if typed)
                 for (i, param) in params.iter().enumerate() {
                     self.locals.insert(param.name.clone(), i as u8);
+                    if let Some(ifa_types::ast::TypeHint::Custom(struct_name)) = &param.type_hint
+                        && let Some(fields) = self.struct_defs.get(struct_name).cloned()
+                    {
+                        self.record_layouts.insert(param.name.clone(), fields);
+                    }
                 }
 
                 for s in body {
@@ -398,7 +537,9 @@ impl EmbeddedCodegen {
                 }
 
                 self.locals = old_locals;
+                self.record_layouts = old_layouts;
             }
+            Statement::StructDef { .. } => {}
             _ => {
                 return Err(format!(
                     "Statement type {:?} not supported on embedded",
@@ -431,14 +572,14 @@ impl EmbeddedCodegen {
                     self.emit(OpCode::PushNull)?;
                 }
             }
-            (OduDomain::Storage, "addr" | "ref") => {
+            (OduDomain::Odi, "addr" | "ref") => {
                 if call.args.len() != 1 {
-                    return Err("Storage.addr expects 1 constant u32 address".to_string());
+                    return Err("Odi.addr expects 1 constant u32 address".to_string());
                 }
                 let addr = match &call.args[0].kind {
                     ExprKind::Int(v) => u32::try_from(*v)
                         .map_err(|_| "MMIO address out of u32 range on embedded".to_string())?,
-                    _ => return Err("Storage.addr requires an integer literal address".to_string()),
+                    _ => return Err("Odi.addr requires an integer literal address".to_string()),
                 };
                 self.emit(OpCode::Ref)?;
                 self.emit_u32(addr);
@@ -446,9 +587,9 @@ impl EmbeddedCodegen {
                     self.emit(OpCode::Pop)?;
                 }
             }
-            (OduDomain::Storage, method @ ("write8" | "write16" | "write32")) => {
+            (OduDomain::Odi, method @ ("write8" | "write16" | "write32")) => {
                 if call.args.len() != 2 {
-                    return Err(format!("Storage.{method} expects (addr, val)"));
+                    return Err(format!("Odi.{method} expects (addr, val)"));
                 }
                 // Stack order for Store*: push val first, then push addr
                 self.compile_expression(&call.args[1])?;
@@ -469,9 +610,9 @@ impl EmbeddedCodegen {
                     self.emit(OpCode::PushNull)?;
                 }
             }
-            (OduDomain::Storage, method @ ("read8" | "read16" | "read32")) => {
+            (OduDomain::Odi, method @ ("read8" | "read16" | "read32")) => {
                 if call.args.len() != 1 {
-                    return Err(format!("Storage.{method} expects (addr)"));
+                    return Err(format!("Odi.{method} expects (addr)"));
                 }
                 if let ExprKind::Int(raw_addr) = &call.args[0].kind {
                     let addr = u32::try_from(*raw_addr)
@@ -592,6 +733,56 @@ impl EmbeddedCodegen {
             },
             ExprKind::OduCall(call) => {
                 self.compile_odu_call(call, true)?;
+            }
+            ExprKind::List(items) => {
+                let count = u8::try_from(items.len()).map_err(|_| {
+                    "Embedded fixed array exceeds 255-element literal limit".to_string()
+                })?;
+                for item in items {
+                    self.compile_expression(item)?;
+                }
+                self.emit(OpCode::BuildList)?;
+                self.emit_u8(count);
+            }
+            ExprKind::Map(entries) => {
+                let count = u8::try_from(entries.len())
+                    .map_err(|_| "Embedded static record exceeds 255-field limit".to_string())?;
+                for (k, v) in entries {
+                    if !matches!(k.kind, ExprKind::String(_)) {
+                        return Err(
+                            "Embedded records require static string field names".to_string()
+                        );
+                    }
+                    self.compile_expression(v)?;
+                }
+                self.emit(OpCode::BuildList)?;
+                self.emit_u8(count);
+            }
+            ExprKind::Index { object, index, .. } => {
+                self.compile_expression(object)?;
+                self.compile_expression(index)?;
+                self.emit(OpCode::GetIndex)?;
+            }
+            ExprKind::Get { object, name, .. } => {
+                if let ExprKind::Identifier(var) = &object.kind
+                    && let Some(layout) = self.record_layouts.get(var)
+                    && let Some(field_idx) = layout.iter().position(|f| f == name)
+                {
+                    let &local_idx = self
+                        .locals
+                        .get(var)
+                        .ok_or_else(|| format!("Undefined record '{}'", var))?;
+                    self.emit(OpCode::LoadLocal)?;
+                    self.emit_u8(local_idx);
+                    self.emit(OpCode::PushInt)?;
+                    self.emit_i32(field_idx as i32);
+                    self.emit(OpCode::GetIndex)?;
+                } else {
+                    return Err(format!(
+                        "Field access '.{}' requires a statically known embedded record",
+                        name
+                    ));
+                }
             }
             ExprKind::Call { name, args } => {
                 let arg_count = u8::try_from(args.len())

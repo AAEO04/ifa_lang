@@ -135,6 +135,14 @@ enum Commands {
         file: PathBuf,
     },
 
+    /// Diff two recorded `.witness` files and report the first divergence
+    WitnessDiff {
+        /// First `.witness` file
+        left: PathBuf,
+        /// Second `.witness` file
+        right: PathBuf,
+    },
+
     /// Run compiled bytecode
     Runb {
         /// Path to .ifab bytecode file
@@ -1784,6 +1792,7 @@ fn execute_wasm_omnibox(
 }
 
 #[cfg(not(has_wasm_guest))]
+#[allow(clippy::too_many_arguments)]
 fn execute_wasm_omnibox(
     _bytecode: &ifa_vm::Bytecode,
     _caps: ifa_sandbox::CapabilitySet,
@@ -2559,6 +2568,95 @@ fn run_cli() -> Result<()> {
             };
             print!("{}", bytecode.disassemble());
             Ok(())
+        }
+
+        Commands::WitnessDiff { left, right } => {
+            let load_raw = |p: &Path| -> Result<(u16, ifa_vm::witness::WitnessLog)> {
+                let raw = std::fs::read_to_string(p).map_err(|e| {
+                    color_eyre::eyre::eyre!("Failed to read witness '{}': {}", p.display(), e)
+                })?;
+                let wf: WitnessFile = serde_json::from_str(&raw).map_err(|e| {
+                    color_eyre::eyre::eyre!("Invalid witness '{}': {}", p.display(), e)
+                })?;
+                let events = ifa_vm::witness::WitnessLog::decode_events(&wf.events_bincode)
+                    .map_err(|e| {
+                        color_eyre::eyre::eyre!("Invalid witness events '{}': {}", p.display(), e)
+                    })?;
+                let mut log = ifa_vm::witness::WitnessLog::replay_with_authority(
+                    wf.bytecode_hash,
+                    wf.cert_chain_hash,
+                    events,
+                );
+                log.chain_head = wf.chain_head;
+                Ok((wf.bytecode_format_version, log))
+            };
+            let (v_left, log_left) = load_raw(&left)?;
+            let (v_right, log_right) = load_raw(&right)?;
+            if v_left != v_right {
+                return Err(color_eyre::eyre::eyre!(
+                    "Bytecode format version mismatch: left=v{}, right=v{}",
+                    v_left,
+                    v_right
+                ));
+            }
+            match log_left.diff(&log_right) {
+                None => {
+                    let head: String = log_left
+                        .chain_head
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect();
+                    println!(
+                        "Witness logs match (events={}, chain_head={})",
+                        log_left.events.len(),
+                        head
+                    );
+                    Ok(())
+                }
+                Some(ifa_vm::witness::WitnessDivergence::BytecodeHashMismatch { left, right }) => {
+                    Err(color_eyre::eyre::eyre!(
+                        "Bytecode hash mismatch: left={:#x}, right={:#x}",
+                        left,
+                        right
+                    ))
+                }
+                Some(ifa_vm::witness::WitnessDivergence::AuthorityMismatch { left, right }) => {
+                    Err(color_eyre::eyre::eyre!(
+                        "Authority (cert_chain_hash) mismatch: left={:?}, right={:?}",
+                        left,
+                        right
+                    ))
+                }
+                Some(ifa_vm::witness::WitnessDivergence::EventMismatch { index, left, right }) => {
+                    Err(color_eyre::eyre::eyre!(
+                        "Event mismatch at index {}: left=(tick={}, domain={}, method={}), right=(tick={}, domain={}, method={})",
+                        index,
+                        left.tick,
+                        left.domain_id,
+                        left.method,
+                        right.tick,
+                        right.domain_id,
+                        right.method
+                    ))
+                }
+                Some(ifa_vm::witness::WitnessDivergence::LengthMismatch {
+                    common_prefix,
+                    left_len,
+                    right_len,
+                }) => Err(color_eyre::eyre::eyre!(
+                    "Event length mismatch after {} matching events: left={}, right={}",
+                    common_prefix,
+                    left_len,
+                    right_len
+                )),
+                Some(ifa_vm::witness::WitnessDivergence::ChainHeadMismatch { left, right }) => {
+                    Err(color_eyre::eyre::eyre!(
+                        "Chain head mismatch: left={:?}, right={:?}",
+                        left,
+                        right
+                    ))
+                }
+            }
         }
 
         Commands::Runb {

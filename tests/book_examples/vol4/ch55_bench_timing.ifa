@@ -1,0 +1,9 @@
+# expect: elapsed_nonneg=true
+# expect: sorted_len=5
+# Book: Vol IV, Ch 55 — Measuring elapsed ms with Iwori.akoko_ms and sorting.
+ayanmo t0 = Iwori.akoko_ms();
+ayanmo data = [5, 2, 9, 1, 3];
+ayanmo sorted = Ogunda.to(data);
+ayanmo t1 = Iwori.akoko_ms();
+Irosu.fo("elapsed_nonneg=" + ((t1 - t0) >= 0));
+Irosu.fo("sorted_len=" + Ogunda.iwon(sorted));

@@ -600,10 +600,15 @@ impl OpCode {
                 | OpCode::Store8
                 | OpCode::Store16
                 | OpCode::Print
-                | OpCode::PrintRaw => Some(0),
+                | OpCode::PrintRaw
+                | OpCode::EpochBegin
+                | OpCode::EpochEnd
+                | OpCode::GetIndex
+                | OpCode::SetIndex
+                | OpCode::Len => Some(0),
 
-                // 1-byte operands on embedded (e.g. 1-byte local index)
-                OpCode::LoadLocal | OpCode::StoreLocal => Some(1),
+                // 1-byte operands on embedded (e.g. 1-byte local index or fixed-array element count)
+                OpCode::LoadLocal | OpCode::StoreLocal | OpCode::BuildList => Some(1),
 
                 // 2-byte operands on embedded (jump offsets, string indices)
                 OpCode::Jump | OpCode::JumpIfTrue | OpCode::JumpIfFalse | OpCode::PushStr => {

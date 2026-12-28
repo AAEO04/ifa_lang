@@ -13,7 +13,14 @@ pub trait ComputeBackend: Send + Sync {
         U: Send,
         F: Fn(&T) -> U + Send + Sync;
 
-    fn matmul(&self, a: &[f32], b: &[f32], m: usize, n: usize, k: usize) -> Vec<f32>;
+    fn matmul(
+        &self,
+        a: &[f32],
+        b: &[f32],
+        m: usize,
+        n: usize,
+        k: usize,
+    ) -> Result<Vec<f32>, String>;
 
     fn reduce_sum(&self, data: &[f32]) -> f32;
 
