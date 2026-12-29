@@ -18,7 +18,6 @@ network = ["ureq"]
 audio = ["rodio"]
 parallel = []
 sysinfo = ["dep:sysinfo"]
-gpu = ["dep:wgpu"]
 compiler = ["dep:ifa-parser", "dep:ifa-compiler", "dep:ifa-transpiler"]
 
 [dependencies]
@@ -63,9 +62,6 @@ rodio = { version = "0.17", optional = true }
 # System info
 sysinfo = { workspace = true, optional = true }
 
-# GPU (optional, for GpuHandler data types)
-wgpu = { workspace = true, optional = true }
-
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync"] }
 
@@ -75,7 +71,7 @@ criterion = { version = "0.5", features = ["html_reports"] }
 ifa-compiler = { path = "../ifa-compiler" }
 ifa-parser = { path = "../ifa-parser" }
 ifa-babalawo = { path = "../ifa-babalawo" }
-ifa-std = { path = "../ifa-std", features = ["network", "database", "tui", "async_runtime", "parallel", "gpu", "persistence", "html", "crypto"] }
+ifa-std = { path = "../ifa-std", features = ["network", "database", "tui", "async_runtime", "parallel", "persistence", "html", "crypto"] }
 
 [[bench]]
 name = "opcode_dispatch"

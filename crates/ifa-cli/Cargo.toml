@@ -66,7 +66,7 @@ ifa-embedded = { path = "../ifa-embedded", features = ["stm32", "rp2040", "esp32
 default = ["full"]
 full = [
     "ifa-std/full", 
-    "ifa-vm/std", "ifa-vm/sysinfo", "ifa-vm/parallel", "ifa-vm/gpu", "ifa-vm/compiler", 
+    "ifa-vm/std", "ifa-vm/sysinfo", "ifa-vm/parallel", "ifa-vm/compiler", 
     "ifa-types/vm", 
     "ifa-infra/persistence"
 ]

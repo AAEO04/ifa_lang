@@ -38,10 +38,9 @@
                 <tr><td><code>compute</code></td><td>Always enabled</td><td><code>ComputeBackend</code>, <code>DeviceInfo</code> backend abstractions</td></tr>
                 <tr><td><code>cpu</code></td><td><code>parallel</code></td><td><code>CpuContext</code>: <code>configure</code>, <code>run_blocking</code>, <code>par_map</code>, <code>par_reduce</code>, <code>par_sum</code>, <code>par_filter</code>, <code>par_sort</code>, <code>par_any</code>/<code>all</code>/<code>find</code>, plus numeric kernels (<code>matmul</code>, <code>dot</code>, <code>vec_add</code>, <code>vec_mul</code>, <code>scale_bias</code>, <code>relu</code>)</td></tr>
                 <tr><td><code>storage</code></td><td><code>persistence</code></td><td>Persistent key-value backing used by <code>Odi</code> and checkpointing</td></tr>
-                <tr><td><code>gpu</code>, <code>shaders</code></td><td><code>gpu</code> (<code>gpu_native</code> adds <code>tokio</code> + <code>pollster</code>)</td><td>Optional <code>wgpu</code> surface/compute backend (parked behind <code>gpu</code> feature)</td></tr>
                 <tr><td><code>kernel</code>, <code>runtime</code></td><td>Always enabled (<code>kernel</code> feature enables <code>sysinfo</code>)</td><td>Host metrics and shared runtime execution support</td></tr>
             </table>
-            <p class="source">Source: crates/ifa-infra/src/lib.rs:1-23; crates/ifa-infra/src/cpu.rs:14-275; crates/ifa-infra/Cargo.toml:41-48</p>
+            <p class="source">Source: crates/ifa-infra/src/lib.rs:1-17; crates/ifa-infra/src/cpu.rs:14-275; crates/ifa-infra/Cargo.toml</p>
 
             <h2 class="section-header">40.2 <code>ifa-std/src/hardware/</code> vs. Odù Domains</h2>
             <p>
@@ -52,7 +51,7 @@
                 <li><strong>Data-parallel CPU ops:</strong> Wired into <code>Obara</code> and <code>Ogunda</code>/<code>Oturupon</code> when <code>parallel</code> is enabled.</li>
                 <li><strong>Host system info (<code>sys</code>):</strong> Exposed through <code>Ogbè</code> (<code>bere</code>, <code>ariyanji</code>, <code>ayika</code>, <code>ibiyi</code>).</li>
                 <li><strong>Persistence (<code>storage</code>):</strong> Exposed through <code>Òdí</code> (files/KV) and <code>Ọ̀yẹ̀kú</code> (<code>fipamo</code>/<code>pada_si</code>).</li>
-                <li><strong>GPU (<code>gpu.rs</code>):</strong> Parked behind the optional <code>gpu</code> Cargo feature and not enabled in <code>minimal</code> builds.</li>
+                <li><strong>GPU (archived):</strong> The experimental <code>wgpu</code> compute modules were moved to <code>archive/gpu/</code>.</li>
             </ul>
             <p class="source">Sources: AGENTS.md; crates/ifa-std/src/hardware/</p>
 

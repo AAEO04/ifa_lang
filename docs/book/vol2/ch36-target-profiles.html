@@ -181,14 +181,13 @@
 <tr><td><code>audio</code></td><td><code>[&quot;rodio&quot;]</code></td><td></td></tr>
 <tr><td><code>parallel</code></td><td><code>[]</code></td><td>default</td></tr>
 <tr><td><code>sysinfo</code></td><td><code>[&quot;dep:sysinfo&quot;]</code></td><td>default</td></tr>
-<tr><td><code>gpu</code></td><td><code>[&quot;dep:wgpu&quot;]</code></td><td></td></tr>
 <tr><td><code>compiler</code></td><td><code>[&quot;dep:ifa-parser&quot;, &quot;dep:ifa-compiler&quot;, &quot;dep:ifa-transpiler&quot;]</code></td><td>default</td></tr>
 
             </table>
             <h3><code>ifa-std</code></h3>
             <table class="field-table" data-no-switch>
                 <tr><th>Feature</th><th>Enables</th><th>Default</th></tr>
-                <tr><td><code>full</code></td><td><code>[&quot;default&quot;, &quot;network&quot;, &quot;database&quot;, &quot;tui&quot;, &quot;async_runtime&quot;, &quot;crypto&quot;, &quot;parallel&quot;, &quot;gpu_native&quot;, &quot;persistence&quot;, &quot;kernel&quot;, &quot;sysinfo&quot;, &quot;audio&quot;, &quot;html&quot;]</code></td><td></td></tr>
+                <tr><td><code>full</code></td><td><code>[&quot;default&quot;, &quot;network&quot;, &quot;database&quot;, &quot;tui&quot;, &quot;async_runtime&quot;, &quot;crypto&quot;, &quot;parallel&quot;, &quot;persistence&quot;, &quot;kernel&quot;, &quot;sysinfo&quot;, &quot;audio&quot;, &quot;html&quot;]</code></td><td></td></tr>
 <tr><td><code>wasm_ffi</code></td><td><code>[&quot;dep:ifa-sandbox&quot;]</code></td><td></td></tr>
 <tr><td><code>dashmap</code></td><td><code>[&quot;ifa-types/dashmap&quot;, &quot;dep:dashmap&quot;]</code></td><td>default</td></tr>
 <tr><td><code>network</code></td><td><code>[&quot;tokio&quot;, &quot;reqwest&quot;]</code></td><td>default</td></tr>
@@ -197,16 +196,12 @@
 <tr><td><code>async_runtime</code></td><td><code>[&quot;tokio&quot;]</code></td><td></td></tr>
 <tr><td><code>crypto</code></td><td><code>[&quot;ring&quot;]</code></td><td>default</td></tr>
 <tr><td><code>parallel</code></td><td><code>[&quot;ifa-vm/parallel&quot;, &quot;ifa-infra/parallel&quot;]</code></td><td>default</td></tr>
-<tr><td><code>gpu</code></td><td><code>[&quot;ifa-infra/gpu&quot;, &quot;dep:wgpu&quot;, &quot;dep:bytemuck&quot;, &quot;dep:pollster&quot;]</code></td><td></td></tr>
-<tr><td><code>gpu_native</code></td><td><code>[&quot;gpu&quot;, &quot;ifa-infra/gpu_native&quot;]</code></td><td></td></tr>
 <tr><td><code>persistence</code></td><td><code>[&quot;tokio/fs&quot;, &quot;tokio/io-util&quot;, &quot;ifa-infra/persistence&quot;]</code></td><td></td></tr>
 <tr><td><code>kernel</code></td><td><code>[&quot;ifa-infra/kernel&quot;]</code></td><td></td></tr>
 <tr><td><code>sysinfo</code></td><td><code>[&quot;ifa-infra/sysinfo&quot;]</code></td><td></td></tr>
 <tr><td><code>audio</code></td><td><code>[&quot;dep:rodio&quot;]</code></td><td></td></tr>
 <tr><td><code>html</code></td><td><code>[&quot;dep:tl&quot;]</code></td><td></td></tr>
 <tr><td><code>wasm</code></td><td><code>[]</code></td><td></td></tr>
-<tr><td><code>wgpu</code></td><td><code>[&quot;dep:wgpu&quot;]</code></td><td></td></tr>
-<tr><td><code>bytemuck</code></td><td><code>[&quot;dep:bytemuck&quot;]</code></td><td></td></tr>
 
             </table>
             <h3><code>ifa-cli</code></h3>
@@ -232,8 +227,6 @@
             <table class="field-table" data-no-switch>
                 <tr><th>Feature</th><th>Enables</th><th>Default</th></tr>
                 <tr><td><code>parallel</code></td><td><code>[&quot;rayon&quot;]</code></td><td>default</td></tr>
-<tr><td><code>gpu</code></td><td><code>[&quot;wgpu&quot;, &quot;bytemuck&quot;, &quot;futures-channel&quot;]</code></td><td></td></tr>
-<tr><td><code>gpu_native</code></td><td><code>[&quot;gpu&quot;, &quot;tokio&quot;, &quot;pollster&quot;]</code></td><td></td></tr>
 <tr><td><code>persistence</code></td><td><code>[&quot;bincode&quot;, &quot;tokio/fs&quot;, &quot;tokio/io-util&quot;]</code></td><td></td></tr>
 <tr><td><code>kernel</code></td><td><code>[&quot;sysinfo&quot;]</code></td><td></td></tr>
 <tr><td><code>sysinfo</code></td><td><code>[&quot;dep:sysinfo&quot;]</code></td><td></td></tr>

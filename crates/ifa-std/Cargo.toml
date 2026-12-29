@@ -70,9 +70,6 @@ ratatui = { workspace = true, optional = true }
 
 # Audio (Ìrosù)
 rodio = { version = "0.17", optional = true }
-wgpu = { workspace = true, optional = true }
-bytemuck = { workspace = true, optional = true }
-pollster = { version = "0.3", optional = true }
 
 
 [dev-dependencies]
@@ -89,7 +86,7 @@ version = "1.3"
 
 [features]
 default = ["network", "database", "parallel", "dashmap", "crypto"]
-full = ["default", "network", "database", "tui", "async_runtime", "crypto", "parallel", "gpu_native", "persistence", "kernel", "sysinfo", "audio", "html"]
+full = ["default", "network", "database", "tui", "async_runtime", "crypto", "parallel", "persistence", "kernel", "sysinfo", "audio", "html"]
 
 # Language Features
 wasm_ffi = ["dep:ifa-sandbox"]
@@ -107,8 +104,6 @@ crypto = ["ring"]
 
 # Infrastructure Features
 parallel = ["ifa-vm/parallel", "ifa-infra/parallel"]
-gpu = ["ifa-infra/gpu", "dep:wgpu", "dep:bytemuck", "dep:pollster"]
-gpu_native = ["gpu", "ifa-infra/gpu_native"]
 persistence = ["tokio/fs", "tokio/io-util", "ifa-infra/persistence"]
 # Kernel / System info
 kernel = ["ifa-infra/kernel"]
@@ -119,10 +114,6 @@ html = ["dep:tl"]
 
 # WASM Feature (Optimized for Playground)
 wasm = []
-
-# Aliases
-wgpu = ["dep:wgpu"]
-bytemuck = ["dep:bytemuck"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen-futures = "0.4.42"
