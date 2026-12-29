@@ -91,3 +91,42 @@ fn test_pure_function_cannot_call_network() {
         errors
     );
 }
+
+#[test]
+fn test_pure_function_cannot_call_network_helper() {
+    let code = r#"
+        ese fetch_data(url) -> effects(Network) {
+            pada Otura.get(url);
+        }
+        ese pure_caller(url) -> effects(Pure) {
+            pada fetch_data(url);
+        }
+    "#;
+    let errors = errors_only(run_check(code));
+    assert!(
+        errors.iter().any(|e| e.error.code == "EFFECT_VIOLATION"),
+        "Expected EFFECT_VIOLATION when Pure function calls Network helper, got: {:?}",
+        errors
+    );
+}
+
+#[test]
+fn test_pure_function_cannot_call_unannotated_transitive_helper() {
+    let code = r#"
+        ese leaf(url) {
+            pada Otura.get(url);
+        }
+        ese mid(url) {
+            pada leaf(url);
+        }
+        ese pure_caller(url) -> effects(Pure) {
+            pada mid(url);
+        }
+    "#;
+    let errors = errors_only(run_check(code));
+    assert!(
+        errors.iter().any(|e| e.error.code == "EFFECT_VIOLATION"),
+        "Expected EFFECT_VIOLATION when Pure function transitively reaches Otura.get, got: {:?}",
+        errors
+    );
+}

@@ -47,6 +47,44 @@ ifa test tests/</code></pre>
             </ul>
             <p class="source">Sources: AGENTS.md; docs/book/vol2/ch34-cli-reference.html</p>
 
+            <h2 class="section-header">54.2 Refactoring &amp; PR Review Checklist</h2>
+            <ul>
+                <li><strong>Strict-mode migration:</strong> Add <code>abo;</code> (<code>strict;</code>) at the top of modules and annotate impure helpers with <code>-&gt; effects(Impure)</code>.</li>
+                <li><strong>Clean up loop &amp; error anti-patterns:</strong> Replace <code>ayanmo i = i + 1;</code> with <code>i = i + 1;</code>, use <code>gba (_)</code> for intentionally ignored errors, and keep <code>taboo:</code> boundaries explicit.</li>
+                <li><strong>Release quality gate:</strong> Require <code>ifa fmt</code>, <code>ifa check</code>, <code>ifa babalawo --strict</code>, and <code>ifa test</code> to pass in CI before tagging.</li>
+            </ul>
+
+            <h2 class="section-header">54.2 Verified Example: Strict Mode (<code>abo</code>)</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch54_strict_clean.ifa</span></div>
+                <pre><code>abo;
+
+ese add_checked(a: Int, b: Int) -&gt; Int {
+    pada a + b;
+}
+
+Okanran.dogba(add_checked(19, 23), 42);
+Irosu.fo("quality-ok");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>quality-ok</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch54_strict_clean.ifa</p>
+
+            <h2 class="section-header">54.3 Troubleshooting quality gates</h2>
+            <ul>
+                <li><strong>Strict mode rejects warnings:</strong> Fix unused variables (prefix with <code>_</code>) and missing effect annotations (<code>-&gt; effects(Impure)</code>).</li>
+                <li><strong><code>ifa fmt</code> refuses to format:</strong> Fix syntax errors reported by <code>ifa check</code> first.</li>
+            </ul>
+
+            <h2 class="section-header">54.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain what <code>abo;</code> adds on top of default <code>ifa check</code>.</li>
+                <li><strong>Application:</strong> Run <code>ifa babalawo --strict --format json</code> on <code>ch54_strict_clean.ifa</code>.</li>
+                <li><strong>Engineering:</strong> Add <code>taboo:</code> rules and <code>ifa fmt</code> + <code>ifa check</code> to a CI workflow.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch53-debugging.html">← 53. Debugging</a>
                 <a href="ch55-performance.html">55. Performance →</a>

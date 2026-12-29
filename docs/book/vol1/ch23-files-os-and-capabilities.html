@@ -88,6 +88,27 @@ Irosu.fo(content);</code></pre>
 Runtime error: Permission denied: Odi.ka needs the `read` capability (grant via --allow-* flags; ifa.toml [capabilities] acts as a ceiling)</code>
             </div>
 
+            <h2 class="section-header">23.2 Directory scanning &amp; path boundaries</h2>
+            <p>Combine <code>Odi.akojo(dir)</code> (<code>list</code>), <code>Odi.iwon(path)</code> (<code>size</code>), and
+                <code>Odi.darapo_ona(a, b)</code> (<code>path_join</code>) to inspect directories under scoped grants such
+                as <code>--allow-read ./data</code>. Prefer narrow directory grants over <code>--allow-all</code> so
+                path traversal or symlinked files outside the allowed root are rejected by <code>Èṣù</code>. Use
+                <code>Ogunda.sise</code> / <code>Ogunda.sise_ka</code> for controlled subprocess execution only when
+                <code>Execute</code> is explicitly granted.</p>
+
+            <h2 class="section-header">23.3 Troubleshooting OS &amp; file capabilities</h2>
+            <ul>
+                <li><strong><code>PermissionDenied</code> on <code>Odi</code> / <code>Ogbe</code>:</strong> Pass explicit CLI flags (<code>--allow-read</code>, <code>--allow-write</code>, <code>--allow-env</code>, or <code>--allow-all</code> for development) and check <code>ifa.toml</code> ceilings (<span class="source">crates/ifa-std/src/esu.rs</span>).</li>
+                <li><strong>Path traversal &amp; symlinks:</strong> Restrict read/write grants to specific subdirectories (such as <code>--allow-read ./data</code>) rather than <code>--allow-all</code>.</li>
+            </ul>
+
+            <h2 class="section-header">23.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> List the <code>Ofun</code> capabilities required by <code>Odi.ka</code>, <code>Odi.ko</code>, <code>Ogbe.ayika</code>, and <code>Ogunda.sise</code>.</li>
+                <li><strong>Application:</strong> Write a script that reads a config file with <code>--allow-read ./config</code> and fails cleanly if run without flags.</li>
+                <li><strong>Engineering:</strong> Build a directory scanner using <code>Odi.akojo</code> and <code>Odi.iwon</code> that outputs file sizes as JSON.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch22-packages-and-oja.html">← 22. Packages and dependencies (oja)</a>
                 <a href="ch24-concurrency-osa.html">24. Concurrency: Osa actors and channels →</a>

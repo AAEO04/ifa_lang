@@ -70,6 +70,47 @@ log_ok=true</code>
             </div>
             <p class="source">Fixture: tests/book_examples/vol4/ch51_cli_app.ifa</p>
 
+            <h2 class="section-header">51.3 Subcommands, Stderr &amp; Exit Codes</h2>
+            <p>Route usage errors to <code>Irosu.fo_asise</code> (stderr) and exit non-zero via <code>Oyeku.jade(1)</code> so shell pipelines never confuse errors with data. Read environment configuration with <code>Ogbe.ayika(key)</code> under <code>--allow-env</code>.</p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch51_subcommands.ifa</span></div>
+                <pre><code>ese run_cli(args) -&gt; effects(Impure) {
+    ti (Ogunda.iwon(args) == 0) {
+        Irosu.fo_asise("usage: tool &lt;analyze|version&gt; [file]");
+        Oyeku.jade(1);
+    }
+    ayanmo cmd = args[0];
+    ti (cmd == "analyze") {
+        ayanmo target = "default.json";
+        ti (Ogunda.iwon(args) &gt; 1) { target = args[1]; }
+        Irosu.fo("cmd=analyze target=" + target);
+    } bibẹkọ {
+        Irosu.fo_asise("unknown command: " + cmd);
+        Oyeku.jade(1);
+    }
+}
+
+run_cli(["analyze", "report.json"]);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>cmd=analyze target=report.json</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch51_subcommands.ifa</p>
+
+            <h2 class="section-header">51.3 Troubleshooting CLI apps</h2>
+            <ul>
+                <li><strong>Logs polluting stdout pipes:</strong> Send diagnostics to <code>Irosu.fo_asise</code> (<code>stderr</code>) and reserve <code>Irosu.fo</code> for primary output.</li>
+                <li><strong>Missing CLI arguments:</strong> Check <code>Ogunda.iwon(Ogbe.ariyanji())</code> before indexing into argument lists.</li>
+            </ul>
+
+            <h2 class="section-header">51.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why exit code <code>0</code> indicates success while non-zero codes signal failure to shell scripts.</li>
+                <li><strong>Application:</strong> Extend <code>ch51_cli_app.ifa</code> to print usage to stderr and exit <code>1</code> via <code>Oyeku.jade(1)</code> when an argument is missing.</li>
+                <li><strong>Engineering:</strong> Build a CLI utility that reads an environment variable with <code>--allow-env</code> and formats a JSON status summary.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="index.html">← Volume IV</a>
                 <a href="ch52-testing.html">52. Testing →</a>

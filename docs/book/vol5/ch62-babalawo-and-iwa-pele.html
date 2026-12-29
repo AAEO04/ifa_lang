@@ -41,20 +41,33 @@
             <h2 class="section-header">62.1 Implemented Static Passes</h2>
             <table class="field-table">
                 <tr><th>Pass</th><th>What it enforces</th><th>Source</th></tr>
-                <tr><td>Effect checking</td><td>Requires <code>-&gt; effects(...)</code> on impure/async functions; enforces <code>ìrántí</code> purity.</td><td><code>ifa-babalawo/src/effects.rs</code></td></tr>
-                <tr><td>H1 Actor-boundary gate</td><td>Requires explicit <code>yanda</code>/<code>free</code> on non-scalar payloads in <code>Osa.ran</code>/<code>ise</code>.</td><td><code>ifa-babalawo/src/checks/</code></td></tr>
-                <tr><td>Source-to-sink taint</td><td>Tracks <code>Unverified</code> → <code>Validated</code> across functions and 1-pass helpers.</td><td><code>ifa-babalawo/src/taint.rs</code></td></tr>
-                <tr><td>Target &amp; taboo checks</td><td>Rejects unsupported types on embedded targets; checks static <code>taboo: A -&gt; B;</code>.</td><td><code>target_check.rs</code>, <code>taboo.rs</code></td></tr>
+                <tr><td>Symbol, scope &amp; visibility</td><td>Tracks <code>defined_vars</code>, <code>used_vars</code>, private vs <code>gbangba</code> access, and duplicate/unused bindings.</td><td><code>checks/mod.rs</code>, <code>checks/resources.rs</code></td></tr>
+                <tr><td>Types, signatures &amp; literals</td><td>Checks optional <code>TypeHint</code> annotations, parameter default order (<code>INVALID_PARAM_ORDER</code>), <code>iwa</code> protocol shape/type parity, <code>NON_EXHAUSTIVE_MATCH</code>, <code>DIVISION_BY_ZERO</code>, and 64-bit <code>INTEGER_OVERFLOW</code>.</td><td><code>checks/types.rs</code>, <code>checks/statements.rs</code>, <code>checks/expressions.rs</code></td></tr>
+                <tr><td>Effect checking (transitive)</td><td>Requires <code>-&gt; effects(...)</code> on impure/async functions, enforces <code>ìrántí</code> purity, and propagates inferred effects through unannotated helper calls.</td><td><code>effects.rs</code>, <code>checks/mod.rs</code></td></tr>
+                <tr><td>Move &amp; <code>iso</code> tracking</td><td>Flow-sensitive branch merge for <code>USE_AFTER_MOVE</code> / <code>MAYBE_USE_AFTER_MOVE</code>, <code>iso</code> alias hazards, and H1 actor-boundary <code>yanda</code>/<code>free</code> gates.</td><td><code>movement.rs</code>, <code>checks/expressions.rs</code></td></tr>
+                <tr><td><code>Ìwà</code> lifecycle &amp; region/view debt</td><td>Tracks <code>open</code> → <code>use</code> → <code>close</code> resource balance, <code>read_view</code>/<code>write_view</code> aliasing &amp; <code>gpu_sync</code>, and <code>ailewu</code> region/view escape (<code>REGION_ESCAPE</code>, <code>VIEW_ESCAPE</code>, <code>VIEW_CONFLICT</code>).</td><td><code>iwa.rs</code>, <code>checks/expressions.rs</code></td></tr>
+                <tr><td>Source-to-sink taint</td><td>Tracks <code>Unverified</code> → <code>Validated</code> across branches and 1-pass <code>EseDef</code> helpers, cleared by <code>validate_*</code>/<code>sanitize_*</code> or standard parsers.</td><td><code>taint.rs</code></td></tr>
+                <tr><td>Capability, taboo &amp; target gates</td><td>Checks <code>ifa.toml</code> <code>[capabilities]</code> (<code>CAPABILITY_UNDECLARED</code>), <code>taboo: A -&gt; B;</code> sequences (<code>TABOO_VIOLATION</code>), <code>abo;</code> strict FFI mode, <code>#opon kekere</code> async warnings, and <code>Tier0</code>/<code>Tier1</code> embedded restrictions.</td><td><code>capability_check.rs</code>, <code>taboo.rs</code>, <code>target_check.rs</code></td></tr>
             </table>
             <p class="source">Sources: docs/claims.md; crates/ifa-babalawo/src/</p>
 
-            <h2 class="section-header">62.2 Mitigations &amp; <code>ifa explain</code></h2>
+            <h2 class="section-header">62.2 Mitigations, <code>RULE_DOCS</code> &amp; <code>ifa explain</code></h2>
             <p>
-                High-risk diagnostics attach a machine-checkable <code>Mitigation</code> policy
+                Every emitted diagnostic code has a documented rule entry in <code>RULE_DOCS</code> (verified by
+                <code>vol2_reference</code> against <a href="../vol2/ch33-diagnostics.html">Ch 33</a>). High-risk
+                diagnostics attach a machine-checkable <code>Mitigation</code> policy
                 (<code>HumanApproval</code>, <code>SnapshotFirst</code>, or <code>BudgetCap</code>) surfaced in both
                 human-readable output and <code>--format json</code>, backed by <code>ifa explain &lt;CODE&gt;</code>.
             </p>
-            <p class="source">Source: crates/ifa-babalawo/src/diagnose.rs:76-96, 540-755</p>
+            <p class="source">Source: crates/ifa-babalawo/src/diagnose.rs:76-102, 557-955</p>
+
+            <h2 class="section-header">62.3 Analysis Pipeline &amp; Soundness Boundaries</h2>
+            <pre><code>AST ─► Collect defs + transitive effects ─► Scope/Types/Move/Ìwà/Effects ─► Unused/Unclosed ─► Taint ─► Taboo ─► Capability / target_check</code></pre>
+            <ul>
+                <li><strong>Recursion caps:</strong> Both statement and expression walkers enforce <code>MAX_CHECK_*_DEPTH = 128</code> (<code>MAX_RECURSION_DEPTH</code>) so untrusted inputs fail cleanly instead of overflowing the host stack.</li>
+                <li><strong>Taint boundaries:</strong> Taint analysis (<span class="source">crates/ifa-babalawo/src/taint.rs</span>) is intraprocedural plus 1-pass across <code>EseDef</code> helpers and recognizes name-based sanitizers (<code>validate_*</code> / <code>sanitize_*</code>); it does not track taint through closures or arbitrary-depth call graphs.</li>
+                <li><strong>Capability over-approximation:</strong> Static <code>capability_check.rs</code> treats dynamic paths or runtime URLs conservatively, while runtime <code>Èṣù</code> + <code>IfaVM</code> fuel budgets remain the final authority.</li>
+            </ul>
 
             <div class="chapter-nav">
                 <a href="ch61-opele-ikin-witness-chain.html">← 61. Opele, Ikin &amp; Witness Chain</a>

@@ -28,25 +28,28 @@
 
         <div class="note">
             <strong>Source-verified.</strong> Extracted from
-            <code>.github/workflows/ci.yml</code> (102 lines),
-            <code>.github/workflows/release.yml</code> (153 lines),
-            <code>.github/workflows/update-docs-release-assets.yml</code> (113 lines).
+            <code>.github/workflows/ci.yml</code> (127 lines),
+            <code>.github/workflows/release.yml</code>,
+            <code>.github/workflows/update-docs-release-assets.yml</code>.
         </div>
 
         <h2 class="section-header">1. CI Workflow (ci.yml)</h2>
 
         <p>Runs on push to <code>main</code>/<code>develop</code>, on tags <code>v*</code>,
-        and on PRs to <code>main</code> (<code>ci.yml:3-8</code>). Three job groups:</p>
+        and on PRs to <code>main</code> (<code>ci.yml:3-8</code>). Jobs:</p>
 
         <h3>1a. Opon Check (Cross-Platform)</h3>
-        <p>Matrix: ubuntu/x86_64, macos/arm64, windows/x86_64
-        (<code>ci.yml:22-31</code>). Steps:</p>
+        <p>Matrix: <code>ubuntu-latest</code> (<code>x86_64-unknown-linux-gnu</code>),
+        <code>macos-latest</code> (<code>aarch64-apple-darwin</code>),
+        <code>windows-latest</code> (<code>x86_64-pc-windows-msvc</code>)
+        (<code>ci.yml:23-36</code>). Steps:</p>
         <ol>
-            <li><code>cargo fmt --all -- --check</code> — formatting</li>
-            <li><code>cargo clippy --workspace --all-targets -- -D warnings</code> — linting (deny mode)</li>
-            <li><code>cargo build --workspace</code> — full workspace build</li>
-            <li><code>cargo test --workspace</code> — all tests</li>
-            <li><code>cargo test -p ifa-embedded --test cross_runtime</code> — embedded cross-runtime test</li>
+            <li><code>cargo fmt --all -- --check</code> — formatting (ubuntu-latest)</li>
+            <li><code>cargo clippy --workspace --all-targets -- -D warnings</code> — linting (ubuntu-latest)</li>
+            <li><code>rustsec/audit-check@v1.4.1</code> — security audit (ubuntu-latest)</li>
+            <li><code>cargo test --workspace --verbose --target &lt;target&gt;</code> — full workspace tests</li>
+            <li><code>cargo test -p ifa-vm --test feature_manifest --features std --target &lt;target&gt;</code> — Layer 4 feature manifest gate</li>
+            <li><code>cargo test -p ifa-embedded --test cross_runtime --target &lt;target&gt;</code> — embedded cross-runtime test</li>
         </ol>
 
         <h3>1b. Specialized Build Verification</h3>

@@ -79,6 +79,64 @@ pub fn validate_bytecode_frames(bytecode: &[u8], frames: &[FnFrameSpan]) -> Resu
     Ok(())
 }
 
+/// Collects the bitmask of Odù domain IDs (`1 << domain_id`) invoked by `CallOdu` / `CallOduFast`
+/// instructions in `bytecode` after validating instruction boundaries and jump targets.
+#[cfg(feature = "alloc")]
+pub fn collect_odu_domain_mask(bytecode: &[u8]) -> Result<u32, ErrorCode> {
+    validate_bytecode(bytecode)?;
+    let mut mask = 0u32;
+    let mut ip = 0usize;
+    let len = bytecode.len();
+
+    while ip < len {
+        let opcode = OpCode::from_u8(bytecode[ip]).ok_or(ErrorCode::InvalidOpCode)?;
+        match opcode {
+            OpCode::CallOdu | OpCode::CallOduFast => {
+                if ip + 4 >= len {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+                let domain_id = bytecode[ip + 1];
+                if domain_id >= 32 {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+                mask |= 1u32 << domain_id;
+            }
+            OpCode::MakeClosure => {
+                ip += 1;
+                if ip >= len {
+                    return Err(ErrorCode::InvalidBytecode);
+                }
+                let upvalues = bytecode[ip] as usize;
+                ip += 1 + upvalues * 3;
+                continue;
+            }
+            _ => {}
+        }
+
+        if let Some(operand_len) = opcode.operand_bytes() {
+            ip += 1 + operand_len;
+        } else {
+            return Err(ErrorCode::InvalidOpCode);
+        }
+    }
+
+    Ok(mask)
+}
+
+/// Verifies that every `CallOdu` / `CallOduFast` instruction in `bytecode` targets a domain
+/// allowed by `allowed_domain_mask` (bit `1 << domain_id`). Returns the used domain mask.
+#[cfg(feature = "alloc")]
+pub fn validate_bytecode_capabilities(
+    bytecode: &[u8],
+    allowed_domain_mask: u32,
+) -> Result<u32, ErrorCode> {
+    let used = collect_odu_domain_mask(bytecode)?;
+    if (used & !allowed_domain_mask) != 0 {
+        return Err(ErrorCode::InvalidBytecode);
+    }
+    Ok(used)
+}
+
 /// Validates the bytecode before execution.
 /// Checks that all opcodes are valid, all operands are within bounds, and all jump targets point to a valid instruction start.
 #[cfg(feature = "alloc")]

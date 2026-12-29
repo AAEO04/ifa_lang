@@ -65,7 +65,7 @@
                     <span class="code-title">Batch File Operations</span>
                 </div>
                 <pre><code>ese batch_process(paths) {
-    ayanmo total = Ogunda.iwọn(paths);
+    ayanmo total = Ogunda.iwon(paths);
     Irosu.fo("Processing " + total + " files");
 
     ese process_one(p) {
@@ -74,7 +74,7 @@
     }
 
     ayanmo results = Ogunda.yi_pada(paths, process_one);
-    Irosu.fo("Completed: " + Ogunda.iwọn(results) + " files");
+    Irosu.fo("Completed: " + Ogunda.iwon(results) + " files");
 }
 
 // Usage
@@ -97,7 +97,7 @@ batch_process(files);</code></pre>
 
 ayanmo candidates = ["a.txt", "b.txt", "c.txt"];
 ayanmo existing = filter_existing(candidates);
-Irosu.fo("Existing files: " + Ogunda.iwọn(existing));</code></pre>
+Irosu.fo("Existing files: " + Ogunda.iwon(existing));</code></pre>
             </div>
         </div>
         <footer>

@@ -1,0 +1,6 @@
+# expect-exit: 1
+# Book: Vol III, Ch 45 — taboo directive blocking Irosu -> Odi transition.
+taboo: Irosu -> Odi;
+
+Irosu.fo("before");
+Irosu.fo(Odi.wa("Cargo.toml"));

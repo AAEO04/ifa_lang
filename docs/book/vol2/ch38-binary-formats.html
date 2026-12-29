@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>38. Binary &amp; Wire Formats — The Ifá-Lang Book</title>
+    <meta name="description" content="Exact header layouts, magic bytes, and format versions for .ifab (v5), IFAE (v2), IFAPACK\0, and WitnessLog.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs"><div class="breadcrumbs-container"><ul class="breadcrumb-list"></ul></div></div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch38-binary-formats.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>38. Binary &amp; Wire Formats</h1>
+                <p class="subtitle">Header layouts, magic bytes, and versions for <code>.ifab</code>, <code>IFAE</code>, <code>IFAPACK\0</code>, and <code>WitnessLog</code></p>
+            </header>
+
+            <h2 class="section-header">38.1 Format Inventory</h2>
+            <table class="field-table">
+                <tr><th>Container</th><th>Magic Bytes</th><th>Version</th><th>Header Layout (Little-Endian)</th></tr>
+                <tr><td><code>.ifab</code> (Hosted)</td><td><code>"IFA\0"</code> (<code>0x49 0x46 0x41 0x00</code>)</td><td><code>5</code> (<code>u16</code>)</td><td>15 bytes: <code>[magic:4][version:u16][instruction_size:u32][constant_size:u32][opon_size:u8]</code></td></tr>
+                <tr><td><code>IFAE</code> (Embedded)</td><td><code>"IFAE"</code> (<code>0x49 0x46 0x41 0x45</code>)</td><td><code>2</code> (<code>u8</code>)</td><td>12 bytes: <code>[magic:4][version:u8][flags:u8][ikin_len:u16][code_len:u32]</code></td></tr>
+                <tr><td><code>IFAPACK\0</code></td><td><code>b"IFAPACK\0"</code> (8 bytes)</td><td>Trailer + manifest</td><td>Self-executing bundle carrying bytecode, capability manifest, optional Ed25519 signature, and <code>AseCert</code> chain</td></tr>
+                <tr><td><code>.witness</code></td><td>SHA-256 chain</td><td><code>WitnessLog</code></td><td>Append-only <code>H(prev || event)</code> over <code>CrossroadsEvent</code> crossings, bound to <code>cert_chain_hash</code></td></tr>
+            </table>
+            <p class="source">Sources: crates/ifa-bytecode/src/format.rs:4-69; crates/ifa-bytecode/src/embedded.rs:10-17; crates/ifa-types/src/pack.rs:5-225; crates/ifa-vm/src/witness.rs:1-60</p>
+
+            <h2 class="section-header">38.2 <code>.ifab</code> Header Details</h2>
+            <p>
+                <code>BytecodeHeader::validate</code> rejects any stream whose magic differs from
+                <code>[0x49, 0x46, 0x41, 0x00]</code> or whose <code>version != 5</code> (returning
+                <code>UnsupportedVersion</code> for v4 images). The <code>opon_size</code> byte encodes
+                <code>0 = Kekere</code>, <code>1 = Arinrin</code>, <code>2 = Nla</code>, <code>3 = Ailopin</code>.
+            </p>
+            <p class="source">Source: crates/ifa-bytecode/src/format.rs:25-60</p>
+
+            <h2 class="section-header">38.3 <code>IFAPACK\0</code> &amp; <code>AseCert</code> Schema</h2>
+            <p>
+                <code>PackManifest</code> (<span class="source">crates/ifa-types/src/pack.rs:24-44</code>) bundles
+                <code>vm_version</code>, <code>bytecode_format_version</code>, <code>source_hash</code>,
+                <code>bytecode_bytes</code>, <code>capabilities</code>, <code>odu_grid</code>, <code>deny_grid</code>,
+                <code>fuel</code>, <code>quantum</code>, optional Ed25519 signature fields, and <code>cert_chain</code>
+                (bounded by <code>MAX_ASE_CHAIN_LEN = 32</code>).
+            </p>
+            <p>
+                Each <code>AseCert</code> is signed over the canonical <code>b"IFA_ASE_CERT_V1"</code> bincode tuple.
+                When verifying an <code>IFAPACK\0</code> bundle with an Àṣẹ chain, <code>pack.rs</code> enforces strict
+                non-escalation: manifest <code>public_key</code> must match <code>subject_key</code>, capabilities and
+                <code>odu_grid</code> must be a subset, <code>deny_grid</code> bits may not be dropped, and manifest
+                fuel must not exceed <code>fuel_slice</code>.
+            </p>
+            <p class="source">Source: crates/ifa-types/src/pack.rs:5-225</p>
+
+            <h2 class="section-header">38.4 <code>WitnessLog</code> Hashing &amp; Redaction</h2>
+            <p>
+                <code>WitnessLog</code> hashes every <code>CrossroadsEvent</code> via <code>H(prev || event)</code>
+                using tagged <code>IfaShared</code> encoding (canonicalizing <code>NaN</code> and <code>-0.0</code>, and
+                sorting map keys deterministically during hashing). Secret bridge outputs are redacted before logging.
+            </p>
+            <p class="source">Source: crates/ifa-vm/src/witness.rs:13-80</p>
+
+            <div class="chapter-nav">
+                <a href="ch37-embedding-sdk.html">← 37. Embedding SDK &amp; Host Bridge Reference</a>
+                <a href="ch39-observable-behavior.html">39. Observable-Behavior &amp; Portability Contract →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

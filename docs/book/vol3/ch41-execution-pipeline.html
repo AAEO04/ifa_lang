@@ -91,6 +91,48 @@ ifa disasm hello.ifab     # Print decoded OpCode stream + offsets
 ifa run hello.ifa         # Compile + validate + execute on IfaVM</code></pre>
             <p class="source">Source: crates/ifa-cli/src/main.rs</p>
 
+            <h2 class="section-header">41.5 Stage-by-Stage Trace &amp; Failure Boundaries</h2>
+            <p>Compiling <code>ayanmo x = 2 + 3; Irosu.fo(x);</code> folds <code>2 + 3</code> at compile time and emits 22 bytes (6 instructions):</p>
+            <pre><code>  0000  L1     PushInt 5
+  0009  L1     StoreGlobal #0 ("x")
+  0012  L2     LoadGlobal #0 ("x")
+  0015  L2     CallOduFast dom=4 mid=0x0401 argc=1
+  0020  L2     Pop
+  0021  L2     Halt</code></pre>
+            <table class="field-table">
+                <tr><th>Stage</th><th>Example failure</th><th>Where caught</th></tr>
+                <tr><td>Parser (<code>ifa-parser</code>)</td><td>Missing <code>;</code> or C-style <code>? :</code> ternary</td><td>Before AST analysis (<code>ifa check</code> / <code>ifa run</code>)</td></tr>
+                <tr><td>Babalawo (<code>ifa-babalawo</code>)</td><td><code>ayanmo i = i + 1;</code> or missing <code>effects(Impure)</code></td><td>Static analysis before codegen</td></tr>
+                <tr><td>Validator (<code>ifa-bytecode</code>)</td><td>Out-of-bounds jump, slot overflow, or operand-type mismatch</td><td>Before <code>IfaVM</code> executes a single instruction</td></tr>
+                <tr><td>Runtime (<code>ifa-vm</code>)</td><td>Division by zero, <code>FuelExhausted</code>, or <code>Èṣù</code> <code>PermissionDenied</code></td><td>During VM execution</td></tr>
+            </table>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch41_stage_error.ifa</span></div>
+                <pre><code>ese pure_helper() {
+    Irosu.fo("missing effect");
+}
+pure_helper();</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Babalawo rejection (exit 1, before codegen):</div>
+                <code>error (Ibi)[Ọ̀kànràn] tests/book_examples/vol3/ch41_stage_error.ifa:3:1
+  Function is missing effect declaration Impure for call at tests/book_examples/vol3/ch41_stage_error.ifa:4:5</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol3/ch41_stage_error.ifa</p>
+
+            <h2 class="section-header">41.5 Troubleshooting pipeline stages</h2>
+            <ul>
+                <li><strong><code>ifa runb</code> fails on missing <code>.ifa</code>:</strong> <code>runb</code> re-parses the matching source file for Babalawo verification; use <code>ifa pack</code> for standalone bundles.</li>
+                <li><strong>Stage isolation:</strong> Run <code>ifa check</code> to isolate parser/Babalawo errors from runtime VM errors.</li>
+            </ul>
+
+            <h2 class="section-header">41.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Name the five stages between <code>.ifa</code> source and <code>IfaVM</code> execution.</li>
+                <li><strong>Application:</strong> Compile a program with <code>ifa bytecode</code> and inspect its decoded instructions with <code>ifa disasm</code>.</li>
+                <li><strong>Engineering:</strong> Create a file that parses cleanly, passes <code>ifa check</code>, and fails bytecode/runtime execution, explaining which stage caught it.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="index.html">← Volume III</a>
                 <a href="ch42-ifavm.html">42. The IfaVM →</a>

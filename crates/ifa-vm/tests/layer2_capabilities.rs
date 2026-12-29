@@ -399,3 +399,28 @@ fn witness_diff_and_authority_binding_at_vm_layer() {
         Some(WitnessDivergence::LengthMismatch { .. } | WitnessDivergence::EventMismatch { .. })
     ));
 }
+
+#[test]
+fn vm_phase0_rejects_disallowed_odu_domain_before_execution() {
+    let bc = compile_src(
+        r#"
+        ayanmo x = Otura.get("https://example.com");
+    "#,
+        "phase0_domain_gate.ifa",
+    );
+    let mut caps = CapabilitySet::new();
+    caps.grant(Ofun::Network {
+        domains: vec!["*".to_string()],
+    });
+    let mut reg = StdRegistry::new();
+    reg.set_capabilities(caps);
+
+    // Allow only Irosu (4), disallow Otura (12)
+    let mut vm = IfaVM::new()
+        .with_registry(Box::new(reg))
+        .with_allowed_domains(1u32 << 4);
+    let err = vm
+        .execute(&bc)
+        .expect_err("Phase 0c must reject disallowed Otura domain before execution");
+    assert!(matches!(err, ifa_types::IfaError::PermissionDenied(_)));
+}

@@ -1133,6 +1133,10 @@ fn parse_expression_inner(pair: pest::iterators::Pair<Rule>) -> IfaResult<Expres
         | Rule::and_expr
         | Rule::not_expr
         | Rule::comparison
+        | Rule::bit_or_expr
+        | Rule::bit_xor_expr
+        | Rule::bit_and_expr
+        | Rule::shift_expr
         | Rule::arith_expr
         | Rule::term
         | Rule::factor => {
@@ -1776,6 +1780,11 @@ fn parse_binary_op(pair: &pest::iterators::Pair<Rule>) -> IfaResult<BinaryOperat
         },
         Rule::and_op => Ok(BinaryOperator::And),
         Rule::or_op => Ok(BinaryOperator::Or),
+        Rule::bit_and_op => Ok(BinaryOperator::BitAnd),
+        Rule::bit_or_op => Ok(BinaryOperator::BitOr),
+        Rule::bit_xor_op => Ok(BinaryOperator::BitXor),
+        Rule::shl_op => Ok(BinaryOperator::Shl),
+        Rule::shr_op => Ok(BinaryOperator::Shr),
         _ => Err(IfaError::Parse(format!(
             "Unknown operator: {:?}",
             pair.as_rule()

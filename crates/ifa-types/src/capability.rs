@@ -309,6 +309,7 @@ pub struct CapabilitySet {
     sacrificed: Vec<Ofun>,
     odu_grid: OduGrid,
     deny: OduGrid,
+    denied_methods: Vec<(u8, u16)>,
 }
 
 impl Default for CapabilitySet {
@@ -319,6 +320,7 @@ impl Default for CapabilitySet {
             sacrificed: Vec::new(),
             odu_grid: OduGrid::ALL,
             deny: OduGrid::EMPTY,
+            denied_methods: Vec::new(),
         }
     }
 }
@@ -435,6 +437,11 @@ impl CapabilitySet {
         }
         self.odu_grid = self.odu_grid.attenuate(parent.odu_grid);
         self.deny = self.deny.union(parent.deny);
+        for &(d, m) in &parent.denied_methods {
+            if !self.denied_methods.contains(&(d, m)) {
+                self.denied_methods.push((d, m));
+            }
+        }
     }
 
     /// Return the intersection (`self ∩ ceiling`) of two capability sets.
@@ -442,12 +449,19 @@ impl CapabilitySet {
     /// Used when a manifest (`ifa.toml`) acts as a ceiling over CLI `--allow-*` grants:
     /// neither side can grant authority the other forbids.
     pub fn intersect(&self, ceiling: &CapabilitySet) -> CapabilitySet {
+        let mut denied_methods = self.denied_methods.clone();
+        for &(d, m) in &ceiling.denied_methods {
+            if !denied_methods.contains(&(d, m)) {
+                denied_methods.push((d, m));
+            }
+        }
         let mut out = CapabilitySet {
             capabilities: Vec::new(),
             violations: Vec::new(),
             sacrificed: Vec::new(),
             odu_grid: self.odu_grid.attenuate(ceiling.odu_grid),
             deny: self.deny.union(ceiling.deny),
+            denied_methods,
         };
 
         for cap in &self.sacrificed {
@@ -491,11 +505,10 @@ impl CapabilitySet {
         self.odu_grid = self.odu_grid.attenuate(mask);
     }
 
-    /// Revoke a single `(domain_id, method_id)` bit in the L1 Odù grid.
+    /// Revoke a single `(domain_id, method_id)` without altering `OduGrid` effect bits.
     #[inline]
     pub fn revoke_odu(&mut self, domain_id: u8, method_id: u8) {
-        self.odu_grid.revoke(domain_id, method_id);
-        self.deny.allow(domain_id, method_id);
+        self.deny_odu_method(domain_id, method_id as u16);
     }
 
     /// Revoke all methods for `domain_id` in the L1 Odù grid.
@@ -505,10 +518,25 @@ impl CapabilitySet {
         self.deny.allow_domain(domain_id);
     }
 
-    /// Explicitly prohibit `(domain_id, method_id)` in the monotonic deny mask.
+    /// Explicitly prohibit `(domain_id, method_id)` without colliding with `OduGrid` effect bits.
     #[inline]
     pub fn deny_odu(&mut self, domain_id: u8, method_id: u8) {
-        self.deny.allow(domain_id, method_id);
+        self.deny_odu_method(domain_id, method_id as u16);
+    }
+
+    /// Explicitly prohibit `(domain_id, method_id)` (16-bit or low-byte normalized).
+    pub fn deny_odu_method(&mut self, domain_id: u8, method_id: u16) {
+        let low = method_id & 0x00FF;
+        if !self.denied_methods.contains(&(domain_id, low)) {
+            self.denied_methods.push((domain_id, low));
+        }
+    }
+
+    /// Check whether `(domain_id, method_id)` is not explicitly denied.
+    #[inline]
+    pub fn allows_odu_method(&self, domain_id: u8, method_id: u16) -> bool {
+        let low = method_id & 0x00FF;
+        !self.denied_methods.contains(&(domain_id, low))
     }
 
     /// Explicitly prohibit all methods for `domain_id` in the monotonic deny mask.
@@ -517,11 +545,15 @@ impl CapabilitySet {
         self.deny.allow_domain(domain_id);
     }
 
-    /// O(1) L1 check whether `(domain_id, method_id)` is allowed (`allowed & !denied`).
+    /// O(1) L1 check whether `(domain_id, method_id)` is allowed.
     #[inline]
     pub fn allows_odu(&self, domain_id: u8, method_id: u8) -> bool {
         if domain_id < 16 && method_id < 16 {
-            self.odu_grid.allows(domain_id, method_id) && !self.deny.allows(domain_id, method_id)
+            self.odu_grid.allows(domain_id, method_id)
+                && !self.deny.allows(domain_id, method_id)
+                && self.allows_odu_method(domain_id, method_id as u16)
+        } else if domain_id < 16 {
+            self.allows_odu_domain(domain_id) && self.allows_odu_method(domain_id, method_id as u16)
         } else {
             true
         }

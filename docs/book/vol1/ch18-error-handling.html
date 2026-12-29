@@ -133,6 +133,22 @@ Okanran.sise(1 == 2, "balance must not be negative");</code></pre>
 Runtime error: Runtime error: [Okanran.assert] balance must not be negative [at tests/book_examples/vol1/ch18_assert_error.ifa:3]</code>
             </div>
 
+            <h2 class="section-header">18.3 Error boundaries &amp; anti-patterns</h2>
+            <p>Translate low-level I/O or parse errors into domain-specific <code>Ibi(...)</code> values at module boundaries so callers see actionable context rather than raw OS strings. Avoid returning <code>ofo</code> (<code>null</code>) to signal failure when a <code>Result</code> (<code>Ire</code>/<code>Ibi</code>) fits, and never catch-and-ignore errors silently.</p>
+
+            <h2 class="section-header">18.4 Troubleshooting error handling</h2>
+            <ul>
+                <li><strong>Unused-binding warning in <code>gba (err)</code>:</strong> If you do not inspect the caught error, bind it as <code>gba (_)</code> to avoid Babalawo's unused-variable warning.</li>
+                <li><strong>Swallowed errors:</strong> Never leave an empty <code>gba (_) {}</code> block; log to <code>Irosu.fo_asise</code>, return <code>Ibi(...)</code>, or re-throw with <code>ta</code>.</li>
+            </ul>
+
+            <h2 class="section-header">18.5 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Compare returning <code>Ire</code>/<code>Ibi</code> with postfix <code>?</code> against throwing with <code>ta</code> and catching with <code>gbiyanju ... gba</code>.</li>
+                <li><strong>Application:</strong> Write a <code>parse_port(s)</code> helper returning <code>Ire(n)</code> or <code>Ibi("invalid port")</code> and propagate it with <code>?</code>.</li>
+                <li><strong>Engineering:</strong> Demonstrate a <code>nipari</code> (<code>finally</code>) cleanup block running even when an exception is thrown inside <code>gbiyanju</code>.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch17-functional-programming.html">← 17. Functional programming in Ifá-Lang</a>
                 <a href="ch19-opon-ebo-and-epochs.html">19. Memory: Opon, Ebo and epochs →</a>

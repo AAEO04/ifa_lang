@@ -1,0 +1,11 @@
+# expect: cycle-collected
+# Book: Vol III, Ch 43 — cyclic Map references reclaimed by Oyeku.gbale().
+ese build_cycle() {
+    ayanmo a = { "name": "a" };
+    ayanmo b = { "name": "b", "peer": a };
+    a["peer"] = b;
+}
+
+build_cycle();
+Oyeku.gbale();
+Irosu.fo("cycle-collected");

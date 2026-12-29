@@ -66,6 +66,12 @@ pub struct LintContext {
     pub is_strict: bool,
     /// Effect checker — enforces side-effect boundaries
     pub effect_checker: EffectChecker,
+    /// Declared or transitively inferred function effects
+    pub fn_effects: HashMap<String, Vec<ifa_types::ast::Effect>>,
+    /// Direct user-function callees for unannotated functions (used for transitive effect inference)
+    pub fn_callees: HashMap<String, Vec<String>>,
+    /// Names of functions without explicit `effects(...)` or `iranti` annotations
+    pub unannotated_fns: HashSet<String>,
     /// Aliases defined in the program
     pub aliases: HashMap<String, Box<Expression>>,
     /// Target environment for feature validation
@@ -121,6 +127,9 @@ impl LintContext {
             parallel_locals: HashSet::new(),
             is_strict: false,
             effect_checker: EffectChecker::new(),
+            fn_effects: HashMap::new(),
+            fn_callees: HashMap::new(),
+            unannotated_fns: HashSet::new(),
             aliases: HashMap::new(),
             target,
             iwa_defs: HashMap::new(),
@@ -294,6 +303,7 @@ pub fn analyze_program(
     for stmt in &program.statements {
         collect_definitions(stmt, &mut ctx);
     }
+    propagate_unannotated_effects(&mut ctx);
     babalawo.is_strict = ctx.is_strict;
 
     // Second pass: check for issues (including Ìwà and Èèwọ̀)
@@ -388,11 +398,27 @@ fn collect_definitions(stmt: &Statement, ctx: &mut LintContext) {
             body,
             span,
             visibility,
-            effects: _,
+            effects,
             return_type: _,
-            is_iranti: _,
+            is_iranti,
         } => {
             ctx.define_var(name, span.clone(), *visibility);
+            let mut declared = effects.clone();
+            if *is_iranti && !declared.contains(&ifa_types::ast::Effect::Pure) {
+                declared.push(ifa_types::ast::Effect::Pure);
+            }
+            if !declared.is_empty() {
+                ctx.fn_effects.insert(name.clone(), declared);
+            } else {
+                ctx.unannotated_fns.insert(name.clone());
+                let mut direct_effects = Vec::new();
+                let mut callees = Vec::new();
+                for s in body {
+                    collect_stmt_effects_and_callees(s, &mut direct_effects, &mut callees);
+                }
+                ctx.fn_effects.insert(name.clone(), direct_effects);
+                ctx.fn_callees.insert(name.clone(), callees);
+            }
             // Parameters are also definitions within the function (private by default)
             for param in params {
                 if let Some(th) = &param.type_hint {
@@ -527,6 +553,199 @@ fn collect_definitions(stmt: &Statement, ctx: &mut LintContext) {
             }
         }
         _ => {}
+    }
+}
+
+fn collect_expr_effects_and_callees(
+    expr: &Expression,
+    effects: &mut Vec<ifa_types::ast::Effect>,
+    callees: &mut Vec<String>,
+) {
+    use ifa_types::ast::ExprKind;
+    match &expr.kind {
+        ExprKind::OduCall(call) => {
+            for eff in crate::effects::domain_effects(call.domain) {
+                if eff != ifa_types::ast::Effect::Pure && !effects.contains(&eff) {
+                    effects.push(eff);
+                }
+            }
+            for arg in &call.args {
+                collect_expr_effects_and_callees(arg, effects, callees);
+            }
+        }
+        ExprKind::Call { name, args } => {
+            if !callees.contains(name) {
+                callees.push(name.clone());
+            }
+            for arg in args {
+                collect_expr_effects_and_callees(arg, effects, callees);
+            }
+        }
+        ExprKind::MethodCall { object, args, .. } => {
+            collect_expr_effects_and_callees(object, effects, callees);
+            for arg in args {
+                collect_expr_effects_and_callees(arg, effects, callees);
+            }
+        }
+        ExprKind::BinaryOp { left, right, .. } => {
+            collect_expr_effects_and_callees(left, effects, callees);
+            collect_expr_effects_and_callees(right, effects, callees);
+        }
+        ExprKind::UnaryOp { expr, .. }
+        | ExprKind::Try(expr)
+        | ExprKind::Await(expr)
+        | ExprKind::MoveExpr(expr)
+        | ExprKind::Iso(expr) => collect_expr_effects_and_callees(expr, effects, callees),
+        ExprKind::List(items) | ExprKind::Set(items) => {
+            for item in items {
+                collect_expr_effects_and_callees(item, effects, callees);
+            }
+        }
+        ExprKind::Map(entries) => {
+            for (k, v) in entries {
+                collect_expr_effects_and_callees(k, effects, callees);
+                collect_expr_effects_and_callees(v, effects, callees);
+            }
+        }
+        ExprKind::Index { object, index, .. } => {
+            collect_expr_effects_and_callees(object, effects, callees);
+            collect_expr_effects_and_callees(index, effects, callees);
+        }
+        ExprKind::Get { object, .. } => {
+            collect_expr_effects_and_callees(object, effects, callees);
+        }
+        ExprKind::InterpolatedString { parts } => {
+            for part in parts {
+                if let ifa_types::ast::InterpolatedPart::Expression(e) = part {
+                    collect_expr_effects_and_callees(e, effects, callees);
+                }
+            }
+        }
+        ExprKind::Lambda { body, .. } => {
+            for s in body {
+                collect_stmt_effects_and_callees(s, effects, callees);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_stmt_effects_and_callees(
+    stmt: &Statement,
+    effects: &mut Vec<ifa_types::ast::Effect>,
+    callees: &mut Vec<String>,
+) {
+    match stmt {
+        Statement::Expr { expr, .. }
+        | Statement::VarDecl { value: expr, .. }
+        | Statement::Assignment { value: expr, .. }
+        | Statement::Const { value: expr, .. }
+        | Statement::Throw { value: expr, .. } => {
+            collect_expr_effects_and_callees(expr, effects, callees);
+        }
+        Statement::Return {
+            value: Some(expr), ..
+        } => {
+            collect_expr_effects_and_callees(expr, effects, callees);
+        }
+        Statement::If {
+            condition,
+            then_body,
+            else_body,
+            ..
+        } => {
+            collect_expr_effects_and_callees(condition, effects, callees);
+            for s in then_body {
+                collect_stmt_effects_and_callees(s, effects, callees);
+            }
+            if let Some(eb) = else_body {
+                for s in eb {
+                    collect_stmt_effects_and_callees(s, effects, callees);
+                }
+            }
+        }
+        Statement::While {
+            condition, body, ..
+        } => {
+            collect_expr_effects_and_callees(condition, effects, callees);
+            for s in body {
+                collect_stmt_effects_and_callees(s, effects, callees);
+            }
+        }
+        Statement::For { iterable, body, .. } => {
+            collect_expr_effects_and_callees(iterable, effects, callees);
+            for s in body {
+                collect_stmt_effects_and_callees(s, effects, callees);
+            }
+        }
+        Statement::Try {
+            try_body,
+            catch_body,
+            finally_body,
+            ..
+        } => {
+            for s in try_body {
+                collect_stmt_effects_and_callees(s, effects, callees);
+            }
+            for s in catch_body {
+                collect_stmt_effects_and_callees(s, effects, callees);
+            }
+            if let Some(fb) = finally_body {
+                for s in fb {
+                    collect_stmt_effects_and_callees(s, effects, callees);
+                }
+            }
+        }
+        Statement::Match {
+            condition, arms, ..
+        } => {
+            collect_expr_effects_and_callees(condition, effects, callees);
+            for arm in arms {
+                for s in &arm.body {
+                    collect_stmt_effects_and_callees(s, effects, callees);
+                }
+            }
+        }
+        Statement::Defer { body, .. } | Statement::Ailewu { body, .. } => {
+            for s in body {
+                collect_stmt_effects_and_callees(s, effects, callees);
+            }
+        }
+        Statement::Ebo {
+            body: Some(body), ..
+        } => {
+            for s in body {
+                collect_stmt_effects_and_callees(s, effects, callees);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn propagate_unannotated_effects(ctx: &mut LintContext) {
+    let unannotated: Vec<String> = ctx.unannotated_fns.iter().cloned().collect();
+    loop {
+        let mut changed = false;
+        for fn_name in &unannotated {
+            let Some(callees) = ctx.fn_callees.get(fn_name).cloned() else {
+                continue;
+            };
+            let mut merged = ctx.fn_effects.get(fn_name).cloned().unwrap_or_default();
+            for callee in &callees {
+                if let Some(callee_effs) = ctx.fn_effects.get(callee) {
+                    for eff in callee_effs {
+                        if *eff != ifa_types::ast::Effect::Pure && !merged.contains(eff) {
+                            merged.push(eff.clone());
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            ctx.fn_effects.insert(fn_name.clone(), merged);
+        }
+        if !changed {
+            break;
+        }
     }
 }
 

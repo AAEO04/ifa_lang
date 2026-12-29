@@ -72,6 +72,16 @@
                 <li><code>Iwe.toml</code> — legacy spelling still accepted by the manifest walk.</li>
             </ul>
             <p class="source">Sources: crates/ifa-cli/src/main.rs (manifest walk); crates/ifa-babalawo/src/capability_check.rs</p>
+            <h2 class="section-header">A.3 Precedence &amp; Platform Examples</h2>
+            <ul>
+                <li><strong><code>ifa run</code> / <code>ifa pack</code>:</strong> Effective capabilities are <code>(--allow-* flags) ∩ ifa.toml [capabilities]</code>.</li>
+                <li><strong><code>ifa test</code> / <code>ifa repl</code> / <code>ifa oja run</code>:</strong> Uses <code>ifa.toml [capabilities]</code> (or <code>Stdio</code>-only when omitted).</li>
+            </ul>
+            <pre><code># bash / zsh
+IFA_PACK_WITNESS=run.witness ./app.ifapack
+
+# PowerShell
+$env:IFA_PACK_WITNESS = "run.witness"; .\app.ifapack</code></pre>
 
             <div class="chapter-nav">
                 <a href="ch36-target-profiles.html">← 36. Target Profiles & Capabilities</a>

@@ -128,6 +128,28 @@ strict-ok</code>
                 <tr><td><code>ebo_block!</code> / <code>idahun!</code> / <code>ajose!</code></td><td>Function-like</td><td>Scoped resource blocks, response helpers, and reactive bindings</td></tr>
             </table>
 
+            <h2 class="section-header">26.5 Compile-time policy vs. runtime checks</h2>
+            <table class="field-table">
+                <tr><th>Mechanism</th><th>When checked</th><th>What it guards</th></tr>
+                <tr><td><code>#opon</code> / <code>#ori</code></td><td>Bytecode header + VM</td><td>Memory ceiling and fuel capacity</td></tr>
+                <tr><td><code>taboo: Src -&gt; Dst;</code></td><td>Babalawo (static) + <code>Èṣù</code> (runtime)</td><td>Forbidden domain-to-domain transitions</td></tr>
+                <tr><td><code>abo;</code> (<code>strict;</code>)</td><td>Babalawo (static)</td><td>Strict static lint enforcement</td></tr>
+                <tr><td><code>tenumo</code> / <code>Okanran</code></td><td>VM (runtime)</td><td>Data preconditions and invariants</td></tr>
+            </table>
+
+            <h2 class="section-header">26.6 Troubleshooting directives &amp; taboos</h2>
+            <ul>
+                <li><strong><code>Forbidden dependency</code> at compile time:</strong> Babalawo enforces <code>taboo: Src -&gt; Dst;</code> statically; separate the forbidden domain calls or remove the forbidden transition.</li>
+                <li><strong>Looking for user-defined syntax macros:</strong> <code>.ifa</code> files support header directives (<code>#opon</code>, <code>#ori</code>, <code>taboo</code>, <code>abo</code>); Rust proc-macros in <code>crates/ifa-macros</code> are for Rust host extensions only.</li>
+            </ul>
+
+            <h2 class="section-header">26.7 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Contrast compile-time <code>taboo:</code> enforcement in Babalawo with runtime <code>TabooMatrix</code> enforcement in <code>Èṣù</code>.</li>
+                <li><strong>Application:</strong> Write a file with <code>abo;</code>, <code>#opon kekere;</code>, and <code>#ori 5000;</code> and verify it passes <code>ifa check</code>.</li>
+                <li><strong>Engineering:</strong> Add <code>taboo: Obara -&gt; Odi;</code> to a module and verify Babalawo rejects a function that mixes math and file I/O.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch25-networking-otura.html">← 25. Networking with Otura</a>
                 <a href="ch27-testing-your-programs.html">27. Testing your programs →</a>

@@ -550,6 +550,13 @@ Backtrace:
                 <code>Map</code>, it prints as <code>{Map}</code>, and equality is map equality. The fixture checks
                 equal and unequal unit variants.</p>
 
+            <p><strong>Structs.</strong> A <code>struct Name { field: Type, ... }</code> declaration registers a
+                named field layout (<span class="source">grammar.pest:129-131 · lib.rs:985-999</span>). Calling
+                <code>Name(arg1, arg2, ...)</code> checks the field count at compile time and constructs a
+                <code>Map</code> containing <code>__struct</code> and each declared field
+                (<span class="source">lib.rs:2150-2177</span>), so <code>p.x</code> reads the field and
+                <code>p.x = ...</code> mutates it in place via <code>GetField</code>/<code>SetField</code>.</p>
+
             <p><strong>Resources.</strong> <code>Ofun.da(name)</code> (alias <code>create</code>) registers a token in
                 the VM's resource registry and returns <code>IfaValue::Resource(Arc&lt;ResourceToken&gt;)</code>;
                 <code>Ofun.laaye(r)</code> (alias <code>is_alive</code>) checks whether that token is still registered,
@@ -907,6 +914,30 @@ Program completed successfully</code>
                 <code>grammar.pest</code>, <code>parser.rs</code>, <code>ifa-types</code>, <code>ifa-compiler</code>,
                 <code>ifa-babalawo</code>, <code>ifa-std</code> and <code>ifa-vm</code>, so a future compiler or VM
                 change that breaks this page fails review.</p>
+
+            <h2 class="section-header">9.11 Type compatibility &amp; serialization matrix</h2>
+            <table class="field-table">
+                <tr><th>Type (<code>Ofun.iru</code>)</th><th>Truthiness</th><th><code>+</code> behavior</th><th>JSON (<code>Ika.yi_si_json</code>)</th></tr>
+                <tr><td><code>Int</code> / <code>Float</code></td><td><code>0</code> / <code>0.0</code> falsy</td><td>Numeric add; <code>Str + Int</code> coerces to <code>Str</code></td><td>Number</td></tr>
+                <tr><td><code>Str</code></td><td><code>""</code> falsy</td><td>String concatenation</td><td>String</td></tr>
+                <tr><td><code>Bool</code></td><td><code>otito</code> truthy, <code>iro</code> falsy</td><td>Error unless concatenated to <code>Str</code></td><td>Boolean</td></tr>
+                <tr><td><code>Null</code> (<code>ofo</code>)</td><td>Falsy</td><td>Coerces to <code>Str</code> with <code>+</code></td><td><code>null</code></td></tr>
+                <tr><td><code>List</code> / <code>Map</code></td><td>Empty falsy</td><td><code>List + List</code> concatenates</td><td>Array / Object (insertion-ordered)</td></tr>
+                <tr><td><code>Resource</code> / <code>Closure</code></td><td>Truthy</td><td>Not addable</td><td>Not JSON-serializable</td></tr>
+            </table>
+
+            <h2 class="section-header">9.12 Troubleshooting type errors</h2>
+            <ul>
+                <li><strong><code>Type mismatch: expected List, got Null</code>:</strong> Mutating helpers such as <code>Ogunda.fi(list, item)</code> modify <code>list</code> in place and return <code>ofo</code> (<code>null</code>) — do not assign their return value back to <code>list</code>.</li>
+                <li><strong><code>[List]</code> printed from <code>Irete.sha256</code>:</strong> <code>sha256</code> returns raw bytes; use <code>Irete.ami256</code> / <code>Irete.sha256_hex</code> for a printable hex string.</li>
+            </ul>
+
+            <h2 class="section-header">9.12 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> List all falsy values in Ifá-Lang and contrast them with <code>Ofun.iru(val)</code> type tags.</li>
+                <li><strong>Application:</strong> Write a function taking a <code>Map</code> and returning a <code>Result</code> (<code>Ire</code> / <code>Ibi</code>) when a required key is missing or has the wrong type.</li>
+                <li><strong>Engineering:</strong> Build a small type-inspection utility using <code>Ofun.iru</code> and <code>Ofun.je</code> to validate heterogeneous JSON payloads.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch08-variables-constants-mutability.html">← 8. Variables, constants and mutability</a>

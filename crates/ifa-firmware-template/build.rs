@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 fn default_halt_image() -> Vec<u8> {
     let mut buf = Vec::with_capacity(13);
     buf.extend_from_slice(b"IFAE");
-    buf.push(1); // version
+    buf.push(2); // version (EMBEDDED_VERSION = 2)
     buf.push(0); // flags
     buf.extend_from_slice(&0u16.to_le_bytes()); // ikin_len = 0
     buf.extend_from_slice(&1u32.to_le_bytes()); // code_len = 1

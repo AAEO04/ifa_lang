@@ -287,39 +287,46 @@ pub fn spawn_actor_with_fuel(
     }
 }
 
-/// Scans a value recursively and transfers ownership of any `ResourceToken` to the recipient actor ID.
+/// Scans a value recursively and explicitly transfers ownership of any `ResourceToken`
+/// from `sender_registry` to `recipient_registry` under `recipient_actor_id`.
+/// Fails closed if a handle is closed or not owned by the sender.
 pub fn transfer_resources(
     value: &IfaValue,
     sender_registry: &ifa_types::ResourceRegistry,
     recipient_registry: &ifa_types::ResourceRegistry,
     recipient_actor_id: u64,
-) {
+) -> IfaResult<()> {
     match value {
         IfaValue::Resource(token) => {
-            if let Some(res) = sender_registry.take(**token) {
-                recipient_registry.insert_raw(**token, res, recipient_actor_id);
-            }
+            let res = sender_registry.take(**token).ok_or_else(|| {
+                IfaError::Runtime(format!(
+                    "Osa.send: cannot transfer closed or unowned Resource#{} across actor boundary",
+                    token.0
+                ))
+            })?;
+            recipient_registry.insert_raw(**token, res, recipient_actor_id);
         }
         IfaValue::List(l) => {
             for v in l.borrow().iter() {
-                transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id);
+                transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id)?;
             }
         }
         IfaValue::Map(m) => {
             for v in m.borrow().values() {
-                transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id);
+                transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id)?;
             }
         }
         IfaValue::Result(payload) => match payload.as_ref() {
             ifa_types::value_union::ResultPayload::Ire(v) => {
-                transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id)
+                transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id)?;
             }
             ifa_types::value_union::ResultPayload::Ibi(v) => {
-                transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id)
+                transfer_resources(v, sender_registry, recipient_registry, recipient_actor_id)?;
             }
         },
         _ => {}
     }
+    Ok(())
 }
 
 /// Send a message to an actor represented as `IfaValue::Actor`.
@@ -337,13 +344,13 @@ pub fn actor_send(
 
             // 1. Enforce No-Shared-Mutability via Zero-Copy Ownership Transfer.
             // Babalawo statically guarantees the sender cannot access this value again.
-            // 2. Transfer ownership of any resources contained in the message payload
+            // 2. Explicit ownership transfer of any Resource handles in the payload
             transfer_resources(
                 &value,
                 sender_registry,
                 &actor_handle.resource_registry,
                 data.id,
-            );
+            )?;
 
             let serialized = bincode::serialize(&value)
                 .map_err(|_| IfaError::Runtime("Failed to serialize yanda transfer".into()))?;

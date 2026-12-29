@@ -60,12 +60,23 @@
             </ul>
             <p class="source">Source: crates/ifa-types/src/gc.rs:10-108</p>
 
-            <h2 class="section-header">43.3 Ẹbọ Cleanup &amp; Epoch Unwinding</h2>
+            <h2 class="section-header">43.3 Ẹbọ Cleanup, Resource Scopes &amp; Epoch Unwinding</h2>
             <p>
                 <code>defer</code> / <code>ebo</code> / <code>gbe</code> blocks register LIFO cleanup actions scoped to
-                epochs. Epochs unwind cleanly across normal fallthrough, <code>pada</code> (return), <code>da</code>
-                (break), <code>tesiwaju</code> (continue), <code>ta</code> (throw), and uncaught crashes. On the Rust
-                side, <code>Ebo::dismiss()</code> cancels a pending guard when ownership commits.
+                epochs (<code>OpCode::EpochBegin</code> / <code>OpCode::EpochEnd</code>). Epochs unwind cleanly across
+                normal fallthrough, <code>pada</code> (return), <code>da</code> (break), <code>tesiwaju</code>
+                (continue), <code>ta</code> (throw), and uncaught crashes. On the Rust side, <code>Ebo::dismiss()</code>
+                cancels a pending guard when ownership commits.
+            </p>
+            <p>
+                Host handles registered in <code>ResourceRegistry</code> (<code>FileResource</code>,
+                <code>HttpStreamResource</code>, <code>BufferResource</code>) are tagged with the active Ẹbọ epoch ID:
+                <code>EpochEnd</code> and <code>unwind_epochs_to()</code> call <code>close_scope(epoch_id)</code> to
+                close every remaining handle in the scope without short-circuiting, while
+                <code>promote_returned_resources()</code> moves handles returned from a function into the caller's outer
+                scope. Dropping <code>IfaVM</code> closes any remaining handles owned by that VM/actor via
+                <code>close_all_for_actor()</code>, and <code>close_typed::&lt;T&gt;()</code> prevents one Odù from
+                closing another Odù's handle type.
             </p>
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ch43_ebo_cleanup.ifa</span></div>
@@ -91,6 +102,45 @@ first</code>
                 <tr><td><code>Oyeku.fipamo</code> / <code>Oyeku.pada_si</code></td><td>Runtime VM</td><td>In-memory and persistent <code>OduStore</code> state checkpoints.</td></tr>
             </table>
             <p class="source">Sources: crates/ifa-babalawo/src/lib.rs:31; crates/ifa-vm/tests/conformance_vm_tests.rs</p>
+
+            <h2 class="section-header">43.5 Memory Lifecycle &amp; Exhaustion Behavior</h2>
+            <pre><code>Allocate (List/Map/Closure) ─► Opon ceiling check ─► IfaGc&lt;T&gt; (Purple/Black)
+   │                                                        │
+   └─► refcount drops &gt; 0 ─► thread-local SUSPECT_BUFFER ◄──┘
+                                 │
+                                 ▼  (Oyeku.gbale() or threshold)
+                           Bacon-Rajan mark/scan/sweep ─► White cycles freed</code></pre>
+            <p>If an allocation exceeds the active <code>#opon</code> profile ceiling, <code>IfaVM</code> raises a memory-budget error before exhausting host RAM; <code>IfaGc</code> cycle collection reclaims unreachable cyclic graphs on the owning thread.</p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch43_cycle_gc.ifa</span></div>
+                <pre><code>ese build_cycle() {
+    ayanmo a = { "name": "a" };
+    ayanmo b = { "name": "b", "peer": a };
+    a["peer"] = b;
+}
+
+build_cycle();
+Oyeku.gbale();
+Irosu.fo("cycle-collected");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>cycle-collected</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol3/ch43_cycle_gc.ifa</p>
+
+            <h2 class="section-header">43.4 Troubleshooting memory &amp; snapshots</h2>
+            <ul>
+                <li><strong>Memory budget exceeded:</strong> Increase <code>#opon</code> from <code>kekere</code> to <code>arinrin</code>/<code>nla</code> or scope temporary buffers inside <code>ebo</code> blocks.</li>
+                <li><strong>Cycle retention:</strong> Call <code>Oyeku.gbale()</code> explicitly after tearing down cyclic graph structures.</li>
+            </ul>
+
+            <h2 class="section-header">43.5 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Contrast Bacon-Rajan cycle collection (<code>IfaGc</code>) with <code>Oyeku.fipamo</code> flight-recorder snapshots.</li>
+                <li><strong>Application:</strong> Write a program using <code>#opon kekere;</code> and two <code>gbe</code> cleanup blocks inside a helper function.</li>
+                <li><strong>Engineering:</strong> Benchmark memory behavior with and without <code>ebo</code> scoping across 1,000 loop iterations.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch42-ifavm.html">← 42. The IfaVM</a>

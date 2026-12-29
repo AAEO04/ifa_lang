@@ -10,7 +10,7 @@ When you push a version tag (e.g., `v1.2.3`), GitHub Actions will:
 
 ### Option 1: CLI Self-Update (Recommended)
 ```bash
-ifa oja upgrade
+ifa self-update
 ```
 
 ### Option 2: Re-download

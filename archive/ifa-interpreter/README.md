@@ -1,29 +1,27 @@
 # Ifá Interpreter (ifa-interpreter)
 
 > [!WARNING]
-> **STATUS: DEPRECATED**
-> This crate is the legacy "Tree-Walking" interpreter for Ifá-Lang. It is being phased out in favor of the **Unified VM Architecture** (`ifa-compiler` + `ifa-vm`).
+> **STATUS: ARCHIVED — not part of the workspace**
+> This is the legacy "Tree-Walking" interpreter for Ifá-Lang. It lives in `archive/` and is **not** a member of the root workspace (21 members, none of them this crate), so `cargo build --workspace` and `cargo test --workspace` never touch it.
 
 ## Overview
 
-The Ifá Interpreter was the original bootstrap engine for the language. It executes Ifá-Lang code by "walking" the Abstract Syntax Tree (AST) directly. While this was useful during initial development, it is significantly slower and less secure than the new bytecode-based VM.
+The Ifá Interpreter was the original bootstrap engine for the language. It executes Ifá-Lang code by "walking" the Abstract Syntax Tree (AST) directly. It is significantly slower and less secure than the bytecode VM, and it is no longer used for anything.
 
-## Why this crate still exists (for now)
+## Why this crate is kept
 
-- **REPL Transition**: Currently provides the backend for the legacy REPL session logic while the new `ifa-vm` hot-patching system is finalized.
-- **Reference Implementation**: Serves as a baseline for correctness. If the VM and the Interpreter produce different results, it helps identify bugs in the new compiler.
-- **Bootstrapping**: Used for running the very first versions of the standard library before the compiler was fully self-hosted.
+- **Historical reference**: the original bootstrap engine, retained for archaeology.
+- **Differential baseline**: if the VM and this interpreter ever disagree on a program, that points at a compiler bug. It is not wired into CI.
+
+It does **not** back the REPL — `ifa repl` runs on `ifa-vm` like every other execution path.
 
 ## Migration Path
 
 If you are writing new code or embedding Ifá-Lang in a Rust project, **do not use this crate.**
 
-- Use **`ifa-compiler`** to generate `.ifab` bytecode files.
+- Use **`ifa-compiler`** to generate `.ifab` bytecode files (format version 5).
 - Use **`ifa-vm`** to execute that bytecode with native performance and hardened sandboxing.
 
-## Future Plans
+## Status of the migration
 
-Once the **Phase 2 Unification** is complete:
-1.  The execution logic will be removed from this crate.
-2.  Any useful AST-walking code will be absorbed into **`ifa-babalawo`** to power its "Wisdom" (Static Analysis) and constant folding features.
-3.  This crate will be archived.
+Phase 2 Unification is **complete**: `ifa-vm` is the singular execution path for the whole language, from the REPL to production binaries. This crate is frozen — no further development, no workspace integration, no support.

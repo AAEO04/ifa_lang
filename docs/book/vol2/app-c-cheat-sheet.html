@@ -51,11 +51,14 @@
 
             <table class="field-table" data-no-switch>
                 <tr><th>Concept</th><th>Yorùbá</th><th>English</th></tr>
-                <tr><td>Variable</td><td><code>ayanmo x = 1;</code></td><td><code>let x = 1;</code></td></tr>
+                <tr><td>Variable / Const</td><td><code>ayanmo x = 1;</code> / <code>ka PI = 3;</code></td><td><code>let x = 1;</code> / <code>const PI = 3;</code></td></tr>
                 <tr><td>Function</td><td><code>ese f() { pada 1; }</code></td><td><code>fn f() { return 1; }</code></td></tr>
                 <tr><td>Branch</td><td><code>ti x &gt; 0 { ... } bibẹkọ { ... }</code></td><td><code>if x &gt; 0 { ... } else { ... }</code></td></tr>
-                <tr><td>Print</td><td><code>Irosu.fo("hi");</code></td><td><code>Irosu.println("hi");</code></td></tr>
-                <tr><td>Move</td><td><code>yanda x</code></td><td><code>free x</code> / <code>move x</code></td></tr>
+                <tr><td>Loops</td><td><code>nigba (c) { ... }</code> / <code>fun x ninu xs { ... }</code></td><td><code>while (c) { ... }</code> / <code>for x in xs { ... }</code></td></tr>
+                <tr><td>Match / Error</td><td><code>yàn (v) { ... }</code> / <code>gbiyanju { ... } gba (_) { ... }</code></td><td><code>match (v) { ... }</code> / <code>try { ... } catch (_) { ... }</code></td></tr>
+                <tr><td>Assert / Taboo</td><td><code>tenumo c, "msg";</code> / <code>taboo: A -&gt; B;</code></td><td><code>assert c, "msg";</code> / <code>taboo: A -&gt; B;</code></td></tr>
+                <tr><td>Print / Move</td><td><code>Irosu.fo("hi");</code> / <code>yanda x</code></td><td><code>Irosu.println("hi");</code> / <code>free x</code></td></tr>
+                <tr><td>CLI</td><td colspan="2"><code>ifa check</code> · <code>ifa run</code> · <code>ifa test</code> · <code>ifa fmt</code> · <code>ifa pack --sign</code></td></tr>
             </table>
 
             <div class="chapter-nav">

@@ -137,6 +137,26 @@ error (Ibi)[Ọ̀kànràn] tests/book_examples/vol1/ch24_actor_move_error.ifa:8:
   Cannot pass non-scalar variable to actor boundary. Use 'yanda' (or 'free') to explicitly transfer ownership.</code>
             </div>
 
+            <h2 class="section-header">24.3 Channels, timeouts &amp; deadlock avoidance</h2>
+            <ul>
+                <li><strong>Channels (<code>Osa.oju_ona</code>):</strong> Create typed/bounded channels and pass messages with <code>Osa.fi_sinu</code> (<code>send_ch</code>) and <code>Osa.gba_lati</code> (<code>recv_ch</code>).</li>
+                <li><strong>Timeouts &amp; racing:</strong> Guard waits with <code>Osa.pelu_akoko</code> (<code>timeout</code>) or race futures with <code>Osa.ije</code> (<code>race</code>) so stalled tasks do not hang indefinitely.</li>
+                <li><strong>Deadlock avoidance:</strong> Keep lock acquisition order consistent when using <code>Osa.titipe</code> (<code>mutex</code>) or <code>Osa.kaka</code> (<code>rwlock</code>), and prefer message-passing actors (<code>Osa.egbe</code> + <code>yanda</code>) over shared mutable locks.</li>
+            </ul>
+
+            <h2 class="section-header">24.4 Troubleshooting concurrency &amp; actors</h2>
+            <ul>
+                <li><strong>Actor never prints or exits early:</strong> Ensure the parent awaits or sleeps long enough (<code>Osa.duro(Osa.sun(ms))</code>) before the VM exits (<span class="source">crates/ifa-vm/src/actor.rs</span>).</li>
+                <li><strong>Sending non-scalar values across actors:</strong> Use <code>yanda</code> (<code>Osa.ran(actor, yanda msg)</code>) to transfer ownership across the <code>IfaValue</code> → <code>IfaShared</code> boundary.</li>
+            </ul>
+
+            <h2 class="section-header">24.5 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why <code>IfaGc&lt;T&gt;</code> values cannot be shared directly between actor threads.</li>
+                <li><strong>Application:</strong> Spawn two concurrent tasks with <code>daro ese</code> and await both with <code>Osa.gbogbo</code>.</li>
+                <li><strong>Engineering:</strong> Build a producer-consumer pipeline using <code>Osa.oju_ona</code> (channel) and <code>Osa.pelu_akoko</code> (timeout).</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch23-files-os-and-capabilities.html">← 23. Files, operating system and capabilities</a>
                 <a href="ch25-networking-otura.html">25. Networking with Otura →</a>

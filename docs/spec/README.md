@@ -1,6 +1,6 @@
 # Ifá-Lang Specification Index
 
-**Last updated:** 2026-05-29
+**Last updated:** 2026-12-29
 
 This directory contains the formal specifications and design documents for the Ifá-Lang runtime, memory model, and concurrency architecture.
 
@@ -78,3 +78,6 @@ Phase 3 (DRAFT) — Opon Slab Allocator
 | [pl-design-analysis.md](pl-design-analysis.md) | Programming language design review (part 1) |
 | [pl-design-analysis-2.md](pl-design-analysis-2.md) | Programming language design review (part 2) |
 | [pl-design-analysis-3.md](pl-design-analysis-3.md) | Programming language design review (part 3) |
+| [engineering-audit.md](engineering-audit.md) | Engineering audit (status `DRAFT`, 2026-06-09) |
+| [walkthrough-memory-safety-diags-vm.md](walkthrough-memory-safety-diags-vm.md) | Walkthrough of memory-safety diagnostics and VM alignment (status `IMPLEMENTED`, 2026-06-15) |
+| [ffff.md](ffff.md) | Untitled design note: zero-copy move semantics via `Ebo`/`Opon` framing (working notes) |

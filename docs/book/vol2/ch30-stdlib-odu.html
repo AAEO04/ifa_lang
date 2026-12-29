@@ -51,7 +51,7 @@
 
             <p>
                 Generated directly from <code>ifa_types::odu_metadata::ODU_METHODS</code>:
-                <strong>17</strong> domains, <strong>292</strong> registered methods.
+                <strong>17</strong> domains, <strong>303</strong> registered methods.
             </p>
             <div class="toc-pills"><a href="#ogbe">Ogbe</a><a href="#oyeku">Oyeku</a><a href="#iwori">Iwori</a><a href="#odi">Odi</a><a href="#irosu">Irosu</a><a href="#owonrin">Owonrin</a><a href="#obara">Obara</a><a href="#okanran">Okanran</a><a href="#ogunda">Ogunda</a><a href="#osa">Osa</a><a href="#ika">Ika</a><a href="#oturupon">Oturupon</a><a href="#otura">Otura</a><a href="#irete">Irete</a><a href="#ose">Ose</a><a href="#ofun">Ofun</a><a href="#coop">Coop</a></div>
             <div class="code-example">
@@ -70,7 +70,7 @@ Irosu.fo(Ogunda.len(nums));
 3</code>
             </div>
             <p class="source">Fixture: tests/book_examples/vol2/ch30-stdlib-odu.ifa — a string through `Irosu.fo` and `Ogunda.len` over a list literal.</p>
-            <h2 class="section-header" id="ogbe"><code>1111</code> Ogbe — System / Lifecycle (9 methods)</h2>
+            <h2 class="section-header" id="ogbe"><code>1111</code> Ogbe — System / Lifecycle (11 methods)</h2>
             <p class="source">Pure metadata for `bere`/`args`; `env`/`cwd` require `--allow-env` / `--allow-read`. · <a href="../../domains/ogbe.html">Domain guide →</a></p>
             <table class="field-table" data-no-switch>
                 <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
@@ -83,6 +83,8 @@ Irosu.fo(Ogunda.len(nums));
 <tr><td><code>0x0007</code></td><td><code>total_memory</code></td><td><code>mem_total</code></td><td><code>Read</code></td><td><code>total_memory</code>, <code>mem_total</code></td></tr>
 <tr><td><code>0x0008</code></td><td><code>available_memory</code></td><td><code>mem_available</code></td><td><code>Read</code></td><td><code>available_memory</code>, <code>mem_available</code></td></tr>
 <tr><td><code>0x0009</code></td><td><code>igba</code></td><td><code>uptime</code></td><td><code>Read</code></td><td><code>igba</code>, <code>uptime</code></td></tr>
+<tr><td><code>0x000A</code></td><td><code>eto</code></td><td><code>os</code></td><td><code>Read</code></td><td><code>eto</code>, <code>os</code></td></tr>
+<tr><td><code>0x000B</code></td><td><code>apere</code></td><td><code>arch</code></td><td><code>Read</code></td><td><code>apere</code>, <code>arch</code></td></tr>
 
             </table>
             <h2 class="section-header" id="oyeku"><code>0000</code> Oyeku — Exit / Sleep (7 methods)</h2>
@@ -109,7 +111,7 @@ Irosu.fo(Ogunda.len(nums));
 <tr><td><code>0x0205</code></td><td><code>akoko_ms</code></td><td><code>now_ms</code></td><td><code>Time</code></td><td><code>akoko_ms</code>, <code>now_ms</code>, <code>timestamp_ms</code></td></tr>
 
             </table>
-            <h2 class="section-header" id="odi"><code>1001</code> Odi — Files / Filesystem I/O (23 methods)</h2>
+            <h2 class="section-header" id="odi"><code>1001</code> Odi — Files / Filesystem I/O (24 methods)</h2>
             <p class="source">File reads require `--allow-read`, writes/deletes require `--allow-write`; path helpers are pure. · <a href="../../domains/odi.html">Domain guide →</a></p>
             <table class="field-table" data-no-switch>
                 <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
@@ -136,6 +138,7 @@ Irosu.fo(Ogunda.len(nums));
 <tr><td><code>0x0315</code></td><td><code>kv_fi</code></td><td><code>kv_set</code></td><td><code>Write</code></td><td><code>kv_fi</code>, <code>kv_set</code></td></tr>
 <tr><td><code>0x0316</code></td><td><code>kv_pa</code></td><td><code>kv_delete</code></td><td><code>Delete</code></td><td><code>kv_pa</code>, <code>kv_delete</code>, <code>kv_del</code></td></tr>
 <tr><td><code>0x0317</code></td><td><code>kv_di</code></td><td><code>kv_compact</code></td><td><code>Write</code></td><td><code>kv_di</code>, <code>kv_compact</code></td></tr>
+<tr><td><code>0x0318</code></td><td><code>ka_sinu</code></td><td><code>read_into</code></td><td><code>Read</code></td><td><code>ka_sinu</code>, <code>read_into</code></td></tr>
 
             </table>
             <h2 class="section-header" id="irosu"><code>1100</code> Irosu — Console / Stdio (13 methods)</h2>
@@ -307,7 +310,7 @@ Irosu.fo(Ogunda.len(nums));
 <tr><td><code>0x0915</code></td><td><code>agogo</code></td><td><code>interval</code></td><td><code>Spawn</code></td><td><code>agogo</code>, <code>interval</code></td></tr>
 
             </table>
-            <h2 class="section-header" id="ika"><code>0100</code> Ika — Strings / JSON / Regex (38 methods)</h2>
+            <h2 class="section-header" id="ika"><code>0100</code> Ika — Strings / JSON / Regex (43 methods)</h2>
             <p class="source">Pure string, JSON, CSV, regex, and rope operations; no host capability required. · <a href="../../domains/ika.html">Domain guide →</a></p>
             <table class="field-table" data-no-switch>
                 <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
@@ -349,6 +352,11 @@ Irosu.fo(Ogunda.len(nums));
 <tr><td><code>0x0A24</code></td><td><code>se_deede</code></td><td><code>normalize_nfc</code></td><td><code>Pure</code></td><td><code>se_deede</code>, <code>normalize_nfc</code></td></tr>
 <tr><td><code>0x0A25</code></td><td><code>iwon_ami</code></td><td><code>grapheme_len</code></td><td><code>Pure</code></td><td><code>iwon_ami</code>, <code>grapheme_len</code></td></tr>
 <tr><td><code>0x0A26</code></td><td><code>dogba_ami</code></td><td><code>unicode_eq</code></td><td><code>Pure</code></td><td><code>dogba_ami</code>, <code>unicode_eq</code></td></tr>
+<tr><td><code>0x0A27</code></td><td><code>wa_html_attr</code></td><td><code>html_attr</code></td><td><code>Pure</code></td><td><code>wa_html_attr</code>, <code>html_attr</code></td></tr>
+<tr><td><code>0x0A28</code></td><td><code>apoti_baiti</code></td><td><code>buf</code></td><td><code>Pure</code></td><td><code>apoti_baiti</code>, <code>buf</code></td></tr>
+<tr><td><code>0x0A29</code></td><td><code>iwon_apoti</code></td><td><code>buf_len</code></td><td><code>Pure</code></td><td><code>iwon_apoti</code>, <code>buf_len</code></td></tr>
+<tr><td><code>0x0A2A</code></td><td><code>apoti_si_oro</code></td><td><code>buf_to_str</code></td><td><code>Pure</code></td><td><code>apoti_si_oro</code>, <code>buf_to_str</code></td></tr>
+<tr><td><code>0x0A2B</code></td><td><code>pa_apoti_baiti</code></td><td><code>buf_close</code></td><td><code>Pure</code></td><td><code>pa_apoti_baiti</code>, <code>buf_close</code></td></tr>
 
             </table>
             <h2 class="section-header" id="oturupon"><code>0010</code> Oturupon — Math (Sub, Div) (14 methods)</h2>
@@ -371,7 +379,7 @@ Irosu.fo(Ogunda.len(nums));
 <tr><td><code>0x0B0E</code></td><td><code>pin_odidi_scaled</code></td><td><code>div_decimal</code></td><td><code>Pure</code></td><td><code>pin_odidi_scaled</code>, <code>div_decimal</code></td></tr>
 
             </table>
-            <h2 class="section-header" id="otura"><code>1011</code> Otura — Networking / HTTP (16 methods)</h2>
+            <h2 class="section-header" id="otura"><code>1011</code> Otura — Networking / HTTP (19 methods)</h2>
             <p class="source">HTTP requests and sockets require `--allow-network` (`Ofun::Network`). · <a href="../../domains/otura.html">Domain guide →</a></p>
             <table class="field-table" data-no-switch>
                 <tr><th>ID</th><th>Yorùbá</th><th>English</th><th>Effects</th><th>All Aliases</th></tr>
@@ -391,6 +399,9 @@ Irosu.fo(Ogunda.len(nums));
 <tr><td><code>0x0C0E</code></td><td><code>ka_ni_ifarabale</code></td><td><code>read_async</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>ka_ni_ifarabale</code>, <code>read_async</code></td></tr>
 <tr><td><code>0x0C0F</code></td><td><code>ko_ni_ifarabale</code></td><td><code>write_async</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>ko_ni_ifarabale</code>, <code>write_async</code></td></tr>
 <tr><td><code>0x0C10</code></td><td><code>gba_sile_ni_ifarabale</code></td><td><code>accept_async</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>gba_sile_ni_ifarabale</code>, <code>accept_async</code></td></tr>
+<tr><td><code>0x0C12</code></td><td><code>itumo_ona</code></td><td><code>resolve_url</code></td><td><code>Pure</code></td><td><code>itumo_ona</code>, <code>resolve_url</code></td></tr>
+<tr><td><code>0x0C13</code></td><td><code>si_san</code></td><td><code>open_stream</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>si_san</code>, <code>open_stream</code></td></tr>
+<tr><td><code>0x0C14</code></td><td><code>ka_san_sinu</code></td><td><code>read_into</code></td><td><code>NetOut</code>, <code>Blocking</code></td><td><code>ka_san_sinu</code>, <code>read_into</code></td></tr>
 
             </table>
             <h2 class="section-header" id="irete"><code>1101</code> Irete — Cryptography / Compression (21 methods)</h2>

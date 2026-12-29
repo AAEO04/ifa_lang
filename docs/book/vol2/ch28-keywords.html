@@ -108,6 +108,17 @@ ti x &lt; MAX {
 
             <h2 class="section-header" id="odu-names">28.3 Reserved Odù &amp; Infrastructure Names</h2>
             <p data-no-switch><code>Ogbe</code>, <code>Ogbè</code>, <code>System</code>, <code>Lifecycle</code>, <code>Oyeku</code>, <code>Ọ̀yẹ̀kú</code>, <code>Exit</code>, <code>Iwori</code>, <code>Ìwòrì</code>, <code>Time</code>, <code>Datetime</code>, <code>Odi</code>, <code>Òdí</code>, <code>File</code>, <code>Fs</code>, <code>Io</code>, <code>Irosu</code>, <code>Ìrosù</code>, <code>Log</code>, <code>Fmt</code>, <code>Console</code>, <code>Owonrin</code>, <code>Ọ̀wọ́nrín</code>, <code>Random</code>, <code>Rand</code>, <code>Obara</code>, <code>Ọ̀bàrà</code>, <code>Math</code>, <code>Okanran</code>, <code>Ọ̀kànràn</code>, <code>Error</code>, <code>Err</code>, <code>Ogunda</code>, <code>Ògúndá</code>, <code>Array</code>, <code>Vec</code>, <code>List</code>, <code>Osa</code>, <code>Ọ̀sá</code>, <code>Flow</code>, <code>Async</code>, <code>Thread</code>, <code>Ika</code>, <code>Ìká</code>, <code>String</code>, <code>Str</code>, <code>Oturupon</code>, <code>Òtúúrúpọ̀n</code>, <code>Reduce</code>, <code>Math_sub</code>, <code>Otura</code>, <code>Òtúrá</code>, <code>Net</code>, <code>Http</code>, <code>Irete</code>, <code>Ìrẹtẹ̀</code>, <code>Crypto</code>, <code>Hash</code>, <code>Ose</code>, <code>Ọ̀ṣẹ́</code>, <code>Ui</code>, <code>Tui</code>, <code>Ofun</code>, <code>Òfún</code>, <code>Root</code>, <code>Perm</code>, <code>Auth</code>, <code>Coop</code>, <code>coop</code>, <code>Ajose</code>, <code>ajose</code>, <code>Àjọṣe</code>, <code>àjọṣe</code>, <code>Ffi</code>, <code>Bridge</code>, <code>Opele</code>, <code>opele</code>, <code>Ọpẹlẹ</code>, <code>ọpẹlẹ</code>, <code>Oracle</code></p>
+
+            <h2 class="section-header" id="traps">28.4 Beginner Notes &amp; Contextual Traps</h2>
+            <p>
+                Ifá-Lang lets you write keywords in Yorùbá or English (or mix both in the same file).
+                Watch out for three common beginner traps:
+            </p>
+            <ul>
+                <li><strong><code>yan</code> vs <code>yàn</code>/<code>match</code>:</strong> Plain ASCII <code>yan</code> is <code>Ogunda.filter</code>, whereas pattern matching requires <code>yàn</code>, <code>yán</code>, or <code>match</code>.</li>
+                <li><strong><code>tenumo</code> is a statement:</strong> Write <code>tenumo cond, "msg";</code> without parentheses around the arguments.</li>
+                <li><strong>Contextual names:</strong> Avoid naming variables after Odù domains (<code>Irosu</code>, <code>Odi</code>, <code>Obara</code>) or keywords.</li>
+            </ul>
             <p class="source">Source: crates/ifa-parser/src/grammar.pest</p>
 
             <div class="chapter-nav">

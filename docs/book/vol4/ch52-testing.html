@@ -65,6 +65,26 @@ Irosu.fo("checks_passed");</code></pre>
             </div>
             <p class="source">Fixture: tests/book_examples/vol4/ch52_test_assertions.ifa</p>
 
+            <h2 class="section-header">52.3 Isolation, Capabilities &amp; Coverage</h2>
+            <ul>
+                <li><strong>Isolate side effects:</strong> Keep parsing and business rules in pure functions so unit suites run under <code>ifa test</code>'s default <code>Stdio</code>-only sandbox.</li>
+                <li><strong>Capability &amp; failure testing:</strong> Test denied operations via <code>gbiyanju ... gba</code> when no <code>ifa.toml</code> grant exists, and configure <code>[capabilities]</code> in <code>ifa.toml</code> for integration suites.</li>
+                <li><strong>Coverage &amp; deterministic suites:</strong> Run <code>ifa test --verbose --coverage</code>; avoid wall-clock races by using deterministic channels/actors or explicit sleeps in integration tests.</li>
+            </ul>
+
+            <h2 class="section-header">52.3 Troubleshooting test suites</h2>
+            <ul>
+                <li><strong>Tests not discovered:</strong> Ensure filenames match <code>*_test.ifa</code> or <code>test_*.ifa</code>.</li>
+                <li><strong>Unexpected <code>PermissionDenied</code>:</strong> Declare test capabilities in <code>ifa.toml</code> (<code>ifa test</code> defaults to <code>Stdio</code>-only).</li>
+            </ul>
+
+            <h2 class="section-header">52.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Contrast unit tests (<code>ifa test</code>) with property-based roundtrip tests (<code>proptest_roundtrip</code>).</li>
+                <li><strong>Application:</strong> Add a failure-path test using <code>gbiyanju ... gba</code> to <code>ch52_test_assertions.ifa</code>.</li>
+                <li><strong>Engineering:</strong> Wire <code>ifa test tests/</code> into a CI check and verify non-zero exit on an intentional assertion failure.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch51-cli-applications.html">← 51. CLI Applications</a>
                 <a href="ch53-debugging.html">53. Debugging →</a>

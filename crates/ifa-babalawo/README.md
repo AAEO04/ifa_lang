@@ -8,9 +8,9 @@ In the Ifá-Lang architecture, Babalawo fulfills the role of **Ikin** (The Palm 
 
 - **Constant Divination (Partial Evaluation)**: Interprets and "folds" constant expressions at compile-time to minimize VM runtime overhead.
 - **Ìwà Engine (Lifecycle Validation)**: Validates resource lifecycle symmetry (ensuring every `si`/`open` has a corresponding `pa`/`close`).
-- **Hardware & Sandbox Guard**: Validates that hardware requests (GPU/Storage) fit within the allocated `#opon` (Calabash) boundaries.
+- **Capability Guard**: Validates effectful calls against the declared `Ofun` capability set — `CAPABILITY_UNDECLARED` is a warning on hosted tiers and an **error** on embedded.
 - **Èèwọ̀ Enforcer**: Enforces architectural "taboos" (forbidden dependencies between modules).
-- **Wisdom System**: Transforms dry technical errors into helpful, proverb-based diagnostics mapped to the 16 Odù domains.
+- **Wisdom System**: Transforms dry technical errors into helpful, proverb-based diagnostics mapped to the Odù domains.
 
 ## Key Features
 
@@ -35,8 +35,24 @@ Define forbidden domain/module call sequences enforced statically by Babalawo an
 ```
 
 ### 5. Proverb-Based Diagnostics
-Diagnostics are categorized by the 16 Odù. If a loop is malformed, the Babalawo might invoke **Ìwòrì** (The Mirror):
+Diagnostics are categorized by Odù. If a loop is malformed, the Babalawo might invoke **Ìwòrì** (The Mirror):
 > *"The river does not flow backwards. Check your loop conditions."*
+
+### 6. The Rule Catalog (47 rules)
+Every diagnostic has a documented rule entry in `diagnose.rs` (`RULE_DOCS`, lines 557–934) carrying a `code`, `title`, `summary`, `remedy`, and a failing/fixed example pair. All **47** are published in `docs/book/vol2/ch33-diagnostics.html`.
+
+Query them from the CLI:
+```bash
+ifa explain --list          # all 47 rules
+ifa explain VIEW_CONFLICT   # title, Odù, mitigation, remedy, examples
+```
+
+Severity: `.error` → hard failure; `.warning` → **promoted to error under `--strict`** (except `AILEWU_BLOCK`, which is informational by design). Strict mode is the `is_strict` flag on `BabalawoConfig` (`mod.rs:65-66`), set by the `abo;` directive or `ifa babalawo --strict`.
+
+### 7. Taint Analysis & Mitigations
+`taint.rs` tracks untrusted input (`Ogbe.args`, `Irosu.gbo`, `Odi.ka`, `Otura.gba`, …) into sensitive sinks and reports `TAINTED_SINK`.
+
+Each rule maps to a mitigation class (`diagnose.rs:74-80`): **`HumanApproval`** (review required), **`SnapshotFirst`** (take a state snapshot before the risky op), or **`BudgetCap`** (bounded at runtime). `history.rs` provides `StateHistoryBuffer` / `StateSnapshot` for the `SnapshotFirst` class.
 
 ## Usage
 
@@ -54,5 +70,14 @@ if baba.error_count() > 0 {
 
 ## Diagnostics Summary
 - **Errors (Aṣiṣe)**: Hard failures that prevent execution.
-- **Warnings (Ìkìlọ̀)**: Potential issues like unused variables or unclosed resources.
+- **Warnings (Ìkìlọ̀)**: Potential issues like unused variables or unclosed resources (promoted to errors under `--strict`).
 - **Wisdom (Ìmọ̀ràn)**: Contextual advice and proverbs to guide the developer.
+
+## Usage
+
+### From the CLI
+```bash
+ifa check main.ifa          # parse + static analysis for one file
+ifa babalawo src/           # whole directory; --strict --format json --fast
+ifa explain --list          # enumerate all 47 rule codes
+```

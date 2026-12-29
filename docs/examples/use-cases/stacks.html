@@ -46,9 +46,9 @@ ese verify_message(signed) {
     ayanmo i = 0;
     nigba (i < Ika.gigun(signed)) {
         ti (Ika.ge(signed, i, i + 1) == ".") {
-            ayanmo dot = i;
+            dot = i;
         }
-        ayanmo i = i + 1;
+        i = i + 1;
     }
     ti (dot == 0) {
         pada iro;
@@ -162,7 +162,7 @@ Ose.pari();</code></pre>
 ese normalize(data) {
     ayanmo squares = Cpu.par_map(data, "square");
     ayanmo total = Cpu.par_reduce(squares, "sum");
-    ayanmo count = Ogunda.iwọn(data);
+    ayanmo count = Ogunda.iwon(data);
     ti (count == 0) { pada []; }
 
     ayanmo mean = Oturupon.pin(total, count);
@@ -170,8 +170,8 @@ ese normalize(data) {
     ayanmo i = 0;
     nigba (i < count) {
         ayanmo diff = Oturupon.din(data[i], mean);
-        ayanmo result = Ogunda.fi(result, diff);
-        ayanmo i = i + 1;
+        Ogunda.fi(result, diff);
+        i = i + 1;
     }
     pada result;
 }

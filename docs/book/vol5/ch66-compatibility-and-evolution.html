@@ -50,6 +50,15 @@
             </p>
             <p class="source">Sources: COMPATIBILITY.md; docs/book/vol2/ch36-target-profiles.html</p>
 
+            <h2 class="section-header">66.3 Artifact Compatibility Matrix</h2>
+            <table class="field-table">
+                <tr><th>Artifact</th><th>Current Version</th><th>Compatibility Rule</th></tr>
+                <tr><td><code>.ifa</code> source</td><td><code>1.3.1</code></td><td>Semver; <code>ifa check</code> / <code>target_check</code> validate profile support</td></tr>
+                <tr><td><code>.ifab</code> bytecode</td><td><code>v5</code> (<code>"IFA\0"</code>, 15-byte header)</td><td>Strict header match (<code>BytecodeHeader::validate</code> rejects v4); <code>ifa runb</code> requires matching <code>.ifa</code> source</td></tr>
+                <tr><td><code>IFAE</code> image</td><td><code>v2</code> (<code>"IFAE"</code>, 12-byte header)</td><td>Embedded 32-bit subset for <code>ifa-embedded</code>; v1 images rejected</td></tr>
+                <tr><td><code>IFAPACK\0</code> bundle</td><td>Trailer + manifest</td><td>Self-contained runtime bundle verified by <code>ifa pack-verify</code> with <code>AseCert</code> attenuation</td></tr>
+            </table>
+
             <div class="chapter-nav">
                 <a href="ch65-cost-model.html">← 65. Cost Model</a>
                 <a href="ch67-formal-semantics.html">67. Formal Semantics →</a>

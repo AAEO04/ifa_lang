@@ -99,12 +99,40 @@ sqrt=5
 upper=IFA</code>
             </div>
 
-            <h2 class="section-header">21.3 Visibility boundaries and module layout</h2>
+            <h2 class="section-header">21.3 Resolution, caching, initialization &amp; cycles</h2>
             <ul>
-                <li><strong>Public vs internal:</strong> Prefix exported functions and constants with <code>gbangba</code> (<code>public</code> / <code>export</code>). Keep helper functions unexported so callers depend only on your module's public surface.</li>
-                <li><strong>Resolution &amp; LSP support:</strong> Local imports resolve relative to the importing file's directory (<span class="source">crates/ifa-cli/src/lsp.rs:864</span>); the LSP follows transitive imports for go-to-definition and diagnostics.</li>
-                <li><strong>Avoid circular imports:</strong> Factor shared types or constants into a leaf module (for example <code>common.ifa</code>) imported by both callers rather than creating mutual <code>iba</code> cycles.</li>
+                <li><strong>Resolution &amp; LSP:</strong> Local imports resolve relative to the importing file (<span class="source">crates/ifa-vm/src/vm.rs:1123</span>; <span class="source">crates/ifa-cli/src/lsp.rs:864</span>).</li>
+                <li><strong>Initialization &amp; caching:</strong> On first import, the module's top-level statements execute to populate its <code>exports</code> map. Compiled module bytecode and export names are cached in <code>module_cache</code> keyed by <code>(path, mtime, size)</code> (<span class="source">crates/ifa-vm/src/vm.rs:1127-1163</span>).</li>
+                <li><strong>Circular dependencies:</strong> <code>import_guard.enter(&amp;module_key)</code> (<span class="source">crates/ifa-vm/src/vm.rs:1121</span>) detects active import cycles and rejects them immediately with an error. Factor shared types or helpers into a leaf module imported by both callers.</li>
+                <li><strong>Public vs private visibility:</strong> Only bindings marked <code>gbangba</code> (<code>public</code> / <code>export</code>) are placed in the module's exported symbol set.</li>
             </ul>
+
+            <h2 class="section-header">21.4 Organizing a multi-module application</h2>
+            <p>Structure larger programs by dependency direction so lower layers never import upper layers:</p>
+            <pre><code>task-manager/
+├── main.ifa                 # CLI entrypoint, imports services/
+├── models/
+│   └── task.ifa             # gbangba data constructors &amp; enums
+├── storage/
+│   └── task_storage.ifa     # Odi persistence, imports models/
+├── services/
+│   └── task_service.ifa     # Business logic, imports models/ + storage/
+└── utils/
+    └── validation.ifa       # Pure leaf helpers (zero project imports)</code></pre>
+
+            <h2 class="section-header">21.5 Troubleshooting module &amp; dependency failures</h2>
+            <ul>
+                <li><strong><code>PermissionDenied</code> on local import:</strong> Pass <code>--allow-read &lt;dir&gt;</code> when importing local <code>.ifa</code> files.</li>
+                <li><strong>Circular import error:</strong> Break the cycle by moving shared constants/functions into a leaf module (like <code>utils/validation.ifa</code>).</li>
+                <li><strong>Missing exported symbol:</strong> Ensure the target function or constant in the imported file has <code>gbangba</code>.</li>
+            </ul>
+
+            <h2 class="section-header">21.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain how <code>module_cache</code> and <code>import_guard</code> in <code>ifa-vm</code> handle repeated imports vs. circular imports.</li>
+                <li><strong>Application:</strong> Split a single-file calculator into <code>ops.ifa</code> (with <code>gbangba</code> exports and one private helper) and <code>main.ifa</code>.</li>
+                <li><strong>Engineering:</strong> Create two modules that import each other, run <code>ifa run --allow-read . a.ifa</code> to observe the cycle error, and refactor the shared code into a third leaf module.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch20-pointers-and-ailewu.html">← 20. Pointers and ailewu regions</a>

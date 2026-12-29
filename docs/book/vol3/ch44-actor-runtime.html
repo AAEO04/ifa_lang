@@ -59,7 +59,9 @@ Actor IfaVM (isolated Ikin, Opon, globals)</code></pre>
                 Because <code>IfaGc&lt;T&gt;</code> is <code>!Send</code>, values sent via <code>Osa.ran(actor, yanda msg)</code>
                 are serialized across the boundary as <code>ActorMsg::SerializedValue(Vec&lt;u8&gt;)</code> (or frozen
                 into <code>IfaShared</code>) and thawed into fresh local <code>IfaGc</code> / <code>IndexMap</code>
-                allocations on the receiving VM.
+                allocations on the receiving VM. Any <code>ResourceToken</code> in the payload goes through
+                <code>transfer_resources()</code> (<code>ResourceRegistry::take</code> → <code>insert_raw</code>),
+                which fails closed if the handle is closed or not owned by the sender.
             </p>
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ch44_actor_isolation.ifa</span></div>
@@ -86,6 +88,52 @@ done</code>
                 future yields to the VM scheduler loop and resumes in deterministic shortest-first completion order.
             </p>
             <p class="source">Sources: crates/ifa-vm/src/vm.rs; crates/ifa-vm/tests/conformance_vm_tests.rs</p>
+
+            <h2 class="section-header">44.4 Actor Lifecycle, Failure &amp; Limitations</h2>
+            <pre><code>Osa.egbe(fn) ─► Spawn isolated IfaVM + Tokio mpsc mailbox
+                   │
+                   ├─► Osa.ran(a, yanda msg) ─► freeze/thaw ─► handler(msg)
+                   │
+                   └─► Channel closed / error ─► actor terminates (parent heap isolated)</code></pre>
+            <ul>
+                <li><strong>Failure isolation:</strong> Because each actor owns its own <code>IfaGc</code> heap and <code>Opon</code>, an actor panic or error does not corrupt the parent VM's memory.</li>
+                <li><strong>Inherited capability &amp; taboo state:</strong> Forked registries use <code>Esu::fork()</code>, preserving both <code>CapabilitySet</code> and <code>TabooMatrix</code> rules/history at fork time.</li>
+                <li><strong>Concurrency limits:</strong> Cooperative tasks inside one VM run on a single thread; use actors (<code>Osa.egbe</code>) or <code>Obara</code>/<code>Ogunda</code> Rayon ops for multi-core work.</li>
+            </ul>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch44_producer_consumer.ifa</span></div>
+                <pre><code>ese worker(job) -&gt; effects(Impure) {
+    Irosu.fo("job:" + job);
+}
+
+ayanmo w = Osa.egbe(worker);
+ayanmo j1 = "1";
+ayanmo j2 = "2";
+Osa.ran(w, yanda j1);
+Osa.ran(w, yanda j2);
+Osa.duro(Osa.sun(80));
+Irosu.fo("pc-done");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>job:1
+job:2
+pc-done</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol3/ch44_producer_consumer.ifa</p>
+
+            <h2 class="section-header">44.4 Troubleshooting actors &amp; tasks</h2>
+            <ul>
+                <li><strong>Actor output missing on exit:</strong> Ensure the main VM waits for actor completion (<code>Osa.duro(Osa.sun(ms))</code>) before exiting.</li>
+                <li><strong>Non-<code>Send</code> boundary errors:</strong> Always transfer payloads with <code>yanda</code> (<code>Osa.ran(actor, yanda msg)</code>) so <code>IfaValue</code> freezes into <code>IfaShared</code>.</li>
+            </ul>
+
+            <h2 class="section-header">44.5 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why each actor owns an isolated <code>IfaVM</code>, <code>Ikin</code>, and <code>Opon</code> heap.</li>
+                <li><strong>Application:</strong> Modify <code>ch44_actor_isolation.ifa</code> to send a map payload using <code>yanda</code>.</li>
+                <li><strong>Engineering:</strong> Build a two-actor ping-pong exchange with a bounded wait timeout.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch43-opon-and-flight-recorder.html">← 43. Opon Memory &amp; Flight Recorder</a>

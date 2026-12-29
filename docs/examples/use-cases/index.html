@@ -91,7 +91,7 @@
                     <h3>Infrastructure</h3>
                     <p>System-level programming and parallel processing:</p>
                     <ul>
-                        <li><a href="infra.html">Infrastructure</a> - CPU, Sys, and GPU operations</li>
+                        <li><a href="infra.html">Infrastructure</a> - CPU, Storage, and Sys operations</li>
                         <li><a href="stacks.html">Technology Stacks</a> - Multi-domain patterns</li>
                     </ul>
                 </div>
@@ -104,13 +104,12 @@
             <div class="example-showcase">
                 <div class="example-item">
                     <h3>Password Manager</h3>
-                    <p>Secure password hashing and storage using Irete (crypto) and Odi (file I/O).</p>
+                    <p>Secure password hashing and storage using Irete (crypto) and Odi (file I/O). Requires <code>--allow-crypto</code>, <code>--allow-read</code>, and <code>--allow-write</code>.</p>
                     <div class="code-preview">
                         <pre><code>// Hash and store a password
-ese save_password(service: Str, password: Str) {
-    ayanmo hash = Irete.sha256(password);
-    ayanmo encoded = Irete.base64_encode(hash);
-    ayanmo record = service + ":" + encoded;
+ese save_password(service: Str, password: Str) -> effects(Impure) {
+    ayanmo hash = Irete.ami256(password);
+    ayanmo record = service + ":" + hash;
     Odi.ko("passwords.txt", record);
     Irosu.fo("Password saved for " + service);
 }
@@ -119,9 +118,8 @@ ese save_password(service: Str, password: Str) {
 ese check_password(service: Str, password: Str) -> Bool {
     ti (Odi.wa("passwords.txt")) {
         ayanmo data = Odi.ka("passwords.txt");
-        ayanmo hash = Irete.sha256(password);
-        ayanmo encoded = Irete.base64_encode(hash);
-        pada encoded == data;
+        ayanmo hash = Irete.ami256(password);
+        pada (service + ":" + hash) == data;
     } bibẹkọ {
         pada iro;
     }
@@ -132,20 +130,19 @@ ese check_password(service: Str, password: Str) -> Bool {
 
                 <div class="example-item">
                     <h3>Data Pipeline</h3>
-                    <p>Parallel data processing using Cpu.par_map and Cpu.par_reduce.</p>
+                    <p>Collection transforms and aggregations using Ogunda and Obara.</p>
                     <div class="code-preview">
-                        <pre><code>// Parallel data pipeline
-ese process_numbers(data: []) {
-    // Square all numbers in parallel
-    ayanmo squared = Cpu.par_map(data, "square");
+                        <pre><code>// Data pipeline with Ogunda and Obara
+ese process_numbers(data: List) -> effects(Impure) {
+    // Transform numbers with Ogunda.yi_pada (map)
+    ayanmo squared = Ogunda.yi_pada(data, ese(x) { pada x * x; });
     Irosu.fo("Squared: " + squared);
 
-    // Sum in parallel
-    ayanmo total = Cpu.par_reduce(data, "sum");
+    // Sum and max with Obara
+    ayanmo total = Obara.apapo(data);
     Irosu.fo("Sum: " + total);
 
-    // Find max in parallel
-    ayanmo maximum = Cpu.par_reduce(data, "max");
+    ayanmo maximum = Obara.nla_julo(data);
     Irosu.fo("Max: " + maximum);
 }
 
@@ -158,10 +155,10 @@ process_numbers(data);</code></pre>
 
                 <div class="example-item">
                     <h3>CLI Tool</h3>
-                    <p>Interactive command-line tool with file operations and task spawning.</p>
+                    <p>Interactive command-line tool with file operations and exit codes.</p>
                     <div class="code-preview">
                         <pre><code>// Interactive CLI REPL
-ese main() {
+ese main() -> effects(Impure) {
     Irosu.fo("Ifá-Lang CLI v1.0");
     ayanmo running = otito;
 
@@ -170,10 +167,10 @@ ese main() {
         ayanmo parts = Ika.ge(input, 0, 4);
 
         ti (parts == "exit") {
-            ayanmo running = iro;
+            running = iro;
             Oyeku.jade(0);
         } bibẹkọ ti (parts == "save") {
-            ayanmo content = Ika.ge(input, 5);
+            ayanmo content = Ika.ge(input, 5, Ika.gigun(input));
             Odi.ko("output.txt", content);
             Irosu.fo("Saved.");
         } bibẹkọ {
@@ -241,16 +238,16 @@ ese main() {
                     <p>File read, write, existence check</p>
                 </div>
                 <div class="domain-item">
-                    <h4><a href="otura-examples.html">Otura (1110) [backend]</a></h4>
-                    <p>HTTP GET, POST (requires <code>backend</code> feature)</p>
+                    <h4><a href="otura-examples.html">Otura (1110) [network]</a></h4>
+                    <p>HTTP GET, POST (requires <code>network</code> feature + <code>--allow-net</code>)</p>
                 </div>
                 <div class="domain-item">
                     <h4><a href="irete-examples.html">Irete (1011) [crypto]</a></h4>
-                    <p>SHA256, HMAC, Base64 encode/decode</p>
+                    <p>SHA256, HMAC, Base64 encode/decode (requires <code>--allow-crypto</code>)</p>
                 </div>
                 <div class="domain-item">
-                    <h4><a href="ose-examples.html">Ose (1001) [game]</a></h4>
-                    <p>Terminal UI: draw, read key, layout</p>
+                    <h4><a href="ose-examples.html">Ose (1001) [tui]</a></h4>
+                    <p>Terminal UI: draw, read key, layout (requires <code>tui</code> feature)</p>
                 </div>
             </div>
 
@@ -258,7 +255,7 @@ ese main() {
             <div class="domains-grid">
                 <div class="domain-item">
                     <h4><a href="ofun-examples.html">Ofun (0001)</a></h4>
-                    <p>Eval code, debug print</p>
+                    <p>Capabilities, type reflection, debug inspect</p>
                 </div>
                 <div class="domain-item">
                     <h4><a href="okanran-examples.html">Okanran (0010)</a></h4>
@@ -269,7 +266,7 @@ ese main() {
                     <p>Spawn tasks, sleep, wait all, actors, send</p>
                 </div>
                 <div class="domain-item">
-                    <h4><a href="iwori-examples.html">Iwori (0001)</a></h4>
+                    <h4><a href="iwori-examples.html">Iwori</a></h4>
                     <p>Current time, Unix timestamp</p>
                 </div>
             </div>
@@ -319,6 +316,7 @@ ese main() {
         <footer>
             <p><a href="../index.html">Examples Documentation</a></p>
         </footer>
+        </div>
     </div>
 
     <script src="../../js/common.js"></script>

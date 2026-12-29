@@ -74,6 +74,70 @@ Irosu.fo(body);</code></pre>
 Runtime error: Runtime error: Otura requires the network feature (method: gba)</code>
             </div>
 
+            <h2 class="section-header">25.2 HTTP lifecycle, retries &amp; SSRF protection</h2>
+            <ul>
+                <li><strong>HTTP &amp; JSON:</strong> Use <code>Otura.gba</code> / <code>Otura.ran</code> (or async <code>gba_ni_ifarabale</code> / <code>ran_ni_ifarabale</code>) and parse responses with <code>Ika.yi_pada_json</code>.</li>
+                <li><strong>Sockets &amp; servers:</strong> TCP operations use <code>Otura.de</code> (<code>listen</code>), <code>Otura.gba_sile</code> (<code>accept</code>), <code>Otura.soro</code> (<code>connect</code>), <code>Otura.ka</code>, <code>Otura.ko</code>, and <code>Otura.pa</code> (<code>close</code>).</li>
+                <li><strong>SSRF &amp; retries:</strong> Validate targets with <code>Otura.sayewo</code> (<code>check_host</code>), wrap transient failures in <code>gbiyanju ... gba</code> with bounded backoff (<code>Osa.sun_ms</code>), and scope <code>--allow-net</code> to explicit hostnames.</li>
+            </ul>
+
+            <h2 class="section-header">25.3 Streaming, Redirects &amp; Composing Multiple Odù</h2>
+            <p>
+                Every Odù owns one authority domain: <code>Otura</code> never writes files and <code>Odi</code> never
+                opens sockets. Multi-domain workflows compose handles through a reusable <code>Ika.buf</code> buffer
+                using the four-step <strong>Acquire → Guard → Move → Commit</strong> pattern:
+            </p>
+            <ul>
+                <li><strong>URL resolution &amp; redirects:</strong> <code>Otura.resolve_url(base, href)</code> resolves relative links (rejecting non-<code>http</code>/<code>https</code> schemes). <code>Otura.open_stream(url, opts)</code> defaults <code>max_redirects</code> to <code>0</code>; when opted in, every hop re-runs SSRF checks and blocks <code>https → http</code> downgrades.</li>
+                <li><strong>Zero-churn streaming:</strong> Allocate one <code>Ika.buf(65536)</code> before the loop, pull chunks via <code>Otura.read_into(stream, buf)</code> (<code>0</code> on EOF), write via <code>Odi.write(file, buf)</code>, and release handles in <code>nipari</code> (or an <code>ebo</code> scope).</li>
+            </ul>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">Streaming download pattern (Otura → Ika → Odi)</span></div>
+                <pre><code>ese download(url, dest) -&gt; effects(Network, WriteFiles) {
+    ayanmo tmp = Odi.fidi_igba();
+    ayanmo buf = Ika.buf(65536);
+    ayanmo stream = ofo;
+    ayanmo file = ofo;
+    ayanmo ok = iro;
+
+    gbiyanju {
+        stream = Otura.open_stream(url, { "max_redirects": 5 });
+        file = Odi.open(tmp, "w");
+        nigbati (otito) {
+            ayanmo n = Otura.read_into(stream, buf);
+            ti (n == 0) { da; }
+            Odi.write(file, buf);
+        }
+        Odi.close(file);
+        file = ofo;
+        Odi.yi_oruko(tmp, dest);
+        ok = otito;
+    } gba (e) {
+        Irosu.fo_asise("download failed: " + e);
+    } nipari {
+        ti (file != ofo) { Odi.close(file); }
+        ti (stream != ofo) { Otura.close(stream); }
+        Ika.buf_close(buf);
+        ti (!ok &amp;&amp; Odi.wa(tmp)) { Odi.pa_iwe(tmp); }
+    }
+    pada ok;
+}</code></pre>
+            </div>
+            <p class="source">Sources: crates/ifa-std/src/odu/otura.rs; crates/ifa-std/src/odu/ika.rs; crates/ifa-std/src/vm_registry.rs</p>
+
+            <h2 class="section-header">25.4 Troubleshooting networking &amp; SSRF</h2>
+            <ul>
+                <li><strong><code>PermissionDenied</code> on <code>Otura.gba</code>:</strong> Pass <code>--allow-net &lt;host&gt;</code> (or <code>--allow-network</code>) matching the target host.</li>
+                <li><strong>Localhost/private-IP blocked:</strong> <code>Otura.sayewo</code> / SSRF guards reject private/loopback ranges by default unless explicitly permitted.</li>
+            </ul>
+
+            <h2 class="section-header">25.5 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why <code>Otura</code> is gated behind both the <code>network</code> Cargo feature and runtime <code>--allow-net</code> grants.</li>
+                <li><strong>Application:</strong> Fetch a JSON endpoint with <code>Otura.gba</code>, parse it with <code>Ika.yi_pada_json</code>, and handle connection errors via <code>gbiyanju ... gba</code>.</li>
+                <li><strong>Engineering:</strong> Implement a retry wrapper with exponential backoff using <code>Osa.sun_ms</code> / <code>Oyeku.sun_ms</code>.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch24-concurrency-osa.html">← 24. Concurrency: Osa actors and channels</a>
                 <a href="ch26-metaprogramming.html">26. Metaprogramming (rescoped) →</a>

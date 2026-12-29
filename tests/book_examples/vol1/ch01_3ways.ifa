@@ -1,0 +1,26 @@
+# expect: proc=8
+# expect: func=8
+# expect: proto=8
+# Book: Vol I, Ch 1 — summing positive numbers procedurally, functionally, and via a map contract.
+ayanmo nums = [1, -2, 3, 4];
+
+// 1. Procedural
+ayanmo proc_sum = 0;
+fun n ninu nums {
+    ti (n > 0) { proc_sum = proc_sum + n; }
+}
+
+// 2. Functional
+ayanmo func_sum = Obara.apapo(Ogunda.yan(nums, ese(n) { pada n > 0; }));
+
+// 3. Protocol-style map contract
+ayanmo scorer = {
+    "score": ese(list) {
+        pada Obara.apapo(Ogunda.yan(list, ese(n) { pada n > 0; }));
+    }
+};
+ayanmo run_score = scorer["score"];
+
+Irosu.fo("proc=" + proc_sum);
+Irosu.fo("func=" + func_sum);
+Irosu.fo("proto=" + run_score(nums));

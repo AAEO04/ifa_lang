@@ -62,9 +62,9 @@ ese read_log(path) {
 
     nigba (i < Ika.gigun(content)) {
         ti (Ika.ge(content, i, i + 1) == "\n") {
-            ayanmo count = count + 1;
+            count = count + 1;
         }
-        ayanmo i = i + 1;
+        i = i + 1;
     }
 
     Irosu.fo("File: " + path);

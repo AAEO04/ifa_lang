@@ -126,6 +126,56 @@ loop-defer
 loop-defer</code>
             </div>
 
+            <h2 class="section-header">19.3 Resource &amp; epoch lifecycle</h2>
+            <pre><code>Function / Loop / ebo scope entered
+   │
+   ├─► gbe { A } pushed  ──► gbe { B } pushed
+   ├─► ebo "req" { ... } allocates epoch-scoped slots
+   │       └─ exits "req" ─► reclaims epoch slots
+   │
+   └─► Scope exits (normal / pada / da / tesiwaju)
+           └─ runs B, then A (strict LIFO order)</code></pre>
+            <p>Values created without <code>alloc</code> are managed by <code>IfaVM</code>'s <code>Opon</code> heap
+                (<code>Arc</code> / thread-local <code>IfaGc</code> with Bacon-Rajan cycle collection), while
+                <code>Oyeku.gbale()</code> triggers collection explicitly. Note that <code>gbe</code> runs
+                unconditionally on scope exit (there is no failure-only <code>errdefer</code>); use
+                <code>gbiyanju ... gba ... nipari</code> when cleanup depends on exception unwinding.</p>
+
+            <h2 class="section-header">19.4 Nested <code>ebo</code> scopes &amp; memory exhaustion</h2>
+            <p>When <code>ebo</code> scopes are nested, exiting the inner block reclaims its epoch slots before the outer block continues. Exceeding an <code>#opon</code> ceiling halts execution cleanly with a memory-budget error rather than corrupting memory.</p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch19_nested_ebo.ifa</span></div>
+                <pre><code># expect: inner=20
+# expect: outer=10
+ebo "outer" {
+    ayanmo a = 10;
+    ebo "inner" {
+        ayanmo b = 20;
+        Irosu.fo("inner=" + b);
+    }
+    Irosu.fo("outer=" + a);
+}</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch19_nested_ebo.ifa
+inner=20
+outer=10</code>
+            </div>
+
+            <h2 class="section-header">19.5 Troubleshooting memory &amp; cleanup</h2>
+            <ul>
+                <li><strong><code>Opon</code> memory limit hit:</strong> Raise the ceiling from <code>#opon kekere;</code> to <code>#opon arinrin;</code> or <code>#opon nla;</code>, or move large temporary allocations inside an <code>ebo</code> scope.</li>
+                <li><strong>Cleanup order surprises:</strong> Multiple <code>gbe</code> blocks in the same scope run in reverse (LIFO) registration order.</li>
+            </ul>
+
+            <h2 class="section-header">19.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain the difference between <code>ebo</code> epoch reclamation, <code>gbe</code> (<code>defer</code>) blocks, and <code>Oyeku.gbale()</code>.</li>
+                <li><strong>Application:</strong> Write a function with three nested <code>gbe</code> blocks and an early <code>pada</code> to verify LIFO cleanup order.</li>
+                <li><strong>Engineering:</strong> Create two mutually referencing maps/lists in a loop and call <code>Oyeku.gbale()</code> inside a bounded <code>#opon kekere;</code> program.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch18-error-handling.html">← 18. Error handling: Ire, Ibi and Iwa Pele</a>
                 <a href="ch20-pointers-and-ailewu.html">20. Pointers and ailewu regions →</a>

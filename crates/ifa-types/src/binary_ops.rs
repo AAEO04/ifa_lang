@@ -46,6 +46,17 @@ pub fn binary_op_result_type(
 
         Lt | LtEq | Gt | GtEq => check_numeric(lhs, rhs).map(|_| Bool),
 
+        BitAnd | BitOr | BitXor => match (lhs, rhs) {
+            (Bool, Bool) => Some(Bool),
+            (Any, _) | (_, Any) => Some(Any),
+            _ => check_integral(lhs, rhs),
+        },
+
+        Shl | Shr => match (lhs, rhs) {
+            (Any, _) | (_, Any) => Some(Any),
+            _ => check_integral(lhs, rhs),
+        },
+
         And | Or | NullCoalesce => {
             if *lhs == Any || *rhs == Any {
                 Some(Any)
@@ -103,6 +114,13 @@ fn check_numeric(lhs: &TypeHint, rhs: &TypeHint) -> Option<TypeHint> {
         (F64, Float) => Some(Float),
 
         _ => None,
+    }
+}
+
+fn check_integral(lhs: &TypeHint, rhs: &TypeHint) -> Option<TypeHint> {
+    match check_numeric(lhs, rhs)? {
+        TypeHint::Float | TypeHint::F32 | TypeHint::F64 => None,
+        ty => Some(ty),
     }
 }
 

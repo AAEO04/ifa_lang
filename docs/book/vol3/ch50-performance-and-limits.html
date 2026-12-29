@@ -74,6 +74,47 @@ Irosu.fo("bounded");</code></pre>
             </ul>
             <p class="source">Sources: crates/ifa-types/src/value_union.rs; crates/ifa-vm/src/actor.rs</p>
 
+            <h2 class="section-header">50.4 Measuring &amp; Optimizing Honestly</h2>
+            <ul>
+                <li><strong>VM microbenchmarks:</strong> Run <code>cargo bench -p ifa-vm --bench opcode_dispatch</code> to measure raw instruction dispatch overhead separately from I/O.</li>
+                <li><strong>In-program timing:</strong> Use <code>Iwori.akoko_ms()</code> around realistic workloads and ignore cold-start parse/compile time when measuring steady-state VM loops.</li>
+                <li><strong>High-ROI speedups:</strong> Move tight numeric reductions into <code>Obara</code>/<code>Ogunda</code>/<code>Cpu</code> batch operations instead of scalar interpreted loops, and use <code>iranti</code> for pure repeated subproblems.</li>
+            </ul>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch50_loop_vs_obara.ifa</span></div>
+                <pre><code>ayanmo nums = [];
+ayanmo i = 1;
+nigba (i &lt;= 100) {
+    Ogunda.fi(nums, i);
+    i = i + 1;
+}
+
+ayanmo t0 = Iwori.akoko_ms();
+ayanmo s1 = 0;
+fun x ninu nums { s1 = s1 + x; }
+ayanmo t1 = Iwori.akoko_ms();
+
+ayanmo s2 = Obara.apapo(nums);
+ayanmo t2 = Iwori.akoko_ms();
+
+Irosu.fo("loop=" + s1);
+Irosu.fo("obara=" + s2);
+Okanran.beeni((t1 - t0) &gt;= 0 ati (t2 - t1) &gt;= 0, "non-negative elapsed ms");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>loop=5050
+obara=5050</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol3/ch50_loop_vs_obara.ifa</p>
+
+            <h2 class="section-header">50.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why boxed stack-VM dispatch and per-instruction fuel checks dominate tight numeric loops.</li>
+                <li><strong>Application:</strong> Run <code>ch50_ori_and_opon.ifa</code> and measure how changing <code>#ori</code> affects termination.</li>
+                <li><strong>Engineering:</strong> Compare a sequential <code>nigba</code> loop against <code>Obara</code> / <code>Cpu</code> offload on a 10,000-element list.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch49-interop-and-embedding.html">← 49. Interop &amp; Embedding</a>
                 <a href="../vol4/index.html">Volume IV →</a>

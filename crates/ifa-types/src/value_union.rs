@@ -102,6 +102,37 @@ pub enum IfaValue {
     Result(Box<ResultPayload>),
 }
 
+/// Three-class value model for Ifá-Lang:
+/// - `Copy`: inline primitives & control signals
+/// - `GcShared`: GC/Arc-managed heap objects
+/// - `Resource`: affine host handles (`ResourceToken`) governed by Ẹbọ scopes
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueClass {
+    Copy,
+    GcShared,
+    Resource,
+}
+
+impl IfaValue {
+    /// Classify this value under the 3-class value model (`Copy` / `GcShared` / `Resource`).
+    #[inline]
+    pub fn value_class(&self) -> ValueClass {
+        match self {
+            IfaValue::Null
+            | IfaValue::Bool(_)
+            | IfaValue::Int(_)
+            | IfaValue::Float(_)
+            | IfaValue::Ptr(_) => ValueClass::Copy,
+            #[cfg(feature = "vm")]
+            IfaValue::Return(_) | IfaValue::Break | IfaValue::Continue | IfaValue::Moved => {
+                ValueClass::Copy
+            }
+            IfaValue::Resource(_) => ValueClass::Resource,
+            _ => ValueClass::GcShared,
+        }
+    }
+}
+
 // ============================================================================
 // VM support types
 // ============================================================================

@@ -1,4 +1,6 @@
-use ifa_bytecode::{ErrorCode, OpCode, validate_bytecode};
+use ifa_bytecode::{
+    ErrorCode, OpCode, collect_odu_domain_mask, validate_bytecode, validate_bytecode_capabilities,
+};
 
 #[test]
 fn valid_empty_bytecode_passes() {
@@ -56,6 +58,24 @@ fn many_jumps_validate_fast() {
     }
     code.push(OpCode::Return as u8);
     assert_eq!(validate_bytecode(&code), Ok(()));
+}
+
+#[test]
+fn capability_verifier_tracks_and_enforces_odu_domains() {
+    // CallOdu: domain_id=12 (Otura/Network), method_idx=0, arity=1
+    let mut code = vec![OpCode::PushNull as u8, OpCode::CallOdu as u8, 12, 0, 0, 1];
+    code.push(OpCode::Return as u8);
+
+    let mask = collect_odu_domain_mask(&code).expect("valid bytecode");
+    assert_eq!(mask, 1u32 << 12);
+    assert_eq!(
+        validate_bytecode_capabilities(&code, 1u32 << 12),
+        Ok(1u32 << 12)
+    );
+    assert_eq!(
+        validate_bytecode_capabilities(&code, 1u32 << 4),
+        Err(ErrorCode::InvalidBytecode)
+    );
 }
 
 #[test]

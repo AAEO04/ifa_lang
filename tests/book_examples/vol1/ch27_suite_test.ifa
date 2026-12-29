@@ -1,0 +1,40 @@
+# expect: suite-ok
+# Book: Vol I, Ch 27 — unit, failure, permission-denial, cleanup, and regression tests.
+ese normalize_tag(raw) {
+    ayanmo clean = Ika.kekere(Ika.ge_trim(raw));
+    tenumo Ika.gigun(clean) > 0, "tag must not be empty";
+    pada clean;
+}
+
+// 1. Unit & regression test
+Okanran.dogba(normalize_tag("  IFA "), "ifa");
+
+// 2. Invalid input test
+ayanmo bad_caught = iro;
+gbiyanju {
+    normalize_tag("   ");
+} gba (_) {
+    bad_caught = otito;
+}
+Okanran.beeni(bad_caught, "blank tag must fail");
+
+// 3. Capability denial test (ifa test defaults to Stdio-only)
+ayanmo denied = iro;
+gbiyanju {
+    Odi.ka("Cargo.toml");
+} gba (_) {
+    denied = otito;
+}
+Okanran.beeni(denied, "Odi.ka must be denied without ReadFiles");
+
+// 4. Resource cleanup (gbe LIFO)
+ayanmo log = [];
+ese with_cleanup(out) {
+    gbe { Ogunda.fi(out, "close"); }
+    Ogunda.fi(out, "open");
+}
+with_cleanup(log);
+Okanran.dogba(log[0], "open");
+Okanran.dogba(log[1], "close");
+
+Irosu.fo("suite-ok");

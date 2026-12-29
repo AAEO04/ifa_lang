@@ -1,0 +1,15 @@
+# expect: job:1
+# expect: job:2
+# expect: pc-done
+# Book: Vol III, Ch 44 — producer-consumer actor receiving sequential jobs.
+ese worker(job) -> effects(Impure) {
+    Irosu.fo("job:" + job);
+}
+
+ayanmo w = Osa.egbe(worker);
+ayanmo j1 = "1";
+ayanmo j2 = "2";
+Osa.ran(w, yanda j1);
+Osa.ran(w, yanda j2);
+Osa.duro(Osa.sun(80));
+Irosu.fo("pc-done");

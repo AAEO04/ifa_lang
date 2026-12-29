@@ -1,0 +1,6 @@
+# expect-exit: 1
+# Book: Vol III, Ch 41 — Babalawo static rejection before bytecode generation.
+ese pure_helper() {
+    Irosu.fo("missing effect");
+}
+pure_helper();

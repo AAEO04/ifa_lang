@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>3. Installing Ifá-Lang — The Ifá-Lang Book</title>
-    <meta name="description" content="Installing the ifa CLI from source or release binaries, choosing feature profiles (minimal vs default), and verifying your installation.">
+    <meta name="description" content="System requirements, Windows/Linux/macOS source builds, full vs minimal feature profiles, PATH setup, upgrades, and troubleshooting for ifa.">
     <link rel="stylesheet" href="../../js/common.css">
     <style>
         .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
@@ -13,6 +13,10 @@
         .source { color: var(--text-dim); font-size: 0.75rem; }
         .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
         .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
     </style>
 </head>
 
@@ -29,26 +33,69 @@
         <div class="terminal-body">
             <header>
                 <h1>3. Installing Ifá-Lang</h1>
-                <p class="subtitle">Building the <code>ifa</code> CLI from source with Cargo, choosing <code>minimal</code> vs full features, and verifying your toolchain</p>
+                <p class="subtitle">System requirements, Windows/Linux/macOS source builds, <code>full</code> vs <code>minimal</code> profiles, PATH setup, and troubleshooting</p>
             </header>
 
-            <h2 class="section-header">3.1 Building from source</h2>
-            <p>The <code>ifa</code> binary is defined in <span class="source">crates/ifa-cli/Cargo.toml:9-11</span>.
-                With Rust installed, build either the full toolchain or the fast <code>minimal</code> profile (core
-                domains without network/GPU/database dependencies):</p>
-            <pre><code class="language-bash"># Full feature profile
+            <h2 class="section-header">3.1 System requirements &amp; Rust toolchain</h2>
+            <p>The <code>ifa</code> CLI binary is built from Rust (<span class="source">crates/ifa-cli/Cargo.toml:9-11</span>,
+                workspace edition 2024). Building from source requires:</p>
+            <ul>
+                <li><strong>Rust toolchain:</strong> Stable <code>rustup</code> / <code>cargo</code> supporting Rust 2024 edition.</li>
+                <li><strong>Native C toolchain (for <code>full</code> builds):</strong> Crates such as <code>ring</code> and <code>zstd-sys</code> compile C/assembly objects. Install MSVC Build Tools on Windows, <code>build-essential</code> / <code>gcc</code> on Linux, or Xcode Command Line Tools on macOS.</li>
+            </ul>
+
+            <h2 class="section-header">3.2 Building from source: <code>full</code> vs <code>minimal</code></h2>
+            <table class="field-table">
+                <tr><th>Profile</th><th>Command</th><th>Included crates / features</th></tr>
+                <tr><td><code>full</code> (default)</td><td><code>cargo build --release -p ifa-cli</code></td><td><code>ifa-std/full</code>, <code>sysinfo</code>, <code>parallel</code>, <code>gpu</code>, <code>ifa-infra/persistence</code>, crypto, network</td></tr>
+                <tr><td><code>minimal</code></td><td><code>cargo build --release -p ifa-cli --no-default-features --features minimal</code></td><td>Core VM, compiler, types, and standard domains without heavy native/GPU/database deps</td></tr>
+                <tr><td>Install to Cargo bin</td><td><code>cargo install --path crates/ifa-cli</code></td><td>Installs <code>ifa</code> directly into <code>~/.cargo/bin</code></td></tr>
+            </table>
+            <p class="source">Source: crates/ifa-cli/Cargo.toml:61-75</p>
+
+            <h2 class="section-header">3.3 Platform setup (Windows, Linux, macOS)</h2>
+            <p><strong>Windows (PowerShell):</strong> Run from an <em>x64 Native Tools Command Prompt</em> (or ensure MSVC <code>cl.exe</code> and <code>ml64.exe</code> are in <code>PATH</code>):</p>
+            <pre><code class="language-powershell">git clone https://github.com/ifa-lang/ifa_lang.git
+cd ifa_lang
 cargo build --release -p ifa-cli
+$env:PATH += ";$PWD\target\release"
+ifa version</code></pre>
 
-# Minimal core profile (fast build)
-cargo build --release -p ifa-cli --no-default-features --features minimal</code></pre>
+            <p><strong>Linux / macOS:</strong></p>
+            <pre><code class="language-bash">git clone https://github.com/ifa-lang/ifa_lang.git
+cd ifa_lang
+cargo install --path crates/ifa-cli
+export PATH="$HOME/.cargo/bin:$PATH"
+ifa version</code></pre>
 
-            <h2 class="section-header">3.2 Verifying the installation</h2>
-            <p>Check the CLI version and run a quick check on any <code>.ifa</code> file:</p>
-            <pre><code class="language-bash">ifa --version
-ifa check hello.ifa
-ifa run hello.ifa</code></pre>
-            <p>For platform installers and GUI setup options, see also
-                <a href="../../getting-started/install.html">Getting Started: Install</a>.</p>
+            <h2 class="section-header">3.4 Verifying, upgrading, and uninstalling</h2>
+            <pre><code class="language-bash"># Verify CLI version and smoke-test a file
+ifa version
+ifa check tests/book_examples/vol1/ch05_hello_world.ifa
+ifa run tests/book_examples/vol1/ch05_hello_world.ifa
+
+# Upgrade an existing install in place
+ifa self-update
+
+# Remove Cargo-installed binary or clean build artifacts
+cargo uninstall ifa-cli
+cargo clean</code></pre>
+            <p class="source">Sources: crates/ifa-cli/src/main.rs (version, self-update); crates/ifa-installer-core</p>
+
+            <h2 class="section-header">3.5 Troubleshooting installation errors</h2>
+            <ul>
+                <li><strong><code>failed to find tool "cl.exe"</code> or <code>"ml64.exe"</code> (Windows):</strong> Install Visual Studio Build Tools ("Desktop development with C++") and run Cargo from the x64 Native Tools shell, or build the <code>minimal</code> profile.</li>
+                <li><strong><code>linker `cc` not found</code> (Linux):</strong> Install your distro's C compiler package (e.g., <code>sudo apt install build-essential</code>).</li>
+                <li><strong><code>ifa: command not found</code>:</strong> Add <code>$HOME/.cargo/bin</code> (or <code>target/release</code>) to <code>PATH</code> and open a new terminal session.</li>
+                <li><strong>Offline or restricted-network builds:</strong> Pre-populate Cargo's cache on a connected machine with <code>cargo fetch --locked</code>, then build with <code>cargo build --release -p ifa-cli --offline</code>.</li>
+            </ul>
+
+            <h2 class="section-header">3.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Compare the <code>full</code> and <code>minimal</code> feature sets in <code>crates/ifa-cli/Cargo.toml</code> and list two capabilities omitted from <code>minimal</code>.</li>
+                <li><strong>Application:</strong> Build <code>ifa</code> (using either profile), add it to <code>PATH</code>, and verify <code>ifa version</code> and <code>ifa check</code> on a sample file.</li>
+                <li><strong>Engineering:</strong> Cache dependencies with <code>cargo fetch --locked</code> and verify an <code>--offline</code> build succeeds.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch02-programming-models.html">← 2. Programming models</a>
@@ -56,7 +103,7 @@ ifa run hello.ifa</code></pre>
             </div>
 
             <footer class="book-meta">
-                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · updated 2026-12-25</p>
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · updated 2026-12-28</p>
             </footer>
         </div>
     </div>

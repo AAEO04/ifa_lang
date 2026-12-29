@@ -120,6 +120,27 @@ pub(crate) fn fold_expression(expr: &Expression) -> Expression {
                     ExprKind::Bool(l >= r)
                 }
 
+                // Bitwise
+                (ExprKind::Int(l), BinaryOperator::BitAnd, ExprKind::Int(r)) => {
+                    ExprKind::Int(l & r)
+                }
+                (ExprKind::Int(l), BinaryOperator::BitOr, ExprKind::Int(r)) => {
+                    ExprKind::Int(l | r)
+                }
+                (ExprKind::Int(l), BinaryOperator::BitXor, ExprKind::Int(r)) => {
+                    ExprKind::Int(l ^ r)
+                }
+                (ExprKind::Int(l), BinaryOperator::Shl, ExprKind::Int(r))
+                    if (0..64).contains(&r) =>
+                {
+                    ExprKind::Int(l.wrapping_shl(r as u32))
+                }
+                (ExprKind::Int(l), BinaryOperator::Shr, ExprKind::Int(r))
+                    if (0..64).contains(&r) =>
+                {
+                    ExprKind::Int(l.wrapping_shr(r as u32))
+                }
+
                 // Logical
                 (ExprKind::Bool(l), BinaryOperator::And, ExprKind::Bool(r)) => {
                     ExprKind::Bool(l && r)

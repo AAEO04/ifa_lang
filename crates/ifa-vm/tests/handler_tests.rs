@@ -31,12 +31,12 @@ fn run_and_get(code: &str, var: &str) -> Result<IfaValue, String> {
 }
 
 // =============================================================================
-// Cpu (Parallelism) Handler Tests
+// Ọ̀bàrà (Parallel CPU) Handler Tests
 // =============================================================================
 
 #[test]
 fn test_cpu_threads() {
-    let result = run_and_get("ayanmo t = Cpu.threads();", "t").unwrap();
+    let result = run_and_get("ayanmo t = Obara.threads();", "t").unwrap();
     if let IfaValue::Int(n) = result {
         assert!(n >= 1, "Should have at least 1 thread");
     } else {
@@ -47,9 +47,9 @@ fn test_cpu_threads() {
 #[test]
 fn test_cpu_sum() {
     let code = r#"
-ayanmo view = Cpu.alloc_buffer(5);
-Cpu.write_buffer(view, [1, 2, 3, 4, 5]);
-ayanmo s = Cpu.par_reduce(view, "sum");
+ayanmo view = Obara.alloc_buffer(5);
+Obara.write_buffer(view, [1, 2, 3, 4, 5]);
+ayanmo s = Obara.par_reduce(view, "sum");
 "#;
     let result = run_and_get(code, "s").unwrap();
     if let IfaValue::Float(f) = result {
@@ -62,9 +62,9 @@ ayanmo s = Cpu.par_reduce(view, "sum");
 #[test]
 fn test_cpu_product() {
     let code = r#"
-ayanmo view = Cpu.alloc_buffer(3);
-Cpu.write_buffer(view, [2, 3, 4]);
-ayanmo p = Cpu.par_reduce(view, "product");
+ayanmo view = Obara.alloc_buffer(3);
+Obara.write_buffer(view, [2, 3, 4]);
+ayanmo p = Obara.par_reduce(view, "product");
 "#;
     let result = run_and_get(code, "p").unwrap();
     if let IfaValue::Float(f) = result {
@@ -77,9 +77,9 @@ ayanmo p = Cpu.par_reduce(view, "product");
 #[test]
 fn test_cpu_min() {
     let code = r#"
-ayanmo view = Cpu.alloc_buffer(5);
-Cpu.write_buffer(view, [5, 2, 8, 1, 9]);
-ayanmo m = Cpu.par_reduce(view, "min");
+ayanmo view = Obara.alloc_buffer(5);
+Obara.write_buffer(view, [5, 2, 8, 1, 9]);
+ayanmo m = Obara.par_reduce(view, "min");
 "#;
     let result = run_and_get(code, "m").unwrap();
     if let IfaValue::Float(f) = result {
@@ -92,9 +92,9 @@ ayanmo m = Cpu.par_reduce(view, "min");
 #[test]
 fn test_cpu_max() {
     let code = r#"
-ayanmo view = Cpu.alloc_buffer(5);
-Cpu.write_buffer(view, [5, 2, 8, 1, 9]);
-ayanmo m = Cpu.par_reduce(view, "max");
+ayanmo view = Obara.alloc_buffer(5);
+Obara.write_buffer(view, [5, 2, 8, 1, 9]);
+ayanmo m = Obara.par_reduce(view, "max");
 "#;
     let result = run_and_get(code, "m").unwrap();
     if let IfaValue::Float(f) = result {

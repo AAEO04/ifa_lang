@@ -138,6 +138,22 @@ composed=21
 all_pos=true</code>
             </div>
 
+            <h2 class="section-header">17.3 Immutable transforms vs. imperative loops</h2>
+            <p>Instead of mutating an accumulator list in place, transform state with <code>Ogunda.yi_pada</code> (<code>map</code>), <code>Ogunda.yan</code> (<code>filter</code>), and <code>Ogunda.seku</code> (<code>fold</code>). Reserve imperative loops for hot inner numeric paths or when early <code>da</code> (<code>break</code>) exits simplify control flow.</p>
+
+            <h2 class="section-header">17.4 Troubleshooting functional patterns</h2>
+            <ul>
+                <li><strong>Using <code>iranti</code> on impure functions:</strong> Memoization caches results by argument key; never memoize functions that depend on I/O, time, or mutable external state.</li>
+                <li><strong>Deep recursion limits:</strong> For very large inputs, prefer iterative <code>fun ... ninu</code> loops or <code>Ogunda.seku</code> (<code>fold</code>) over deep recursion.</li>
+            </ul>
+
+            <h2 class="section-header">17.5 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain referential transparency and why Babalawo enforces effect boundaries on pure functions.</li>
+                <li><strong>Application:</strong> Implement a memoized Fibonacci function using <code>iranti</code> and verify repeated calls return identical results.</li>
+                <li><strong>Engineering:</strong> Refactor an imperative loop-and-accumulator function into a pure <code>yi_pada</code> / <code>yan</code> / <code>seku</code> pipeline.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch16-protocol-oriented-design.html">← 16. Protocol-Oriented Design</a>
                 <a href="ch18-error-handling.html">18. Error handling: Ire, Ibi and Iwa Pele →</a>

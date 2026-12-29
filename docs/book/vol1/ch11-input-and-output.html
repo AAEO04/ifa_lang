@@ -166,6 +166,22 @@ Name: Age: Hello, Ada!
 Next year: 21</code>
             </div>
 
+            <h2 class="section-header">11.5 Buffering, flushing &amp; input validation</h2>
+            <p>Use <code>Irosu.san()</code> (<code>flush</code>) after <code>Irosu.so()</code> prompts when stdout is line-buffered. When reading piped input, check for empty/<code>ofo</code> values on EOF and validate ranges with <code>tenumo</code> or <code>Ire</code>/<code>Ibi</code> before parsing.</p>
+
+            <h2 class="section-header">11.6 Troubleshooting I/O</h2>
+            <ul>
+                <li><strong><code>gbo_nomba</code> / <code>read_int</code> fails on non-numeric input:</strong> Validate or handle non-digit input when reading from stdin, and remember piped stdin ends cleanly on EOF.</li>
+                <li><strong>Mixing stdout and stderr:</strong> Send diagnostics/errors to <code>Irosu.fo_asise</code> (<code>stderr</code>) so scripts piping stdout remain clean.</li>
+            </ul>
+
+            <h2 class="section-header">11.7 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why structured JSON logs should go to stderr or a dedicated log stream rather than mixing with program stdout.</li>
+                <li><strong>Application:</strong> Write a small CLI filter reading a line via <code>Irosu.ka</code> / <code>Irosu.read</code> and emitting formatted output.</li>
+                <li><strong>Engineering:</strong> Build an interactive calculator using <code>Irosu.gbo_nomba</code> that rejects division by zero on stderr.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch10-operators-and-expressions.html">← 10. Operators and expressions</a>
                 <a href="ch12-control-flow-and-matching.html">12. Control flow and pattern matching →</a>

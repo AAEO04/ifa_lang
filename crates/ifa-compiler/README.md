@@ -16,6 +16,7 @@ The compiler handles multiple build targets through a single, consistent pipelin
 *   **Script Mode**: Compiles a single `.ifa` file into a transient bytecode block.
 *   **Bundle Mode**: Bundles an entire project (via `ifa.toml`) into a single, portable `.ifab` binary.
 *   **REPL Mode**: Hot-compiles single statements into a "Warm" VM session.
+*   **Embedded Mode**: Emits `EmbeddedOpCode` (45 variants) for `ifa-embedded` targets — a separate path from the hosted 106-opcode `OpCode` set.
 
 ### 2. Constant Evaluation Integration
 The compiler works hand-in-hand with **ifa-babalawo**. Before generating opcodes, it asks Babalawo to "Consult the Nuts" (Constant Folding). 
@@ -45,4 +46,14 @@ ifa bytecode path/to/main.ifa -o output.ifab
 ```
 
 ## Performance Note
-The compiler is designed to scale with your hardware. It uses the **ifa-infra** parallelism primitives to compile multiple modules simultaneously, ensuring that even large-scale projects build in milliseconds.
+The compiler is a single-pass emitter over the AST: it walks the tree once, asks Babalawo to fold constants, and pushes opcodes straight into a `Bytecode` buffer. It does not depend on `ifa-infra` or rayon.
+
+## Known Limitation: `struct`
+
+`struct` declarations parse (`grammar.pest:130-131`) and pass Babalawo analysis, but the hosted compiler **emits nothing for them**:
+
+```rust
+Statement::StructDef { .. } => {}   // crates/ifa-compiler/src/lib.rs:985
+```
+
+A `struct` therefore behaves like an unused variable at runtime. Only the *embedded* compiler (`embedded.rs:91-102`) handles it. There is no `.ifa` fixture using `struct` yet — treat it as experimental.

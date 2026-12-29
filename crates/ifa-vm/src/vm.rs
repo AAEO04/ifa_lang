@@ -264,6 +264,10 @@ pub struct IfaVM {
     /// In-memory `Opon` / `Ọ̀yẹ̀kú` state checkpoints keyed by name
     #[serde(skip)]
     pub checkpoints: std::collections::HashMap<String, Vec<u8>>,
+
+    /// Optional Phase-0 Odù domain allowlist bitmask (`1 << domain_id`) enforced by `ifa-bytecode`
+    #[serde(skip)]
+    pub allowed_domain_mask: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -299,6 +303,13 @@ pub struct ExecutionContext {
 pub struct GlobalState {
     pub names: Vec<String>,
     pub values: Vec<Option<IfaValue>>,
+}
+
+impl Drop for IfaVM {
+    fn drop(&mut self) {
+        let actor_id = ifa_types::registry::get_current_actor_id().unwrap_or(0);
+        let _ = self.resource_registry.close_all_for_actor(Some(actor_id));
+    }
 }
 
 impl IfaVM {
@@ -487,6 +498,7 @@ impl IfaVM {
             memo_cache: std::collections::HashMap::new(),
             executed_lines: None,
             checkpoints: std::collections::HashMap::new(),
+            allowed_domain_mask: None,
         };
 
         // Register standard enum `RoundingMode`
@@ -507,6 +519,17 @@ impl IfaVM {
     pub fn with_registry(mut self, registry: Box<dyn OduRegistry>) -> Self {
         self.registry = Some(RegistryArc::from(registry));
         self
+    }
+
+    /// Restrict bytecode execution to the Odù domains enabled in `allowed_domain_mask` (`1 << domain_id`).
+    pub fn with_allowed_domains(mut self, allowed_domain_mask: u32) -> Self {
+        self.allowed_domain_mask = Some(allowed_domain_mask);
+        self
+    }
+
+    /// Set or update the Phase-0 Odù domain allowlist bitmask (`1 << domain_id`).
+    pub fn set_allowed_domains(&mut self, allowed_domain_mask: u32) {
+        self.allowed_domain_mask = Some(allowed_domain_mask);
     }
 
     /// Create a VM configured for sandboxed execution with a fixed fuel budget.
@@ -575,6 +598,7 @@ impl IfaVM {
             memo_cache: std::collections::HashMap::new(),
             executed_lines: None,
             checkpoints: std::collections::HashMap::new(),
+            allowed_domain_mask: None,
         };
 
         // Register standard enum `RoundingMode`
@@ -741,13 +765,33 @@ impl IfaVM {
         Ok(())
     }
 
+    /// Promote any `IfaValue::Resource` tokens reachable from `val` into `target_scope`
+    /// so returned handles survive an unwinding Ẹbọ epoch.
+    fn promote_returned_resources(val: &IfaValue, target_scope: u64, registry: &ResourceRegistry) {
+        match val {
+            IfaValue::Resource(tok) => {
+                let _ = registry.move_to_scope(**tok, target_scope);
+            }
+            IfaValue::List(items) => {
+                for item in items.borrow().iter() {
+                    Self::promote_returned_resources(item, target_scope, registry);
+                }
+            }
+            IfaValue::Map(map) => {
+                for v in map.borrow().values() {
+                    Self::promote_returned_resources(v, target_scope, registry);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Sync thread-local reactive cleanup target with the current task's innermost epoch.
     fn sync_active_epoch_cleanups(&self) {
-        let cleanups = self
-            .ctx
-            .epoch_stack
-            .last()
-            .and_then(|id| self.opon.get_epoch(*id).map(|e| e.cleanups.clone()));
+        let active_epoch = self.ctx.epoch_stack.last().copied();
+        ifa_types::registry::set_current_epoch_id(active_epoch.unwrap_or(0) as u64);
+        let cleanups =
+            active_epoch.and_then(|id| self.opon.get_epoch(id).map(|e| e.cleanups.clone()));
         crate::idahun::ACTIVE_EPOCH_CLEANUPS.with(|cell| {
             *cell.borrow_mut() = cleanups;
         });
@@ -755,14 +799,21 @@ impl IfaVM {
 
     /// Unwind active Ẹbọ epochs for the current task down to `target_depth` (LIFO).
     fn unwind_epochs_to(&mut self, target_depth: usize) -> IfaResult<()> {
+        let mut first_err: Option<IfaError> = None;
         while self.ctx.epoch_stack.len() > target_depth {
             let epoch_id = self.ctx.epoch_stack.pop().unwrap();
-            self.opon
-                .end_epoch_id(epoch_id)
-                .map_err(|e| IfaError::Runtime(format!("Ẹbọ epoch error: {}", e)))?;
+            let _ = self.resource_registry.close_scope(epoch_id as u64);
+            if let Err(e) = self.opon.end_epoch_id(epoch_id)
+                && first_err.is_none()
+            {
+                first_err = Some(IfaError::Runtime(format!("Ẹbọ epoch error: {}", e)));
+            }
         }
         self.sync_active_epoch_cleanups();
-        Ok(())
+        match first_err {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
     }
 
     /// Pop value from stack
@@ -910,6 +961,18 @@ impl IfaVM {
                         .into(),
                 ));
             }
+        }
+
+        // Phase 0c: If an explicit Odù domain allowlist is configured, reject disallowed
+        // CallOdu / CallOduFast instructions before executing any bytecode.
+        if let Some(allowed_mask) = self.allowed_domain_mask {
+            ifa_bytecode::validate_bytecode_capabilities(&bytecode.code, allowed_mask).map_err(
+                |_| {
+                    IfaError::PermissionDenied(
+                        "bytecode invokes an Odù domain outside allowed_domain_mask".into(),
+                    )
+                },
+            )?;
         }
 
         self.set_current_file_from_source(&bytecode.source_name);
@@ -2906,6 +2969,7 @@ impl IfaVM {
                     self.ctx.epoch_stack.pop().ok_or_else(|| {
                         IfaError::Runtime("Ẹbọ epoch error: no active epoch".into())
                     })?;
+                let _ = self.resource_registry.close_scope(epoch_id as u64);
                 self.opon
                     .end_epoch_id(epoch_id)
                     .map_err(|e| IfaError::Runtime(format!("Ẹbọ epoch error: {}", e)))?;
@@ -4365,6 +4429,12 @@ impl IfaVM {
         }
 
         if let Some(frame) = self.ctx.frames.pop() {
+            let target_scope = frame
+                .epoch_depth
+                .checked_sub(1)
+                .and_then(|idx| self.ctx.epoch_stack.get(idx).copied())
+                .unwrap_or(0) as u64;
+            Self::promote_returned_resources(&return_value, target_scope, &self.resource_registry);
             self.unwind_epochs_to(frame.epoch_depth)?;
             if let Some(memo_key) = frame.memo_key {
                 self.memo_cache.insert(memo_key, return_value.clone());
@@ -4379,6 +4449,7 @@ impl IfaVM {
             }
             self.ctx.ip = frame.return_addr;
         } else {
+            Self::promote_returned_resources(&return_value, 0, &self.resource_registry);
             self.unwind_epochs_to(0)?;
             self.ctx.stack.clear();
             self.push(return_value)?;

@@ -477,6 +477,19 @@ Program completed successfully</code>
                 a helper and is skipped. If a future release changes any output or exit code on this page, the book
                 build fails.</p>
 
+            <h2 class="section-header">6.10 Troubleshooting the tour</h2>
+            <ul>
+                <li><strong><code>Variable '...' used in its own initialization</code>:</strong> Do not re-declare an existing variable with <code>ayanmo</code> / <code>let</code> inside a loop; use <code>x = x + 1;</code>.</li>
+                <li><strong><code>Function is missing effect declaration Impure</code>:</strong> Any function calling <code>Irosu</code>, <code>Odi</code>, <code>Otura</code>, or <code>Osa</code> must declare <code>-&gt; effects(Impure)</code>.</li>
+            </ul>
+
+            <h2 class="section-header">6.11 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why Babalawo rejects an unannotated helper that calls <code>Irosu.fo</code>.</li>
+                <li><strong>Application:</strong> Modify the tour's tally program to filter out scores below a threshold using <code>Ogunda.yan</code>.</li>
+                <li><strong>Engineering:</strong> Add a file-logging step using <code>Odi.ko</code>, run it first without flags to observe Èṣù's denial, then re-run with <code>--allow-write</code>.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch05-hello-world.html">← 5. Your first program</a>
                 <a href="ch07-lexical-structure.html">7. Lexical structure and bilingual keywords →</a>

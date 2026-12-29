@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>39. Observable-Behavior &amp; Portability Contract — The Ifá-Lang Book</title>
+    <meta name="description" content="Normative runtime guarantees: IEEE-754 canonicalization, IndexMap ordering, evaluation order, FinallyResumption, and execution-tier boundaries.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs"><div class="breadcrumbs-container"><ul class="breadcrumb-list"></ul></div></div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch39-observable-behavior.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>39. Observable-Behavior &amp; Portability Contract</h1>
+                <p class="subtitle">Float canonicalization, deterministic maps, evaluation order, unwinding, and tier differences</p>
+            </header>
+
+            <h2 class="section-header">39.1 Deterministic Values &amp; Collections</h2>
+            <table class="field-table">
+                <tr><th>Area</th><th>Observable Contract</th><th>Source</th></tr>
+                <tr><td>Float hashing / witness</td><td><code>NaN</code> is canonicalized to <code>0x7ff8_0000_0000_0000</code> and <code>-0.0</code> to <code>0.0</code> inside <code>WitnessLog</code> hashing</td><td><code>crates/ifa-vm/src/witness.rs:13-55</code></td></tr>
+                <tr><td>Map iteration order</td><td><code>IfaValue::Map</code> and <code>IfaShared::Map</code> preserve insertion order via <code>IndexMap</code></td><td><code>crates/ifa-types/src/value_union.rs</code>; <code>witness.rs:29</code></td></tr>
+                <tr><td>Strings</td><td>UTF-8 <code>Box&lt;String&gt;</code> in thread-local VM; <code>Arc&lt;str&gt;</code> across <code>IfaShared</code></td><td><code>crates/ifa-types/src/value_union.rs</code></td></tr>
+                <tr><td>In-place list push</td><td><code>Ogunda.fi(list, val)</code> mutates <code>list</code> in place and returns <code>Null</code> (<code>ofo</code>)</td><td><code>crates/ifa-std/src/vm_registry.rs</code></td></tr>
+            </table>
+
+            <h2 class="section-header">39.2 Evaluation Order &amp; Exception Unwinding</h2>
+            <ul>
+                <li><strong>Short-circuiting:</strong> <code>&amp;&amp;</code> (<code>ati</code>/<code>and</code>) and <code>||</code> (<code>tabi</code>/<code>or</code>) evaluate left-to-right and return the deciding operand without evaluating the right-hand side.</li>
+                <li><strong>Pipelines (<code>|&gt;</code>):</strong> Desugared left-to-right at parse time by injecting the left expression as the first argument of the right call.</li>
+                <li><strong><code>FinallyResumption</code>:</strong> A <code>pada</code> (return) or <code>ta</code> (throw) inside <code>gbiyanju</code> records a typed <code>FinallyResumption</code> (<code>Return</code> or <code>Propagate</code>) while <code>nipari</code> (<code>finally</code>) runs, then resumes after <code>FinallyEnd</code>.</li>
+                <li><strong><code>defer</code> &amp; <code>ebo</code>:</strong> <code>defer</code> executes in strict LIFO order on scope exit (there is no failure-only <code>errdefer</code>); <code>ebo "name" { ... }</code> creates a scoped memory epoch.</li>
+                <li><strong>Phase-0 domain allowlist:</strong> <code>IfaVM::with_allowed_domains(mask)</code> enforces <code>ifa_bytecode::validate_bytecode_capabilities</code> before executing any instruction.</li>
+            </ul>
+            <p class="source">Sources: crates/ifa-vm/src/vm.rs:90-119, 949-958; crates/ifa-parser/src/grammar.pest</p>
+
+            <h2 class="section-header">39.3 Tier Portability Boundaries</h2>
+            <ul>
+                <li><strong>Canonical governed VM (<code>ifa run</code>, <code>ifa pack</code>):</strong> Enforces <code>Èṣù</code> capabilities, <code>taboo:</code> rules, <code>Opon</code> limits, and <code>WitnessLog</code>.</li>
+                <li><strong>Experimental AOT (<code>ifa build</code>):</strong> Transpiles to Rust and rejects <code>taboo:</code>, <code>Osa</code> actor/channel calls, and <code>defer</code> in <code>gbiyanju</code>; bypasses VM governance.</li>
+                <li><strong>Embedded (<code>IFAE</code> v2):</strong> Restricted to 32-bit scalars, fixed arrays, static records, Flash <code>Ikin</code> strings, and <code>EmbeddedGrant</code> MMIO windows.</li>
+            </ul>
+            <p class="source">Sources: AGENTS.md; crates/ifa-bytecode/src/embedded.rs:10-28</p>
+
+            <div class="chapter-nav">
+                <a href="ch38-binary-formats.html">← 38. Binary &amp; Wire Formats</a>
+                <a href="ch40-infra-and-hardware.html">40. ifa-infra &amp; Hardware Substrate Reference →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

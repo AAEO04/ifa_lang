@@ -84,7 +84,59 @@ Irosu.fo("report:" + out);</code></pre>
             </div>
             <p class="source">Fixture: tests/book_examples/vol4/ch58_cli_report.ifa</p>
 
-            <h2 class="section-header">58.3 Full Lifecycle: Design → Implement → Test → Debug → Package → Deploy</h2>
+            <h2 class="section-header">58.3 Project 3: Concurrent Actor Worker</h2>
+            <p>
+                Spawns an isolated <code>Osa.egbe</code> actor VM and transfers owned payloads across the boundary with
+                <code>yanda</code> (<a href="../vol3/ch44-actor-runtime.html">Chapter 44</a>):
+            </p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch58_actor_worker.ifa</span></div>
+                <pre><code>ese process_item(item) -&gt; effects(Impure) {
+    Irosu.fo("processed:" + item);
+}
+
+ayanmo w = Osa.egbe(process_item);
+ayanmo a = "alpha";
+ayanmo b = "beta";
+Osa.ran(w, yanda a);
+Osa.ran(w, yanda b);
+Osa.duro(Osa.sun(80));
+Irosu.fo("worker-done");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>processed:alpha
+processed:beta
+worker-done</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch58_actor_worker.ifa</p>
+
+            <h2 class="section-header">58.4 Project 4: Capability-Restricted &amp; Budgeted App</h2>
+            <p>
+                Combines <code>#opon kekere</code>, <code>#ori 10000</code>, and <code>taboo: Obara -&gt; Odi;</code>
+                so math/reporting logic cannot touch the filesystem:
+            </p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch58_governed_budget.ifa</span></div>
+                <pre><code>#opon kekere;
+#ori 10000;
+taboo: Obara -&gt; Odi;
+
+ese compute_summary(nums) {
+    tenumo Ogunda.iwon(nums) &gt; 0, "nums cannot be empty";
+    ayanmo total = Obara.apapo(nums);
+    pada Ika.yi_si_json({ "ok": otito, "total": total });
+}
+
+Irosu.fo("governed:" + compute_summary([10, 20, 30]));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>governed:{"ok":true,"total":60.0}</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch58_governed_budget.ifa</p>
+
+            <h2 class="section-header">58.5 Full Lifecycle: Design → Implement → Test → Debug → Package → Deploy</h2>
             <pre><code># 1. Scaffold &amp; declare capability ceiling in ifa.toml
 ifa oja init report_cli
 
@@ -108,6 +160,19 @@ ifa pack-verify main.ifapack</code></pre>
                 <li><strong>Actor worker:</strong> Combine <a href="../vol3/ch44-actor-runtime.html">Chapter 44</a> (<code>Osa.egbe</code> + <code>yanda</code>) with <a href="ch52-testing.html">Chapter 52</a> (<code>Okanran</code> assertions).</li>
                 <li><strong>Release artifact:</strong> Package with <code>ifa pack --sign</code> and verify with <code>ifa pack-verify</code> (<a href="ch57-packaging-and-deployment.html">Chapter 57</a>).</li>
             </ul>
+
+            <h2 class="section-header">58.4 Troubleshooting end-to-end builds</h2>
+            <ul>
+                <li><strong>Works in <code>ifa oja run</code>, fails in <code>ifa run</code>:</strong> <code>ifa run</code> intersects CLI <code>--allow-*</code> flags with <code>ifa.toml</code>; pass the required flags explicitly.</li>
+                <li><strong>Assertion failure in <code>build_report</code>:</strong> Check that JSON input is non-empty before <code>tenumo Ogunda.iwon(items) &gt; 0</code>.</li>
+            </ul>
+
+            <h2 class="section-header">58.5 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain how <code>ifa check</code>, <code>ifa test</code>, <code>ifa witness-diff</code>, and <code>ifa pack --sign</code> complement each other in a release pipeline.</li>
+                <li><strong>Application:</strong> Extend <code>ch58_cli_report.ifa</code> to also compute the minimum and maximum values in the JSON array.</li>
+                <li><strong>Engineering:</strong> Build, test, witness-record, and sign-package a multi-file CLI tool following the 58.3 lifecycle.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch57-packaging-and-deployment.html">← 57. Packaging &amp; Deployment</a>

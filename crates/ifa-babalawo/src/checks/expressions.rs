@@ -684,6 +684,11 @@ fn check_expression_inner(
                 }
             }
 
+            if let Some(callee_effects) = ctx.fn_effects.get(name).cloned() {
+                ctx.effect_checker
+                    .check_call(&callee_effects, file, span.line, span.column);
+            }
+
             for arg in args {
                 check_expression(arg, ctx, baba, file, span);
             }

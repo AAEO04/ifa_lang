@@ -1,0 +1,18 @@
+# expect: caught-error
+# expect: failure-tests-ok
+# Book: Vol I, Ch 27 — testing failure paths and tenumo preconditions with gbiyanju/gba.
+ese parse_positive(n) {
+    tenumo n > 0, "must be positive";
+    pada n;
+}
+
+ayanmo caught = iro;
+gbiyanju {
+    parse_positive(-3);
+} gba (_) {
+    caught = otito;
+    Irosu.fo("caught-error");
+}
+
+Okanran.beeni(caught, "expected parse_positive(-3) to fail");
+Irosu.fo("failure-tests-ok");

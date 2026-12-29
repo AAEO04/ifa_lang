@@ -41,7 +41,7 @@ function detectLanguage(block, codeEl) {
 
 function looksLikeShellSnippet(text) {
     const firstLine = (text || '').trim().split(/\r?\n/, 1)[0]?.trim() || '';
-    return /^(?:\$\s+|#\s*expect:|ifa\s+(?:run|check|fmt|test|build|pack|oja|babalawo|lsp|repl|disasm|doc|deploy)|cargo\s+|git\s+|npm\s+|pnpm\s+|wasm-pack\s+)/.test(firstLine);
+    return /^(?:\$\s+|ifa\s+(?:run|check|fmt|test|build|pack|oja|babalawo|lsp|repl|disasm|doc|deploy)|cargo\s+|git\s+|npm\s+|pnpm\s+|wasm-pack\s+)/.test(firstLine);
 }
 
 function isNativeOnly(block, codeEl) {

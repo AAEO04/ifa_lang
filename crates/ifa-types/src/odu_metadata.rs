@@ -2,6 +2,14 @@ use crate::domain::OduDomain;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceMode {
+    Value,
+    Produce,
+    Use,
+    Consume,
+}
+
 #[derive(Debug, Clone)]
 pub struct OduMethodInfo {
     pub domain: OduDomain,
@@ -9,6 +17,17 @@ pub struct OduMethodInfo {
     pub yoruba: &'static str,
     pub english: &'static str,
     pub aliases: &'static [&'static str],
+}
+
+impl OduMethodInfo {
+    /// Return the Babaláwo resource-lifecycle role (`Value`, `Produce`, `Use`, `Consume`).
+    #[inline]
+    pub const fn resource_mode(&self) -> ResourceMode {
+        match self.domain.dispatch_id() {
+            Some(domain_id) => method_resource_mode_by_id(domain_id, self.method_id & 0x00FF),
+            None => ResourceMode::Value,
+        }
+    }
 }
 
 /// Per-domain 16-bit effect-class bitmask constants for `OduGrid` L1 gating.
@@ -95,6 +114,20 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 yoruba: "igba",
                 english: "uptime",
                 aliases: &["igba", "uptime"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Ogbe,
+                method_id: 0x000A,
+                yoruba: "eto",
+                english: "os",
+                aliases: &["eto", "os"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Ogbe,
+                method_id: 0x000B,
+                yoruba: "apere",
+                english: "arch",
+                aliases: &["apere", "arch"],
             },
         ],
     ),
@@ -355,6 +388,13 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 yoruba: "kv_di",
                 english: "kv_compact",
                 aliases: &["kv_di", "kv_compact"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Odi,
+                method_id: 0x0318,
+                yoruba: "ka_sinu",
+                english: "read_into",
+                aliases: &["ka_sinu", "read_into"],
             },
         ],
     ),
@@ -1588,6 +1628,41 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 english: "unicode_eq",
                 aliases: &["dogba_ami", "unicode_eq"],
             },
+            OduMethodInfo {
+                domain: OduDomain::Ika,
+                method_id: 0x0A27,
+                yoruba: "wa_html_attr",
+                english: "html_attr",
+                aliases: &["wa_html_attr", "html_attr"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Ika,
+                method_id: 0x0A28,
+                yoruba: "apoti_baiti",
+                english: "buf",
+                aliases: &["apoti_baiti", "buf"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Ika,
+                method_id: 0x0A29,
+                yoruba: "iwon_apoti",
+                english: "buf_len",
+                aliases: &["iwon_apoti", "buf_len"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Ika,
+                method_id: 0x0A2A,
+                yoruba: "apoti_si_oro",
+                english: "buf_to_str",
+                aliases: &["apoti_si_oro", "buf_to_str"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Ika,
+                method_id: 0x0A2B,
+                yoruba: "pa_apoti_baiti",
+                english: "buf_close",
+                aliases: &["pa_apoti_baiti", "buf_close"],
+            },
         ],
     ),
     (
@@ -1807,6 +1882,27 @@ pub static ODU_METHODS: &[(OduDomain, &[OduMethodInfo])] = &[
                 yoruba: "gba_sile_ni_ifarabale",
                 english: "accept_async",
                 aliases: &["gba_sile_ni_ifarabale", "accept_async"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C12,
+                yoruba: "itumo_ona",
+                english: "resolve_url",
+                aliases: &["itumo_ona", "resolve_url"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C13,
+                yoruba: "si_san",
+                english: "open_stream",
+                aliases: &["si_san", "open_stream"],
+            },
+            OduMethodInfo {
+                domain: OduDomain::Otura,
+                method_id: 0x0C14,
+                yoruba: "ka_san_sinu",
+                english: "read_into",
+                aliases: &["ka_san_sinu", "read_into"],
             },
         ],
     ),
@@ -2240,6 +2336,7 @@ pub fn all_odu_domains_with_methods() -> &'static [(OduDomain, &'static [OduMeth
 /// Returns `0` for pure operations (no host authority needed).
 pub fn method_effect_mask_by_id(domain_id: u8, method_id: u16) -> u16 {
     use effect_bits::*;
+    let method_id = method_id & 0x00FF;
     match domain_id {
         // 0: Ogbe (system/args/env)
         0 => match method_id {
@@ -2288,7 +2385,7 @@ pub fn method_effect_mask_by_id(domain_id: u8, method_id: u16) -> u16 {
         // 12: Otura (networking)
         12 => match method_id {
             0x05 | 0x0a => NET_LISTEN | BLOCKING, // de / accept
-            0x0b | 0x0d => 0,                     // url_encode / check_host
+            0x0b | 0x0d | 0x12 => 0,              // url_encode / check_host / resolve_url
             _ => NET_OUT | BLOCKING,
         },
         // 13: Irete (crypto)
@@ -2300,6 +2397,27 @@ pub fn method_effect_mask_by_id(domain_id: u8, method_id: u16) -> u16 {
         // 16: Coop (Wasm FFI)
         16 => FFI,
         _ => 0,
+    }
+}
+
+/// Map `(domain_id, method_id)` to its Babaláwo resource-lifecycle role
+/// (`Value`, `Produce`, `Use`, or `Consume`).
+pub const fn method_resource_mode_by_id(domain_id: u8, method_id: u16) -> ResourceMode {
+    let low = method_id & 0x00FF;
+    match (domain_id, low) {
+        // Odi (files): si/open produces; ka/ko/ka_sinu use; pa/close consumes
+        (3, 0x04) => ResourceMode::Produce,
+        (3, 0x01) | (3, 0x02) | (3, 0x18) => ResourceMode::Use,
+        (3, 0x05) => ResourceMode::Consume,
+        // Ika (buffers): apoti_baiti/buf produces; iwon_apoti/apoti_si_oro use; pa_apoti_baiti/buf_close consumes
+        (10, 0x28) => ResourceMode::Produce,
+        (10, 0x29) | (10, 0x2A) => ResourceMode::Use,
+        (10, 0x2B) => ResourceMode::Consume,
+        // Otura (sockets & HTTP streams): de/soro/gba_sile/si_san produce; ka/ko/ka_san_sinu use; pa consumes
+        (12, 0x05) | (12, 0x06) | (12, 0x0A) | (12, 0x13) => ResourceMode::Produce,
+        (12, 0x07) | (12, 0x08) | (12, 0x14) => ResourceMode::Use,
+        (12, 0x09) => ResourceMode::Consume,
+        _ => ResourceMode::Value,
     }
 }
 

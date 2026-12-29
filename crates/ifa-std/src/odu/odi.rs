@@ -21,6 +21,11 @@ pub struct Odi {
     esu: Esu,
 }
 
+/// Open OS file handle managed by `ResourceRegistry`
+pub struct FileResource {
+    pub file: std::sync::Mutex<File>,
+}
+
 impl_odu_domain!(Odi, "Òdí", "1001", "The Seal - Files/Database");
 
 impl Odi {
@@ -104,6 +109,51 @@ impl Odi {
     // =========================================================================
     // FILE OPERATIONS
     // =========================================================================
+
+    /// Open a file handle with explicit mode (`r`, `w`, `a`, `rw`)
+    pub fn open_file(&self, path: &str, mode: &str) -> IfaResult<File> {
+        let p = Path::new(path);
+        match mode {
+            "r" => {
+                let canonical = self.check_read(p)?;
+                OpenOptions::new()
+                    .read(true)
+                    .open(&canonical)
+                    .map_err(|e| IfaError::IoError(e.to_string()))
+            }
+            "w" => {
+                let canonical = self.check_write(p)?;
+                OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .truncate(true)
+                    .open(&canonical)
+                    .map_err(|e| IfaError::IoError(e.to_string()))
+            }
+            "a" => {
+                let canonical = self.check_write(p)?;
+                OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&canonical)
+                    .map_err(|e| IfaError::IoError(e.to_string()))
+            }
+            "rw" | "r+" => {
+                let _ = self.check_read(p)?;
+                let canonical = self.check_write(p)?;
+                OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .open(&canonical)
+                    .map_err(|e| IfaError::IoError(e.to_string()))
+            }
+            other => Err(IfaError::ArgumentError(format!(
+                "Odi.open: invalid mode '{other}' (expected r, w, a, or rw)"
+            ))),
+        }
+    }
 
     /// Read file contents (kà)
     pub fn ka(&self, path: &str) -> IfaResult<String> {
@@ -412,5 +462,34 @@ mod tests {
             Err(e) => panic!("Expected PermissionDenied, got {:?}", e),
             Ok(_) => panic!("Should have been denied!"),
         }
+    }
+
+    #[test]
+    fn test_open_file_modes_and_sandbox() {
+        use std::io::{Read, Write};
+        let dir = tempdir().unwrap();
+        let file_path = dir.path().join("handle.txt");
+        let path_str = file_path.to_str().unwrap();
+
+        let mut caps = CapabilitySet::default();
+        caps.grant(Ofun::ReadFiles {
+            root: dir.path().to_path_buf(),
+        });
+        caps.grant(Ofun::WriteFiles {
+            root: dir.path().to_path_buf(),
+        });
+        let odi = Odi::new(crate::Esu::new(caps));
+
+        {
+            let mut f = odi.open_file(path_str, "w").unwrap();
+            f.write_all(b"hello handle").unwrap();
+        }
+        {
+            let mut f = odi.open_file(path_str, "r").unwrap();
+            let mut buf = String::new();
+            f.read_to_string(&mut buf).unwrap();
+            assert_eq!(buf, "hello handle");
+        }
+        assert!(odi.open_file(path_str, "badmode").is_err());
     }
 }

@@ -67,6 +67,26 @@ CrossroadsHandler (SandboxConfig + Ofun) ──▶ Host</code></pre>
             </p>
             <p class="source">Source: crates/ifa-sandbox/src/omnibox.rs:76-90</p>
 
+            <h2 class="section-header">47.3 Isolation, Exhaustion &amp; Recovery</h2>
+            <ul>
+                <li><strong>Cross-instance isolation:</strong> Separate <code>OmniBoxInstance</code> handles own independent Wasmtime <code>Store</code> linear memories and <code>WasiP1Ctx</code> tables — guest A cannot read guest B's memory.</li>
+                <li><strong>Exhaustion &amp; traps:</strong> Running out of fuel or hitting the epoch deadline traps the guest call cleanly without terminating the host process.</li>
+                <li><strong>Failure recovery:</strong> On a trap or memory-limit failure, discard the poisoned <code>OmniBoxInstance</code> and instantiate a fresh one from the compiled module rather than reusing partially mutated guest state.</li>
+            </ul>
+
+            <h2 class="section-header">47.3 Troubleshooting containment</h2>
+            <ul>
+                <li><strong>Wasm StoreLimits trap:</strong> Increase the sandbox memory/fuel budget or reduce guest allocation size.</li>
+                <li><strong>Blocked host call:</strong> Grant only the minimal WASI/host capability needed for the contained workload.</li>
+            </ul>
+
+            <h2 class="section-header">47.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain how OmniBox containment differs from in-process <code>Èṣù</code> capability checks.</li>
+                <li><strong>Application:</strong> Run <code>ifa sandbox --help</code> and inspect the available memory and fuel limit options.</li>
+                <li><strong>Engineering:</strong> Design a capability profile for an untrusted plugin running inside Igbale containment.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch46-witness-and-replay.html">← 46. Witness Chains &amp; Replay</a>
                 <a href="ch48-execution-tiers.html">48. Execution Tiers →</a>

@@ -50,7 +50,7 @@
             </div>
 
             <p>
-                Sectioned verbatim from <code>crates/ifa-parser/src/grammar.pest</code> (440 lines).
+                Sectioned verbatim from <code>crates/ifa-parser/src/grammar.pest</code> (449 lines).
             </p>
             <div class="toc-pills"><a href="#if-lang-grammar-pest-format">IFÁ-LANG GRAMMAR - PEST FORMAT</a><a href="#statements">STATEMENTS</a><a href="#expressions">EXPRESSIONS</a><a href="#operators">OPERATORS</a><a href="#keywords-yoruba-english">KEYWORDS (Yoruba + English)</a><a href="#od-domain-names-the-16-principal">ODÙ DOMAIN NAMES (The 16 Principal)</a><a href="#terminals">TERMINALS</a></div>
             <h2 class="section-header" id="if-lang-grammar-pest-format">IFÁ-LANG GRAMMAR - PEST FORMAT</h2>
@@ -303,7 +303,11 @@ or_expr = { and_expr ~ (or_op ~ and_expr)* }
 and_expr = { not_expr ~ (and_op ~ not_expr)* }
 not_expr = { comparison }
 
-comparison = { arith_expr ~ (comp_op ~ arith_expr)* }
+comparison = { bit_or_expr ~ (comp_op ~ bit_or_expr)* }
+bit_or_expr = { bit_xor_expr ~ (bit_or_op ~ bit_xor_expr)* }
+bit_xor_expr = { bit_and_expr ~ (bit_xor_op ~ bit_and_expr)* }
+bit_and_expr = { shift_expr ~ (bit_and_op ~ shift_expr)* }
+shift_expr = { arith_expr ~ ((shl_op | shr_op) ~ arith_expr)* }
 arith_expr = { term ~ ((add_op | sub_op) ~ term)* }
 term = { pow_expr ~ ((mul_op | div_op | mod_op) ~ pow_expr)* }
 pow_expr = { factor ~ (pow_op ~ factor)* }
@@ -394,6 +398,11 @@ null_coalesce_op = { &quot;??&quot; }
 unary_op = { &quot;+&quot; | &quot;-&quot; | not_op | (&quot;&amp;&quot; ~ mut_keyword) | &quot;&amp;&quot; | &quot;*&quot; }
 
 comp_op = { &quot;==&quot; | &quot;!=&quot; | &quot;&lt;=&quot; | &quot;&gt;=&quot; | &quot;&lt;&quot; | &quot;&gt;&quot; }
+bit_or_op = @{ &quot;|&quot; ~ !(&quot;|&quot; | &quot;&gt;&quot;) }
+bit_xor_op = { &quot;^&quot; }
+bit_and_op = @{ &quot;&amp;&quot; ~ !&quot;&amp;&quot; }
+shl_op = { &quot;&lt;&lt;&quot; }
+shr_op = { &quot;&gt;&gt;&quot; }
 and_op = @{ &quot;&amp;&amp;&quot; | ((&quot;ati&quot; | &quot;and&quot;) ~ !ident_cont) }
 or_op = @{ &quot;||&quot; | ((&quot;tabi&quot; | &quot;or&quot;) ~ !ident_cont) }
 not_op = @{ &quot;!&quot; | ((&quot;kii&quot; | &quot;not&quot;) ~ !ident_cont) }

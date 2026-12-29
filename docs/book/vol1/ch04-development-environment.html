@@ -91,15 +91,15 @@ ok</code>
             <p>All flags below are defined in <code>crates/ifa-cli/src/main.rs</code> at the cited lines.</p>
             <table class="field-table">
                 <tr><th>Command</th><th>Flags</th><th>What it does</th><th>Source</th></tr>
-                <tr><td><code>ifa check</code></td><td><code>--target native|embedded</code>, <code>--effects</code></td><td>Parse + static analysis; <code>--effects</code> prints the inferred capability/effect manifest. On <code>embedded</code>, undeclared capabilities are errors (no runtime check on that tier).</td><td class="source">main.rs:334-348</td></tr>
-                <tr><td><code>ifa babalawo</code></td><td><code>--strict</code>, <code>--format minimal|compact|json|verbose</code>, <code>--fast</code>, <code>--taboo</code></td><td>Full linter/type checker; warnings become errors under <code>--strict</code>; <code>--fast</code> skips proverbs.</td><td class="source">main.rs:383-398</td></tr>
-                <tr><td><code>ifa test</code></td><td><code>--verbose</code>, <code>--coverage</code></td><td>Runs <code>*_test.ifa</code> / <code>test_*.ifa</code>; <code>--coverage</code> reports line coverage.</td><td class="source">main.rs:410-419</td></tr>
-                <tr><td><code>ifa fmt</code></td><td><code>--check</code>, <code>--unstable</code></td><td>Formats source; <code>--unstable</code> merely acknowledges the formatter is not release-stable (it runs with or without it). <span class="maturity experimental">experimental</span> — see §4.5.</td><td class="source">main.rs:362-371</td></tr>
-                <tr><td><code>ifa lsp</code></td><td>—</td><td>Language server on stdin/stdout.</td><td class="source">main.rs:374; lsp.rs</td></tr>
-                <tr><td><code>ifa repl</code></td><td>—</td><td>Interactive REPL (same VM as production runs).</td><td class="source">main.rs:377</td></tr>
-                <tr><td><code>ifa debug</code></td><td><code>--file</code></td><td>Debug Adapter Protocol server for editor debugging.</td><td class="source">main.rs:429-433; debug_adapter.rs:1-3</td></tr>
-                <tr><td><code>ifa doc</code></td><td><code>-o &lt;dir&gt;</code></td><td>Generates HTML docs from <code>.ifa</code> sources.</td><td class="source">main.rs:401-407</td></tr>
-                <tr><td><code>ifa disasm</code> / <code>ifa bytecode</code></td><td>—</td><td>Disassemble or compile to <code>.ifab</code>.</td><td class="source">main.rs:130,118</td></tr>
+                <tr><td><code>ifa check</code></td><td><code>--target native|embedded</code>, <code>--effects</code></td><td>Parse + static analysis; <code>--effects</code> prints the inferred capability/effect manifest. On <code>embedded</code>, undeclared capabilities are errors (no runtime check on that tier).</td><td class="source">main.rs:369-384</td></tr>
+                <tr><td><code>ifa babalawo</code></td><td><code>--strict</code>, <code>--format minimal|compact|json|verbose</code>, <code>--fast</code>, <code>--taboo</code></td><td>Full linter/type checker; warnings become errors under <code>--strict</code>; <code>--fast</code> skips proverbs.</td><td class="source">main.rs:418-444</td></tr>
+                <tr><td><code>ifa test</code></td><td><code>--verbose</code>, <code>--coverage</code></td><td>Runs <code>*_test.ifa</code> / <code>test_*.ifa</code>; <code>--coverage</code> reports line coverage.</td><td class="source">main.rs:445-463</td></tr>
+                <tr><td><code>ifa fmt</code></td><td><code>--check</code>, <code>--unstable</code></td><td>Formats source; <code>--unstable</code> merely acknowledges the formatter is not release-stable (it runs with or without it). <span class="maturity experimental">experimental</span> — see §4.5.</td><td class="source">main.rs:397-407</td></tr>
+                <tr><td><code>ifa lsp</code></td><td>—</td><td>Language server on stdin/stdout.</td><td class="source">main.rs:409; lsp.rs</td></tr>
+                <tr><td><code>ifa repl</code></td><td>—</td><td>Interactive REPL (same VM as production runs).</td><td class="source">main.rs:412</td></tr>
+                <tr><td><code>ifa debug</code></td><td><code>--file</code></td><td>Debug Adapter Protocol server for editor debugging.</td><td class="source">main.rs:464-468; debug_adapter.rs:1-3</td></tr>
+                <tr><td><code>ifa doc</code></td><td><code>-o &lt;dir&gt;</code></td><td>Generates HTML docs from <code>.ifa</code> sources.</td><td class="source">main.rs:436-443</td></tr>
+                <tr><td><code>ifa disasm</code> / <code>ifa bytecode</code></td><td>—</td><td>Disassemble or compile to <code>.ifab</code>.</td><td class="source">main.rs:130,121</td></tr>
             </table>
 
             <h2 class="section-header">4.3 Editors</h2>
@@ -196,7 +196,7 @@ ifa check app.ifa --effects       # also print the capability/effect manifest
 ifa check app.ifa --target embedded   # undeclared capability = build defect
 ifa babalawo app.ifa --strict --format json   # CI mode</code></pre>
             </div>
-            <p class="source">main.rs:334-348,383-398</p>
+            <p class="source">main.rs:369-384,418-444</p>
 
             <h2 class="section-header">4.7 Testing</h2>
             <p>
@@ -218,7 +218,7 @@ Irosu.fo(double(2));</code></pre>
             </div>
             <p class="source">Fixture: tests/book_examples/vol1/ch04_math_test.ifa — passes both
                 <code>ifa run</code> and <code>ifa test</code> ("1 tests passed"); discovery rules at
-                main.rs:410-419; harness: crates/ifa-cli/tests/conformance_tier1.rs:9-37</p>
+                main.rs:445-463; harness: crates/ifa-cli/tests/conformance_tier1.rs:9-37</p>
 
             <h2 class="section-header">4.8 Debugging</h2>
             <p>
@@ -227,7 +227,7 @@ Irosu.fo(double(2));</code></pre>
                 flight recorder in Opon memory and <code>ifa verify</code> for witnessed runs (chapter 23 and
                 Volume III cover both).
             </p>
-            <p class="source">main.rs:429-433; crates/ifa-cli/src/debug_adapter.rs:1-3</p>
+            <p class="source">main.rs:464-468; crates/ifa-cli/src/debug_adapter.rs:1-3</p>
 
             <h2 class="section-header">4.9 Known tooling defects (summary)</h2>
             <table class="field-table">
@@ -237,13 +237,38 @@ Irosu.fo(double(2));</code></pre>
                 <tr><td>Extension version (<code>1.3.0</code>) lags workspace (<code>1.3.1</code>)</td><td>open</td><td>Cosmetic; none needed</td></tr>
             </table>
 
+            <h2 class="section-header">4.10 Sample GitHub Actions CI workflow</h2>
+            <pre><code class="language-yaml">name: ifa-ci
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release -p ifa-cli --no-default-features --features minimal
+      - run: ./target/release/ifa check src/main.ifa
+      - run: ./target/release/ifa test tests/</code></pre>
+
+            <h2 class="section-header">4.11 Troubleshooting tooling &amp; LSP</h2>
+            <ul>
+                <li><strong>LSP diagnostics not updating:</strong> Ensure <code>ifa</code> is on your editor's <code>PATH</code> and check that <code>ifa check &lt;file&gt;</code> succeeds from the terminal.</li>
+                <li><strong><code>ifa fmt</code> reports syntax errors:</strong> The formatter parses the file first; fix parse errors reported by <code>ifa check</code> before formatting.</li>
+            </ul>
+
+            <h2 class="section-header">4.11 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain the difference between <code>ifa fmt</code>, <code>ifa check</code>, and <code>ifa babalawo --strict</code>.</li>
+                <li><strong>Application:</strong> Introduce an unused variable into a sample file, observe the Babalawo warning, and fix it.</li>
+                <li><strong>Engineering:</strong> Add a CI step running <code>ifa fmt --check</code> (or <code>ifa check</code>) and <code>ifa test</code> on a sample project.</li>
+            </ol>
+
             <div class="chapter-nav">
-                <a href="../../getting-started/install.html">← 3. Installing Ifá-Lang</a>
+                <a href="ch03-installing-ifa-lang.html">← 3. Installing Ifá-Lang</a>
                 <a href="ch05-hello-world.html">5. Your first program →</a>
             </div>
 
             <footer class="book-meta">
-                <p><strong>Sources for this chapter:</strong> crates/ifa-cli/src/main.rs:118,130,334-348,362-377,383-398,401-419,429-433 ·
+                <p><strong>Sources for this chapter:</strong> crates/ifa-cli/src/main.rs:121,130,369-384,397-412,418-468 ·
                     crates/ifa-cli/src/lsp.rs:22-37,69-249 · crates/ifa-cli/src/debug_adapter.rs:1-3 ·
                     crates/ifa-fmt/src/lib.rs:22,136-168 · crates/ifa-parser/src/lexer.rs:154-159 ·
                     vscode_extension/package.json:2,5,51-77,78-117,119-147</p>

@@ -54,6 +54,20 @@ impl Esu {
         Self::new(capabilities)
     }
 
+    /// Fork an isolated `Esu` for a child registry/actor, preserving both
+    /// `CapabilitySet` and registered `TabooMatrix` + current `history_mask`.
+    pub fn fork(&self) -> Self {
+        let caps = self.world_state();
+        let taboo = match self.taboo_state.lock() {
+            Ok(g) => *g,
+            Err(poisoned) => *poisoned.into_inner(),
+        };
+        Self {
+            world_state: Arc::new(Mutex::new(caps)),
+            taboo_state: Arc::new(Mutex::new(taboo)),
+        }
+    }
+
     pub fn world_state(&self) -> CapabilitySet {
         match self.world_state.lock() {
             Ok(guard) => guard.clone(),
@@ -138,6 +152,15 @@ impl Esu {
             Err(poisoned) => poisoned.into_inner(),
         };
         guard.allows_odu_domain(domain_id)
+    }
+
+    /// Check whether `(domain_id, method_id)` is not explicitly denied.
+    pub fn allows_odu_method(&self, domain_id: u8, method_id: u16) -> bool {
+        let guard = match self.world_state.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.allows_odu_method(domain_id, method_id)
     }
 
     /// Attenuate the L1 Odù capability grid via bitwise AND.

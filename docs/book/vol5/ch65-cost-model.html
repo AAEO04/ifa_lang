@@ -47,6 +47,23 @@
             </table>
             <p class="source">Sources: crates/ifa-vm/src/vm.rs; crates/ifa-std/src/vm_registry.rs:3898-3925; crates/ifa-sandbox/src/omnibox.rs</p>
 
+            <h2 class="section-header">65.2 Sandbox Profiles (<code>ifa-sandbox</code>) &amp; Estimation Limits</h2>
+            <table class="field-table">
+                <tr><th>Profile</th><th>Max Time</th><th>Max Memory</th><th>Max Stack Depth</th><th>Max FDs</th></tr>
+                <tr><td><code>SecurityProfile::Untrusted</code></td><td><code>5 s</code></td><td><code>64 MiB</code></td><td><code>100</code></td><td><code>3</code> (stdio only)</td></tr>
+                <tr><td><code>SecurityProfile::Standard</code></td><td><code>30 s</code></td><td><code>256 MiB</code></td><td><code>500</code></td><td><code>20</code></td></tr>
+                <tr><td><code>SecurityProfile::Development</code></td><td><code>300 s</code></td><td><code>2 GiB</code></td><td><code>2000</code></td><td><code>1024</code></td></tr>
+            </table>
+            <p class="source">Source: crates/ifa-sandbox/src/config.rs:5-60</p>
+
+            <table class="field-table">
+                <tr><th>Dimension</th><th>Control</th><th>Enforcement</th><th>Static WCET?</th></tr>
+                <tr><td>Memory</td><td><code>#opon kekere|arinrin|nla|ailopin</code> (hard limit <code>1 &lt;&lt; 20</code> slots)</td><td>Runtime heap ceiling</td><td>No (dynamic)</td></tr>
+                <tr><td>Fuel</td><td><code>IfaVM::with_fuel</code> / <code>sandboxed</code> (<code>FuelBudget</code> affine split/refund)</td><td>Instruction-step counter</td><td>No (dynamic)</td></tr>
+                <tr><td>Wall-clock</td><td><code>#ori &lt;ms&gt;</code></td><td>Crossroads elapsed-time guard</td><td>No (host-dependent)</td></tr>
+            </table>
+            <p>Cost limits are enforced dynamically at runtime; static worst-case execution time (WCET) analysis is not implemented for either hosted <code>IfaVM</code> or <code>IFAE</code>.</p>
+
             <div class="chapter-nav">
                 <a href="ch64-determinism-and-replay.html">← 64. Determinism &amp; Replay</a>
                 <a href="ch66-compatibility-and-evolution.html">66. Compatibility &amp; Evolution →</a>

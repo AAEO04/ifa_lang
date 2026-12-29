@@ -81,24 +81,24 @@ ayanmo DEAD = "░";
 // =============== GRID FUNCTIONS ===============
 
 // Create empty grid
-ise create_grid(w, h) {
+ese create_grid(w, h) {
     ayanmo grid = [];
     ayanmo y = 0;
     nigba (y < h) {
         ayanmo row = [];
         ayanmo x = 0;
         nigba (x < w) {
-            ayanmo row = Ogunda.fi(row, 0);
-            ayanmo x = x + 1;
+            Ogunda.fi(row, 0);
+            x = x + 1;
         }
-        ayanmo grid = Ogunda.fi(grid, row);
-        ayanmo y = y + 1;
+        Ogunda.fi(grid, row);
+        y = y + 1;
     }
     pada grid;
 }
 
 // Set cell value (returns new grid)
-ise set_cell(grid, x, y, val) {
+ese set_cell(grid, x, y, val) {
     ayanmo new_grid = [];
     ayanmo row_idx = 0;
     
@@ -108,23 +108,23 @@ ise set_cell(grid, x, y, val) {
             ayanmo col_idx = 0;
             fun cell ninu row {
                 ti (col_idx == x) {
-                    ayanmo new_row = Ogunda.fi(new_row, val);
+                    Ogunda.fi(new_row, val);
                 } bibẹkọ {
-                    ayanmo new_row = Ogunda.fi(new_row, cell);
+                    Ogunda.fi(new_row, cell);
                 }
-                ayanmo col_idx = col_idx + 1;
+                col_idx = col_idx + 1;
             }
-            ayanmo new_grid = Ogunda.fi(new_grid, new_row);
+            Ogunda.fi(new_grid, new_row);
         } bibẹkọ {
-            ayanmo new_grid = Ogunda.fi(new_grid, row);
+            Ogunda.fi(new_grid, row);
         }
-        ayanmo row_idx = row_idx + 1;
+        row_idx = row_idx + 1;
     }
     pada new_grid;
 }
 
 // Get cell value
-ise get_cell(grid, x, y) {
+ese get_cell(grid, x, y) {
     ti (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) {
         pada 0;
     }
@@ -133,7 +133,7 @@ ise get_cell(grid, x, y) {
 }
 
 // Count live neighbors (8-way)
-ise count_neighbors(grid, x, y) {
+ese count_neighbors(grid, x, y) {
     ayanmo count = 0;
     ayanmo dy = -1;
     
@@ -143,19 +143,19 @@ ise count_neighbors(grid, x, y) {
             ti (!(dx == 0 && dy == 0)) {
                 ayanmo neighbor = get_cell(grid, x + dx, y + dy);
                 ti (neighbor == 1) {
-                    ayanmo count = count + 1;
+                    count = count + 1;
                 }
             }
-            ayanmo dx = dx + 1;
+            dx = dx + 1;
         }
-        ayanmo dy = dy + 1;
+        dy = dy + 1;
     }
     
     pada count;
 }
 
 // Compute next generation
-ise next_generation(grid) {
+ese next_generation(grid) {
     ayanmo new_grid = create_grid(WIDTH, HEIGHT);
     ayanmo y = 0;
     
@@ -169,34 +169,34 @@ ise next_generation(grid) {
             ti (cell == 1) {
                 // Live cell
                 ti (neighbors == 2 || neighbors == 3) {
-                    ayanmo new_grid = set_cell(new_grid, x, y, 1);
+                    new_grid = set_cell(new_grid, x, y, 1);
                 }
             } bibẹkọ {
                 // Dead cell
                 ti (neighbors == 3) {
-                    ayanmo new_grid = set_cell(new_grid, x, y, 1);
+                    new_grid = set_cell(new_grid, x, y, 1);
                 }
             }
             
-            ayanmo x = x + 1;
+            x = x + 1;
         }
-        ayanmo y = y + 1;
+        y = y + 1;
     }
     
     pada new_grid;
 }
 
 // Display grid
-ise display(grid, gen) {
+ese display(grid, gen) -> effects(Impure) {
     Irosu.fo("--- Generation " + gen + " ---");
     
     fun row ninu grid {
         ayanmo line = "";
         fun cell ninu row {
             ti (cell == 1) {
-                ayanmo line = line + ALIVE;
+                line = line + ALIVE;
             } bibẹkọ {
-                ayanmo line = line + DEAD;
+                line = line + DEAD;
             }
         }
         Irosu.fo(line);
@@ -207,24 +207,24 @@ ise display(grid, gen) {
 // =============== PATTERNS ===============
 
 // Place a glider at position
-ise place_glider(grid, ox, oy) {
+ese place_glider(grid, ox, oy) {
     //  .█.
     //  ..█
     //  ███
     ayanmo g = set_cell(grid, ox+1, oy, 1);
-    ayanmo g = set_cell(g, ox+2, oy+1, 1);
-    ayanmo g = set_cell(g, ox, oy+2, 1);
-    ayanmo g = set_cell(g, ox+1, oy+2, 1);
-    ayanmo g = set_cell(g, ox+2, oy+2, 1);
+    g = set_cell(g, ox+2, oy+1, 1);
+    g = set_cell(g, ox, oy+2, 1);
+    g = set_cell(g, ox+1, oy+2, 1);
+    g = set_cell(g, ox+2, oy+2, 1);
     pada g;
 }
 
 // Place a blinker (oscillator)
-ise place_blinker(grid, ox, oy) {
+ese place_blinker(grid, ox, oy) {
     //  ███
     ayanmo g = set_cell(grid, ox, oy, 1);
-    ayanmo g = set_cell(g, ox+1, oy, 1);
-    ayanmo g = set_cell(g, ox+2, oy, 1);
+    g = set_cell(g, ox+1, oy, 1);
+    g = set_cell(g, ox+2, oy, 1);
     pada g;
 }
 
@@ -235,15 +235,15 @@ Irosu.fo("Built with Ifá-Lang\n");
 
 // Create grid with patterns
 ayanmo grid = create_grid(WIDTH, HEIGHT);
-ayanmo grid = place_glider(grid, 2, 2);
-ayanmo grid = place_blinker(grid, 10, 5);
+grid = place_glider(grid, 2, 2);
+grid = place_blinker(grid, 10, 5);
 
 // Run simulation
 ayanmo gen = 0;
 nigba (gen < GENERATIONS) {
     display(grid, gen);
-    ayanmo grid = next_generation(grid);
-    ayanmo gen = gen + 1;
+    grid = next_generation(grid);
+    gen = gen + 1;
 }
 
 display(grid, gen);

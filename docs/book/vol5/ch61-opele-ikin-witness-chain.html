@@ -39,23 +39,34 @@
                 Compiled <code>.ifab</code> artifacts carry an immutable <code>Ikin</code> constant pool (loaded into
                 both main and actor <code>IfaVM</code> instances, and flash-resident <code>EmbeddedIkin</code> on
                 microcontrollers) plus <code>source_hash</code> and <code>vm_version</code> checked by
-                <code>ifa runb</code>.
+                <code>ifa runb</code>. On <code>IfaVM</code>, string pool entries are deduplicated into
+                <code>global_string_slots</code> for O(1) global dispatch.
             </p>
-            <p class="source">Sources: crates/ifa-types/src/bytecode.rs; crates/ifa-vm/src/actor.rs; docs/claims.md</p>
+            <p class="source">Sources: crates/ifa-types/src/bytecode.rs; crates/ifa-vm/src/actor.rs; crates/ifa-vm/src/vm_ikin.rs; docs/claims.md</p>
 
-            <h2 class="section-header">61.2 <code>WitnessLog</code> &amp; Authority Binding</h2>
+            <h2 class="section-header">61.2 <code>WitnessLog</code>, Canonical Hashing &amp; Authority Binding</h2>
             <p>
                 <code>WitnessLog</code> records every host crossing as a SHA-256 chain of
-                <code>CrossroadsEvent</code> entries, optionally signed with Ed25519 (<code>--sign-witness</code>) and
-                bound to the active Àṣẹ <code>cert_chain_hash</code>. Two recorded runs can be compared offline via
+                <code>CrossroadsEvent</code> entries (tagged <code>IfaShared</code> encoding with canonicalized
+                <code>NaN = 0x7ff8_0000_0000_0000</code>, <code>-0.0 → 0.0</code>, and sorted map keys during
+                hashing), optionally signed with Ed25519 (<code>--sign-witness</code>) and bound to the active Àṣẹ
+                <code>cert_chain_hash</code>. Two recorded runs can be compared offline via
                 <code>WitnessLog::diff</code> / <code>ifa witness-diff &lt;a.witness&gt; &lt;b.witness&gt;</code>,
-                which pinpoints the first diverging event, <code>bytecode_hash</code>, or <code>cert_chain_hash</code>.
+                which pinpoints <code>AuthorityMismatch</code>, <code>LengthMismatch</code>, or the first
+                <code>EventMismatch</code>.
             </p>
             <p>
                 Dynamic per-value taint/provenance tracking inside <code>IfaValue</code> is deliberately out of scope
                 to preserve the 16-byte value layout and VM dispatch speed.
             </p>
-            <p class="source">Sources: crates/ifa-vm/src/witness.rs; docs/claims.md</p>
+            <p class="source">Sources: crates/ifa-vm/src/witness.rs:13-80; docs/claims.md</p>
+
+            <h2 class="section-header">61.3 Trust Assumptions &amp; Cryptographic Limits</h2>
+            <ul>
+                <li><strong>Hash-chain assumption:</strong> <code>WitnessLog</code> guarantees tamper-evident ordering (<code>H(prev || event)</code>) assuming SHA-256 collision resistance and faithful host recording of <code>CrossroadsEvent</code> crossings.</li>
+                <li><strong>Certificate-chain binding:</strong> <code>IFA_PACK_WITNESS</code> / <code>IFA_PACK_REPLAY</code> bind receipts to <code>cert_chain_hash</code> so replaying under a different Àṣẹ chain fails closed.</li>
+                <li><strong>Cryptographic scope:</strong> Witness logs do not prove host OS integrity outside <code>IfaVM</code> or verify un-witnessed native FFI side effects.</li>
+            </ul>
 
             <div class="chapter-nav">
                 <a href="ch60-opon-and-ebo-semantics.html">← 60. Opon &amp; Ebo Semantics</a>

@@ -44,7 +44,7 @@
             </p>
             <ul>
                 <li><code>Ofun</code> (<code>ifa-types</code> / <code>ifa-sandbox</code>) enumerates permissions: <code>ReadFiles</code>, <code>WriteFiles</code>, <code>Network</code>, <code>Execute</code>, <code>Environment</code>, <code>Time</code>, <code>Random</code>, <code>Stdio</code>, <code>Crypto</code>, <code>Bridge { language, target }</code>, and wildcard <code>All</code>.</li>
-                <li><code>OduGrid</code> provides per-domain 16-bit effect-class bitmasks (<code>effect_bits</code>) for L1 gating, supporting attenuation and subset checks.</li>
+                <li><code>OduGrid</code> provides per-domain 16-bit effect-class bitmasks (<code>effect_bits</code>) for L1 gating, supporting attenuation and subset checks. Per-method denials (<code>deny_odu_method</code>) are stored separately in <code>CapabilitySet::denied_methods</code> so denying a method ID never clears an unrelated effect bit.</li>
             </ul>
             <p class="source">Sources: crates/ifa-types/src/capability.rs; crates/ifa-types/src/odu_metadata.rs:16-31; AGENTS.md</p>
 
@@ -58,10 +58,13 @@
             ├─ granted in CapabilitySet ─► execute stdlib + WitnessLog event
             └─ missing                  ─► IfaError::PermissionDenied (before OS syscall)</code></pre>
             <p>
-                <code>Esu</code> holds the active <code>CapabilitySet</code> in shared state. Before any privileged
-                <code>ifa-std</code> operation runs, it calls <code>enforce_crossroads(&amp;requested_cap, call_site)</code>.
-                If the grant is missing, Èṣù returns <code>IfaError::PermissionDenied</code> before any OS syscall
-                happens. Grants can also be dynamically revoked at runtime via <code>Esu::ju</code>.
+                <code>Esu</code> holds the active <code>CapabilitySet</code> in shared state. In <code>StdRegistry</code>,
+                named calls (<code>call</code>), fast-ID calls (<code>call_fast</code>), and opcode effects
+                (<code>check_effect</code>) all route through a single <code>authorize()</code> gate before dispatch.
+                Before any privileged <code>ifa-std</code> operation runs, it also calls
+                <code>enforce_crossroads(&amp;requested_cap, call_site)</code>. If the grant is missing, Èṣù returns
+                <code>IfaError::PermissionDenied</code> before any OS syscall happens. Grants can also be dynamically
+                revoked at runtime via <code>Esu::ju</code>.
             </p>
             <div class="code-example">
                 <div class="code-header"><span class="code-title">ch45_esu_denied.ifa</span></div>
@@ -69,7 +72,7 @@
             </div>
             <div class="output">
                 <div class="output-label">Exit code 1 (without --allow-read):</div>
-                <code>PermissionDenied: Èṣù blocked 'Odi.ka' at the crossroads: needs the ReadFiles capability</code>
+                <code>Runtime error: Permission denied: Odi.ka needs the `read` capability (grant via --allow-* flags; ifa.toml [capabilities] acts as a ceiling)</code>
             </div>
             <p class="source">Fixture: tests/book_examples/vol3/ch45_esu_denied.ifa · Source: crates/ifa-std/src/esu.rs:42-88</p>
 
@@ -78,9 +81,43 @@
                 Alongside static <code>taboo:</code> checks in Babalawo, <code>Esu</code> maintains a 16×16
                 <code>TabooMatrix</code> keyed by <code>OduDomain</code> dispatch ID. Calling a forbidden
                 <code>(source_domain → target_domain)</code> sequence within the same execution context is blocked at
-                runtime.
+                runtime, and <code>Esu::fork()</code> preserves both the matrix and current history mask across
+                <code>clone_registry()</code>.
             </p>
             <p class="source">Sources: crates/ifa-std/src/esu.rs:12-38; crates/ifa-vm/tests/conformance_vm_tests.rs</p>
+
+            <h2 class="section-header">45.4 Least-Privilege &amp; Threat-Model Boundaries</h2>
+            <ul>
+                <li><strong>Least-privilege intersection:</strong> Under <code>ifa run</code>, effective authority is always <code>(--allow-* CLI flags) ∩ ifa.toml [capabilities]</code>.</li>
+                <li><strong>Tier boundary:</strong> <code>Èṣù</code> enforces capabilities on <code>IfaVM</code>, <code>ifa pack</code>, <code>ifa-sdk</code>, and <code>OmniBox</code>; the experimental <code>ifa build</code> AOT transpiler bypasses VM governance.</li>
+            </ul>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch45_taboo_runtime.ifa</span></div>
+                <pre><code>taboo: Irosu -&gt; Odi;
+
+Irosu.fo("before");
+Irosu.fo(Odi.wa("Cargo.toml"));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Babalawo taboo rejection (exit 1, even with --allow-all):</div>
+                <code>error (Ibi)[Ọ̀kànràn] tests/book_examples/vol3/ch45_taboo_runtime.ifa:6:1
+  Forbidden dependency: 'irosu' cannot call 'odi'
+  Mitigation: HumanApproval</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol3/ch45_taboo_runtime.ifa</p>
+
+            <h2 class="section-header">45.4 Troubleshooting capabilities &amp; taboos</h2>
+            <ul>
+                <li><strong><code>PermissionDenied</code> despite <code>ifa.toml</code>:</strong> Under <code>ifa run</code>, <code>ifa.toml</code> is only a ceiling — you must also pass <code>--allow-*</code> CLI flags.</li>
+                <li><strong><code>TabooViolation</code> at runtime:</strong> Separate forbidden domain calls across distinct execution contexts or remove the conflicting <code>TabooMatrix</code> edge.</li>
+            </ul>
+
+            <h2 class="section-header">45.5 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain the order of checks when <code>OpCode::CallOdu</code> reaches <code>Èṣù</code>.</li>
+                <li><strong>Application:</strong> Run <code>ch45_esu_denied.ifa</code> without flags, then with <code>--allow-read .</code>, and compare the exit codes.</li>
+                <li><strong>Engineering:</strong> Write a script combining <code>taboo: Obara -&gt; Odi;</code> with a <code>gbiyanju ... gba</code> check to observe static vs. runtime enforcement.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch44-actor-runtime.html">← 44. The Actor Runtime</a>

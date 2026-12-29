@@ -1,0 +1,15 @@
+# expect: doubled=84
+# Book: Vol I, Ch 20 — safe wrapper hiding ailewu + ebo pointer operations.
+ese double_in_epoch(x) {
+    ayanmo out = 0;
+    ailewu {
+        ebo "scratch" {
+            ayanmo p = alloc(x);
+            *p = *p * 2;
+            out = *p;
+        }
+    }
+    pada out;
+}
+
+Irosu.fo("doubled=" + double_in_epoch(42));

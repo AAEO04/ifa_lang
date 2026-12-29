@@ -1,0 +1,5 @@
+# expect: debug-ok
+# Book: Vol IV, Ch 53 — inspecting runtime values with Ofun.yewo before DAP/disasm.
+ayanmo payload = { "step": 2, "status": "ok" };
+Ofun.yewo(payload);
+Irosu.fo("debug-ok");

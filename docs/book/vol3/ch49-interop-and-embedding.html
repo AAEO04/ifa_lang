@@ -42,20 +42,58 @@
             <h2 class="section-header">49.1 Integration Surface</h2>
             <table class="field-table">
                 <tr><th>Mechanism</th><th>Crate / API</th><th>Status</th><th>Governance</th></tr>
-                <tr><td>Host Bridge</td><td><code>StdRegistry::register_bridge_fn</code></td><td><span class="maturity stable">stable</span></td><td>Requires <code>Ofun::Bridge { language, target }</code></td></tr>
-                <tr><td>Wasm FFI</td><td><code>Coop.load</code> / <code>Coop.call</code> (<code>wasm_ffi</code>)</td><td><span class="maturity experimental">experimental</span></td><td><code>FFI</code> effect bit</td></tr>
-                <tr><td>Rust SDK</td><td><code>ifa-sdk</code></td><td><span class="maturity stable">stable</span></td><td>Passes <code>CapabilitySet</code> directly to <code>IfaVM</code></td></tr>
-                <tr><td>Python Bindings</td><td><code>crates/ifa-py</code> (PyO3 + maturin)</td><td><span class="maturity experimental">experimental</span></td><td>Excluded from main Cargo workspace</td></tr>
+                <tr><td>Host Bridge</td><td><code>StdRegistry::register_bridge_fn</code></td><td><span class="maturity stable">stable</span></td><td>Enforces caller-chosen <code>required_cap: Ofun</code> (commonly <code>Ofun::Bridge { language, target }</code>) + domain 16 <code>FFI</code> effect bit; redacts <code>is_secret</code> outputs in <code>WitnessLog</code></td></tr>
+                <tr><td>Wasm FFI</td><td><code>Coop.load</code> / <code>Coop.call</code> (<code>wasm_ffi</code>)</td><td><span class="maturity experimental">experimental</span></td><td><code>FFI</code> effect bit; <code>load</code> requires <code>Ofun::Bridge</code> + <code>Ofun::ReadFiles</code>; <code>call</code> requires <code>Ofun::Bridge</code> + meters <code>FuelBudget</code> (1,000 Wasm fuel / tick)</td></tr>
+                <tr><td>Rust SDK</td><td><code>ifa-sdk</code></td><td><span class="maturity stable">stable</span></td><td>Passes <code>RunConfig::capabilities</code> to <code>StdRegistry::set_capabilities</code> and attaches it to <code>IfaVM</code>; supports Àṣẹ chains, fuel, Orí limits, and <code>WitnessLog</code></td></tr>
+                <tr><td>Python Bindings</td><td><code>crates/ifa-py</code> (PyO3 + maturin)</td><td><span class="maturity experimental">experimental</span></td><td>Wraps <code>ifa-sdk</code>; excluded from main Cargo workspace</td></tr>
             </table>
-            <p class="source">Sources: AGENTS.md; crates/ifa-types/src/odu_metadata.rs:2390-2391</p>
+            <p class="source">Sources: AGENTS.md; crates/ifa-std/src/vm_registry.rs; crates/ifa-sdk/src/lib.rs; crates/ifa-types/src/odu_metadata.rs:2301</p>
 
             <h2 class="section-header">49.2 Host Bridge Boundary</h2>
             <p>
-                Hosts embedding <code>IfaVM</code> register Rust functions via <code>StdRegistry::register_bridge_fn</code>.
-                Every call crosses <code>Èṣù</code> first, checking <code>Ofun::Bridge { language, target }</code> so
-                embedded scripts cannot invoke arbitrary host callbacks unless explicitly granted.
+                Hosts embedding <code>IfaVM</code> register Rust functions via <code>StdRegistry::register_bridge_fn</code>
+                (or <code>Engine::register_bridge_fn</code> in <code>ifa-sdk</code>), specifying the required <code>Ofun</code>
+                capability and whether outputs are secret. Every <code>Coop.host</code> call crosses <code>Èṣù</code>
+                first, enforces that <code>Ofun</code> capability and domain 16's <code>FFI</code> effect bit, and redacts
+                <code>is_secret</code> return values in <code>WitnessLog</code> so replay fails closed.
             </p>
-            <p class="source">Source: AGENTS.md; crates/ifa-std</p>
+            <p class="source">Source: crates/ifa-std/src/vm_registry.rs; crates/ifa-sdk/src/lib.rs</p>
+
+            <h2 class="section-header">49.3 Minimal Rust Embedding Pattern (<code>ifa-sdk</code>)</h2>
+            <pre><code class="language-rust">use ifa_sdk::{CapabilitySet, Engine, Ofun, RunConfig};
+
+let mut caps = CapabilitySet::new();
+caps.grant(Ofun::Stdio);
+let cfg = RunConfig {
+    capabilities: caps,
+    fuel: Some(50_000),
+    babalawo: true,
+    witness: true,
+    ..Default::default()
+};
+let mut engine = Engine::new(cfg);
+// engine.run_source("Irosu.fo(\"embedded\");") returns Result&lt;RunOutput, SdkError&gt;</code></pre>
+            <p>Host bridge functions registered via <code>register_bridge_fn</code> receive <code>&amp;[IfaValue]</code>, return <code>IfaResult&lt;IfaValue&gt;</code> (mapped to <code>SdkError::Runtime</code> on error), and require explicit <code>Ofun::Bridge</code> grants in <code>RunConfig::capabilities</code>.</p>
+            <pre><code class="language-rust">// Privileged bridge registration &amp; secret redaction:
+// registry.register_bridge_fn("kv", "get_secret",
+//     Ofun::Bridge { language: "rust".into(), target: "kv".into() },
+//     /* is_secret */ true,
+//     |_args| Ok(IfaValue::str("token-xyz")));
+// Without Ofun::Bridge, guest calls fail with PermissionDenied; with is_secret = true,
+// WitnessLog records a redacted placeholder rather than leaking "token-xyz".</code></pre>
+
+            <h2 class="section-header">49.3 Troubleshooting interop &amp; bridges</h2>
+            <ul>
+                <li><strong>Bridge call blocked:</strong> Host bridge calls require <code>Ofun::Bridge { language, target }</code>; register handlers explicitly via <code>StdRegistry::register_bridge_fn</code>.</li>
+                <li><strong>Thread-safety panic:</strong> Convert thread-local <code>IfaValue</code> to <code>IfaShared</code> before crossing Rust threads.</li>
+            </ul>
+
+            <h2 class="section-header">49.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why <code>Ofun::Bridge</code> is treated as a privileged super-capability.</li>
+                <li><strong>Application:</strong> Inspect <code>ifa-sdk</code> and trace how a Rust host creates a governed <code>IfaVM</code> instance.</li>
+                <li><strong>Engineering:</strong> Design a minimal bridge function validating its arguments and returning <code>Ire</code>/<code>Ibi</code> to the VM.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch48-execution-tiers.html">← 48. Execution Tiers</a>

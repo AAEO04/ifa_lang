@@ -36,11 +36,12 @@
 
             <h2 class="section-header">64.1 Deterministic Guarantees</h2>
             <ul>
-                <li><strong>Map iteration order:</strong> <code>IfaValue::Map</code> is backed by <code>IndexMap</code> and <code>WitnessLog</code> canonicalizes <code>IfaShared::Map</code> in insertion order.</li>
-                <li><strong>Cooperative scheduling:</strong> Single-VM async tasks (<code>daro ese</code>) execute under deterministic tick scheduling.</li>
+                <li><strong>Map iteration order:</strong> <code>IfaValue::Map</code> and <code>IfaShared::Map</code> preserve insertion order via <code>IndexMap</code>; <code>WitnessLog</code> hashes map entries deterministically by sorted key order and canonicalizes <code>NaN</code> / <code>-0.0</code>.</li>
+                <li><strong>Cooperative scheduling:</strong> Single-VM async tasks (<code>daro ese</code>) execute under deterministic tick scheduling (<code>task_quantum</code>).</li>
                 <li><strong>Native vs. Wasm parity:</strong> Headless <code>ifa-vm</code> inside <code>OmniBox</code> produces bit-identical <code>WitnessLog</code> <code>chain_head</code> hashes against native <code>IfaVM</code> on witnessed runs.</li>
+                <li><strong>Deterministic resource tokens:</strong> Resource handles map deterministically across record and replay runs (<span class="source">crates/ifa-vm/src/witness.rs</span>).</li>
             </ul>
-            <p class="source">Sources: docs/claims.md; crates/ifa-types/src/value_union.rs; crates/ifa-vm/src/witness.rs</p>
+            <p class="source">Sources: docs/claims.md; crates/ifa-types/src/value_union.rs:57; crates/ifa-vm/src/witness.rs:13-80</p>
 
             <h2 class="section-header">64.2 Boundaries of Determinism</h2>
             <p>
@@ -50,6 +51,12 @@
                 external I/O.
             </p>
             <p class="source">Sources: COMPATIBILITY.md; docs/claims.md</p>
+
+            <h2 class="section-header">64.3 Determinism Checklist</h2>
+            <ul>
+                <li><strong>Deterministic inside <code>IfaVM</code>:</strong> <code>IndexMap</code> iteration, canonicalized float hashing, single-threaded cooperative task scheduling, and offline <code>WitnessLog</code> replay.</li>
+                <li><strong>External nondeterminism sources:</strong> <code>Iwori</code> wall-clock time, unseeded <code>Owonrin</code> randomness, <code>Odi</code> filesystem state, <code>Otura</code> network I/O, and asynchronous arrival order across independent <code>Osa.egbe</code> actor threads.</li>
+            </ul>
 
             <div class="chapter-nav">
                 <a href="ch63-ofun-and-bridge.html">← 63. Ofun Capability Model</a>

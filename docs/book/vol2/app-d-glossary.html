@@ -50,15 +50,21 @@
             </div>
 
             <table class="field-table" data-no-switch>
-                <tr><th>Term</th><th>Meaning</th></tr>
-                <tr><td><strong>Odù</strong></td><td>One of the 16 principal standard-library domains</td></tr>
-                <tr><td><strong>Babalawo</strong></td><td>Static analyzer, borrow/move checker, and diagnostic engine</td></tr>
-                <tr><td><strong>Èṣù</strong></td><td>Crossroads capability enforcement layer</td></tr>
-                <tr><td><strong>Òfún</strong></td><td>Capability permission enum (<code>ReadFiles</code>, <code>Network</code>, etc.)</td></tr>
-                <tr><td><strong>Ọpọ́n</strong></td><td>Bounded memory / heap profile configuration</td></tr>
-                <tr><td><strong>Ẹbọ</strong></td><td>LIFO resource cleanup / dismissal scope</td></tr>
-                <tr><td><strong>Ikin</strong></td><td>Constant pool inside compiled bytecode</td></tr>
-                <tr><td><strong>WitnessLog</strong></td><td>Append-only SHA-256 hash chain of host crossings</td></tr>
+                <tr><th>Term</th><th>Meaning &amp; Authoritative Chapter</th></tr>
+                <tr><td><strong>Odù</strong></td><td>One of the 16 principal standard-library domains (<a href="ch30-stdlib-odu.html">Ch 30</a>)</td></tr>
+                <tr><td><strong>Babalawo</strong></td><td>Static analyzer, move/effect/taint checker, and diagnostic engine (<a href="../vol5/ch62-babalawo-and-iwa-pele.html">Ch 62</a>)</td></tr>
+                <tr><td><strong>Èṣù</strong></td><td>Crossroads runtime capability and taboo enforcement gate (<a href="../vol3/ch45-esu-capabilities.html">Ch 45</a>)</td></tr>
+                <tr><td><strong>Òfún</strong></td><td>Capability permission enum (<code>ReadFiles</code>, <code>Network</code>, <code>Bridge</code>, etc.) (<a href="../vol5/ch63-ofun-and-bridge.html">Ch 63</a>)</td></tr>
+                <tr><td><strong>Àṣẹ</strong></td><td>Signed capability certificate chain for <code>IFAPACK\0</code> and <code>ifa-sdk</code> (<a href="ch37-embedding-sdk.html">Ch 37</a>)</td></tr>
+                <tr><td><strong>Ọpọ́n</strong></td><td>Bounded memory / heap profile configuration (<a href="../vol1/ch19-opon-ebo-and-epochs.html">Ch 19</a>, <a href="../vol3/ch43-opon-and-flight-recorder.html">Ch 43</a>)</td></tr>
+                <tr><td><strong>Ẹbọ</strong></td><td>LIFO resource cleanup (<code>gbe</code>) and epoch scoping (<a href="../vol5/ch60-opon-and-ebo-semantics.html">Ch 60</a>)</td></tr>
+                <tr><td><strong>Àìléwu</strong></td><td>Explicit unsafe block enabling <code>alloc</code> and pointer dereference (<a href="../vol1/ch20-pointers-and-ailewu.html">Ch 20</a>)</td></tr>
+                <tr><td><strong>Yándà</strong></td><td>Explicit ownership move across <code>Osa</code> actor boundaries (<a href="../vol3/ch44-actor-runtime.html">Ch 44</a>)</td></tr>
+                <tr><td><strong>Èèwọ̀ (Taboo)</strong></td><td>Forbidden domain-to-domain transition enforced statically and at runtime (<a href="../vol1/ch26-metaprogramming.html">Ch 26</a>)</td></tr>
+                <tr><td><strong>Ìdánwò</strong></td><td>Built-in <code>ifa test</code> runner for <code>*_test.ifa</code> suites (<a href="../vol1/ch27-testing-your-programs.html">Ch 27</a>)</td></tr>
+                <tr><td><strong>Ikin</strong></td><td>Constant pool inside compiled bytecode (and Flash-resident <code>EmbeddedIkin</code> in <code>IFAE</code> v2) (<a href="../vol5/ch61-opele-ikin-witness-chain.html">Ch 61</a>)</td></tr>
+                <tr><td><strong>Iroke</strong></td><td><code>IrokePoller</code> cooperative jump-polling hook in <code>ifa-embedded</code> for zero-alloc MCU yielding (<a href="../vol3/ch48-execution-tiers.html">Ch 48</a>)</td></tr>
+                <tr><td><strong>WitnessLog</strong></td><td>Append-only SHA-256 hash chain of host crossings (<a href="../vol3/ch46-witness-and-replay.html">Ch 46</a>)</td></tr>
             </table>
 
             <div class="chapter-nav">

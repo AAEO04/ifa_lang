@@ -64,6 +64,9 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       # 2. Test Core & Standard Library
+      - name: Build WASM Sandbox Guest
+        run: cargo build -p ifa-wasm-guest --target wasm32-unknown-unknown --release
+
       - name: Run Standard Tests
         run: cargo test --workspace --verbose --target ${{ matrix.target }}
 

@@ -30,8 +30,9 @@ pub mod validator;
 pub use validator::{FnFrameSpan, any_opcode};
 #[cfg(feature = "alloc")]
 pub use validator::{
-    collect_opcodes, disassemble_bytecode, stack_effect_at, validate_bytecode,
-    validate_bytecode_frames, validate_stack_depths, validate_typed_bytecode,
+    collect_odu_domain_mask, collect_opcodes, disassemble_bytecode, stack_effect_at,
+    validate_bytecode, validate_bytecode_capabilities, validate_bytecode_frames,
+    validate_stack_depths, validate_typed_bytecode,
 };
 
 /// Target profile determining operand widths and supported instruction set

@@ -34,6 +34,7 @@ pub struct Compiler {
     fn_signatures: HashMap<String, Vec<Param>>,
     aliases: HashMap<String, Box<Expression>>,
     enums: HashMap<String, Vec<ifa_types::ast::EnumVariant>>,
+    structs: HashMap<String, Vec<ifa_types::ast::StructField>>,
     in_ailewu: bool,
     /// `(start, end)` byte spans of identifier expressions proven safe to move via `OpCode::MoveLocal`.
     moved_spans: HashSet<(usize, usize)>,
@@ -145,6 +146,7 @@ impl Compiler {
             fn_signatures: HashMap::new(),
             aliases: HashMap::new(),
             enums: HashMap::new(),
+            structs: HashMap::new(),
             in_ailewu: false,
             moved_spans: HashSet::new(),
         }
@@ -982,7 +984,24 @@ impl Compiler {
                 }
             }
 
-            Statement::StructDef { .. } => {}
+            Statement::StructDef { name, fields, .. } => {
+                if fields.len() >= 255 {
+                    return Err(IfaError::Compile(format!(
+                        "Struct '{}' exceeds 254-field limit",
+                        name
+                    )));
+                }
+                let mut seen = HashSet::with_capacity(fields.len());
+                for field in fields {
+                    if !seen.insert(&field.name) {
+                        return Err(IfaError::Compile(format!(
+                            "Duplicate field '{}' in struct '{}'",
+                            field.name, name
+                        )));
+                    }
+                }
+                self.structs.insert(name.clone(), fields.clone());
+            }
 
             Statement::Import { path, names, .. } => {
                 let is_std = path.first().map(|p| p == "std").unwrap_or(false);
@@ -2005,6 +2024,11 @@ impl Compiler {
                             BinaryOperator::LtEq => OpCode::Le,
                             BinaryOperator::Gt => OpCode::Gt,
                             BinaryOperator::GtEq => OpCode::Ge,
+                            BinaryOperator::BitAnd => OpCode::And,
+                            BinaryOperator::BitOr => OpCode::Or,
+                            BinaryOperator::BitXor => OpCode::Xor,
+                            BinaryOperator::Shl => OpCode::Shl,
+                            BinaryOperator::Shr => OpCode::Shr,
                             BinaryOperator::And
                             | BinaryOperator::Or
                             | BinaryOperator::NullCoalesce => {
@@ -2131,6 +2155,32 @@ impl Compiler {
                     }
                     self.compile_expression(&args[0])?;
                     self.emit(OpCode::Alloc);
+                    return Ok(());
+                }
+                if self.resolve_local(name).is_none()
+                    && self.resolve_upvalue(name).is_none()
+                    && !self.fn_signatures.contains_key(name)
+                    && let Some(fields) = self.structs.get(name).cloned()
+                {
+                    if args.len() != fields.len() {
+                        return Err(IfaError::Compile(format!(
+                            "Struct '{}' expects {} field(s), got {}",
+                            name,
+                            fields.len(),
+                            args.len()
+                        )));
+                    }
+                    self.emit(OpCode::PushStr);
+                    self.emit_string("__struct");
+                    self.emit(OpCode::PushStr);
+                    self.emit_string(name);
+                    for (field, arg) in fields.iter().zip(args.iter()) {
+                        self.emit(OpCode::PushStr);
+                        self.emit_string(&field.name);
+                        self.compile_expression(arg)?;
+                    }
+                    self.emit(OpCode::BuildMap);
+                    self.emit_byte((fields.len() + 1) as u8);
                     return Ok(());
                 }
                 // Push function
@@ -2596,6 +2646,27 @@ fn fold_expression(expr: &Expression) -> Expression {
                 }
                 (ExprKind::Float(l), BinaryOperator::GtEq, ExprKind::Float(r)) => {
                     Expression::new(ExprKind::Bool(l >= r), expr.span.clone())
+                }
+
+                // Bitwise
+                (ExprKind::Int(l), BinaryOperator::BitAnd, ExprKind::Int(r)) => {
+                    Expression::new(ExprKind::Int(l & r), expr.span.clone())
+                }
+                (ExprKind::Int(l), BinaryOperator::BitOr, ExprKind::Int(r)) => {
+                    Expression::new(ExprKind::Int(l | r), expr.span.clone())
+                }
+                (ExprKind::Int(l), BinaryOperator::BitXor, ExprKind::Int(r)) => {
+                    Expression::new(ExprKind::Int(l ^ r), expr.span.clone())
+                }
+                (ExprKind::Int(l), BinaryOperator::Shl, ExprKind::Int(r))
+                    if (0..64).contains(&r) =>
+                {
+                    Expression::new(ExprKind::Int(l.wrapping_shl(r as u32)), expr.span.clone())
+                }
+                (ExprKind::Int(l), BinaryOperator::Shr, ExprKind::Int(r))
+                    if (0..64).contains(&r) =>
+                {
+                    Expression::new(ExprKind::Int(l.wrapping_shr(r as u32)), expr.span.clone())
                 }
 
                 // Logical

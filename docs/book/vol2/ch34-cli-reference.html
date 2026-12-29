@@ -51,6 +51,11 @@
 
             <p>
                 Captured directly from the compiled <code>ifa</code> binary (cross-platform normalized).
+                For beginners: start with <code>ifa check</code> (static checks), <code>ifa run</code> (execute),
+                <code>ifa test</code> (run <code>*_test.ifa</code>), and <code>ifa pack --sign</code> (ship a signed bundle).
+                Exit code <code>0</code> indicates success; non-zero (typically <code>1</code>) indicates a parse,
+                Babalawo, capability, or runtime failure. Under <code>ifa run</code>, <code>--allow-*</code> flags
+                intersect with <code>ifa.toml</code> <code>[capabilities]</code>.
             </p>
             <div class="toc-pills"><a href="#top-level">ifa</a><a href="#cmd-run">ifa run</a><a href="#cmd-bytecode">ifa bytecode</a><a href="#cmd-disasm">ifa disasm</a><a href="#cmd-runb">ifa runb</a><a href="#cmd-build">ifa build</a><a href="#cmd-pack">ifa pack</a><a href="#cmd-pack-verify">ifa pack-verify</a><a href="#cmd-explain">ifa explain</a><a href="#cmd-cert">ifa cert</a><a href="#cmd-flash">ifa flash</a><a href="#cmd-sandbox">ifa sandbox</a><a href="#cmd-oja">ifa oja</a><a href="#cmd-check">ifa check</a><a href="#cmd-verify">ifa verify</a><a href="#cmd-witness-diff">ifa witness-diff</a><a href="#cmd-fmt">ifa fmt</a><a href="#cmd-lsp">ifa lsp</a><a href="#cmd-repl">ifa repl</a><a href="#cmd-version">ifa version</a><a href="#cmd-babalawo">ifa babalawo</a><a href="#cmd-doc">ifa doc</a><a href="#cmd-test">ifa test</a><a href="#cmd-deploy">ifa deploy</a><a href="#cmd-debug">ifa debug</a><a href="#cmd-self-update">ifa self-update</a></div>
 

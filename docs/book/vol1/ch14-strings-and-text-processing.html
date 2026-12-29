@@ -145,6 +145,22 @@ masked=id=#
 json_name=Ifa</code>
             </div>
 
+            <h2 class="section-header">14.4 Search/replace &amp; escaping</h2>
+            <p>Use <code>Ika.wa</code> (<code>find</code>), <code>Ika.yi_pada</code> (<code>replace</code>), and <code>Ika.ropo</code> (<code>regex_replace</code>) for text transforms. When embedding untrusted text in URLs, HTML, or JSON, use <code>Ika.bo</code> (<code>url_encode</code>), <code>Ika.mo</code> (<code>clean_html</code>), and <code>Ika.yi_si_json</code> rather than manual string concatenation.</p>
+
+            <h2 class="section-header">14.5 Troubleshooting text &amp; Unicode</h2>
+            <ul>
+                <li><strong><code>Ika.gigun</code> vs <code>Ika.iwon_ami</code>:</strong> <code>gigun</code> measures length, whereas <code>iwon_ami</code> counts Unicode grapheme clusters (critical for toned Yoruba text).</li>
+                <li><strong>Comparing NFD vs NFC strings:</strong> Normalize with <code>Ika.se_deede</code> or compare with <code>Ika.dogba_ami</code> when strings come from mixed OS inputs.</li>
+            </ul>
+
+            <h2 class="section-header">14.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why byte-based slicing can split a multi-byte Yoruba diacritic sequence.</li>
+                <li><strong>Application:</strong> Normalize two differently encoded Yoruba strings with <code>Ika.se_deede</code> and verify equality.</li>
+                <li><strong>Engineering:</strong> Build a JSON-to-CSV converter using <code>Ika.yi_pada_json</code> and <code>Ika.yi_si_csv</code>.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch13-functions-closures-and-pipelines.html">← 13. Functions, closures and pipelines</a>
                 <a href="ch15-collections.html">15. Collections →</a>

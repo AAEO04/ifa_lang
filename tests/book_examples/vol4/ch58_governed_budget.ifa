@@ -1,0 +1,13 @@
+# expect: governed:{"ok":true,"total":60.0}
+# Book: Vol IV, Ch 58 — capability-restricted, taboo-enforced, budget-bounded app.
+#opon kekere;
+#ori 10000;
+taboo: Obara -> Odi;
+
+ese compute_summary(nums) {
+    tenumo Ogunda.iwon(nums) > 0, "nums cannot be empty";
+    ayanmo total = Obara.apapo(nums);
+    pada Ika.yi_si_json({ "ok": otito, "total": total });
+}
+
+Irosu.fo("governed:" + compute_summary([10, 20, 30]));

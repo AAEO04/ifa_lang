@@ -62,7 +62,6 @@
 
         <table class="field-table">
             <tr><th>Construct</th><th>AST Node</th><th>Output Kind</th><th>Line</th></tr>
-            <tr><td><code>odu</code> / <code>odù</code> / <code>class</code></td><td><code>Statement::OduDef</code></td><td>User Odù page</td><td>1001</td></tr>
             <tr><td><code>ese</code> / <code>ẹsẹ</code> / <code>fn</code></td><td><code>Statement::EseDef</code></td><td>Function item (with params in signature)</td><td>1004</td></tr>
             <tr><td><code>iwa</code> (protocol)</td><td><code>Statement::IwaDef</code></td><td>Protocol page + method items with attributes</td><td>1044</td></tr>
             <tr><td><code>let</code> / <code>ayanmo</code></td><td><code>Statement::VarDecl</code></td><td>Variable item</td><td>1018</td></tr>
@@ -115,7 +114,7 @@
 for stmt in program.statements {
     let span = stmt.span();
     let docs = extract_docs_before(&amp;content, span.start);
-    // match on Statement::OduDef, EseDef, IwaDef, etc.
+    // match on Statement::EseDef, IwaDef, VarDecl, Const, etc.
 }</pre>
         </div>
 

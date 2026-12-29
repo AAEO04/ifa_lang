@@ -51,9 +51,16 @@
 
             <p>
                 Enumerated directly from <code>ifa_bytecode::OpCode::from_u8</code> (106 opcodes).
-                <strong>Net Δ</strong> is <code>pushes − pops</code> from <code>stack_effect()</code>;
-                <code>None</code> (rendered <code>dynamic</code>) means the opcode takes a variable
-                number of operands from the stack.
+                If you are new to stack VMs: each instruction pops its inputs from an operand stack,
+                performs its operation, and pushes its result. <strong>Net Δ</strong> is <code>pushes − pops</code>
+                from <code>stack_effect()</code>; <code>None</code> (rendered <code>dynamic</code>) means the opcode
+                takes a variable number of operands from the stack.
+            </p>
+            <p>
+                Before execution, <code>crates/ifa-bytecode/src/validator.rs</code> verifies jump target bounds,
+                local slot bounds, consistent stack depths, and operand types (<code>validate_typed_bytecode</code>).
+                Inspect any file's compiled instructions with <code>ifa bytecode app.ifa</code> followed by
+                <code>ifa disasm app.ifab</code>.
             </p>
             <table class="field-table" data-no-switch>
                 <tr><th>Hex</th><th>Mnemonic</th><th>Pops</th><th>Pushes</th><th>Net Δ</th></tr>

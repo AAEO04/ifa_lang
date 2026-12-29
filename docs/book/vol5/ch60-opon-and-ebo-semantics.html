@@ -43,24 +43,42 @@
             <table class="field-table">
                 <tr><th>Invariant</th><th>Mechanism</th><th>Enforcement</th></tr>
                 <tr><td>Fixed 16-byte stack slot</td><td><code>size_of::&lt;IfaValue&gt;() &lt;= 16</code> on 64-bit</td><td>Unit test in <code>value_union.rs:864</code></td></tr>
+                <tr><td>Three-class value model</td><td><code>ValueClass</code>: <code>Copy</code> (primitives), <code>GcShared</code> (<code>IfaGc</code>/<code>Arc</code>), <code>Resource</code> (<code>ResourceToken</code>)</td><td><code>IfaValue::value_class()</code> in <code>value_union.rs</code></td></tr>
                 <tr><td>Thread-local GC isolation</td><td><code>IfaGc&lt;T&gt;</code> is <code>!Send</code> and <code>!Sync</code></td><td>Compile-time <code>PhantomData&lt;*mut ()&gt;</code> + test</td></tr>
                 <tr><td>Epoch pointer safety</td><td><code>EpochPtr { epoch_id, offset }</code> inside <code>ailewu</code></td><td>Dynamic epoch + bounds checks + Babalawo escape rules</td></tr>
-                <tr><td>Bounded heap</td><td><code>#opon</code> profile caps</td><td>Runtime <code>OPON_EXCEEDED</code> error</td></tr>
+                <tr><td>Bounded heap</td><td><code>#opon</code> presets (<code>Kekere</code>, <code>Arinrin</code>, <code>Nla</code>, <code>Ailopin</code> capped at <code>AILOPIN_HARD_LIMIT = 1 &lt;&lt; 20</code> slots)</td><td>Runtime <code>OponError::MemoryLimitExceeded</code></td></tr>
             </table>
-            <p class="source">Sources: crates/ifa-types/src/value_union.rs; crates/ifa-types/src/gc.rs; docs/claims.md</p>
+            <p class="source">Sources: crates/ifa-types/src/value_union.rs; crates/ifa-types/src/gc.rs; crates/ifa-vm/src/opon.rs:15-65; docs/claims.md</p>
 
-            <h2 class="section-header">60.2 Ẹbọ Cleanup Semantics</h2>
+            <h2 class="section-header">60.2 Ẹbọ Cleanup &amp; Resource Discipline</h2>
             <p>
-                <code>defer</code>, <code>ebo</code>, and <code>gbe</code> scopes execute unconditionally in strict LIFO
-                order across normal fallthrough, <code>pada</code> (return), <code>da</code> (break),
+                <code>defer</code>, <code>ebo "name" { ... }</code>, and <code>gbe</code> scopes execute unconditionally in
+                strict LIFO order across normal fallthrough, <code>pada</code> (return), <code>da</code> (break),
                 <code>tesiwaju</code> (continue), <code>ta</code> (throw), and uncaught crashes. On the Rust side,
-                <code>Ebo::dismiss()</code> disarms a guard once committed.
+                <code>Ebo::new</code> runs its closure on <code>Drop</code>, <code>Ebo::sacrifice()</code> runs cleanup
+                early, and <code>Ebo::dismiss()</code> disarms the guard once committed.
+            </p>
+            <p>
+                For host handles (<code>ValueClass::Resource</code>), <code>ResourceRegistry</code> tracks
+                <code>ResourceState</code> (<code>Open</code> / <code>Closed</code>), owning Ẹbọ scope IDs, and concrete
+                type tags (<code>close_typed&lt;T&gt;</code>). Exiting or unwinding an <code>ebo</code> epoch closes all
+                remaining handles in that scope (promoting returned handles to the caller's epoch via
+                <code>move_to_scope</code>), while Babaláwo consumes <code>ResourceMode</code>
+                (<code>Value</code>, <code>Produce</code>, <code>Use</code>, <code>Consume</code>) from
+                <code>odu_metadata.rs</code>.
             </p>
             <p>
                 <strong>Open item <span class="maturity planned">aspirational</span>:</strong> Failure-only
                 <code>errdefer</code> and reserved cleanup fuel on <code>FuelExhausted</code> are not yet implemented.
             </p>
             <p class="source">Sources: crates/ifa-vm/src/ebo.rs; docs/claims.md</p>
+
+            <h2 class="section-header">60.3 State Transitions &amp; Explicit Non-Guarantees</h2>
+            <ul>
+                <li><strong><code>IfaGc</code> cycle colors:</strong> Allocations transition across Bacon-Rajan states (<code>Black</code>, <code>Gray</code>, <code>White</code>, <code>Purple</code>, <code>Red</code>) using a thread-local <code>SUSPECT_BUFFER</code>.</li>
+                <li><strong>Unwinding parity:</strong> <code>gbe</code> (<code>defer</code>) and <code>ebo</code> epochs unwind in LIFO order across normal exit, <code>pada</code>, <code>da</code>, <code>tesiwaju</code>, and <code>ta</code>.</li>
+                <li><strong>Explicit non-guarantees:</strong> There is no failure-only <code>errdefer</code>, and no reserved rollback fuel if <code>FuelExhausted</code> triggers mid-cleanup (<span class="source">docs/claims.md</span>).</li>
+            </ul>
 
             <div class="chapter-nav">
                 <a href="ch59-foundations.html">← 59. Foundations</a>

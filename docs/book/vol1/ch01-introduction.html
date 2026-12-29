@@ -195,6 +195,60 @@ Kaabo, Ifa!</code>
                 programming models</a>.
             </p>
 
+            <h2 class="section-header">1.10 Decision guide &amp; three styles side-by-side</h2>
+            <table class="field-table">
+                <tr><th>Choose Ifá-Lang when…</th><th>Prefer another language when…</th></tr>
+                <tr><td>You want deny-by-default capability gating (<code>Èṣù</code>), deterministic <code>WitnessLog</code> replay, and bilingual Yoruba/English syntax.</td><td>You need zero-overhead native AOT performance, full Rust-style static generics, or a huge third-party package registry today.</td></tr>
+            </table>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch01_3ways.ifa</span></div>
+                <pre><code># expect: proc=8
+# expect: func=8
+# expect: proto=8
+ayanmo nums = [1, -2, 3, 4];
+
+// 1. Procedural
+ayanmo proc_sum = 0;
+fun n ninu nums {
+    ti (n &gt; 0) { proc_sum = proc_sum + n; }
+}
+
+// 2. Functional
+ayanmo func_sum = Obara.apapo(Ogunda.yan(nums, ese(n) { pada n &gt; 0; }));
+
+// 3. Protocol-style map contract
+ayanmo scorer = {
+    "score": ese(list) {
+        pada Obara.apapo(Ogunda.yan(list, ese(n) { pada n &gt; 0; }));
+    }
+};
+ayanmo run_score = scorer["score"];
+
+Irosu.fo("proc=" + proc_sum);
+Irosu.fo("func=" + func_sum);
+Irosu.fo("proto=" + run_score(nums));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch01_3ways.ifa
+proc=8
+func=8
+proto=8</code>
+            </div>
+
+            <h2 class="section-header">1.11 Troubleshooting &amp; common misconceptions</h2>
+            <ul>
+                <li><strong>"Does <code>ifa runb</code> work without the <code>.ifa</code> source?"</strong> No — <code>ifa runb</code> re-parses the matching <code>.ifa</code> source for Babalawo verification (<span class="source">AGENTS.md</span>). Use <code>ifa pack</code> for standalone bundles.</li>
+                <li><strong>"Why did my script fail with PermissionDenied?"</strong> Ifá-Lang is deny-by-default: pass explicit <code>--allow-read</code>, <code>--allow-write</code>, <code>--allow-net</code>, or <code>--allow-crypto</code> flags.</li>
+            </ul>
+
+            <h2 class="section-header">1.11 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Trace the 5 stages from <code>.ifa</code> source to <code>IfaVM</code> execution and name which crate handles each stage.</li>
+                <li><strong>Application:</strong> Run <code>ifa check</code> and <code>ifa run</code> on a minimal <code>Irosu.fo("Hello");</code> file and inspect its bytecode with <code>ifa bytecode</code> + <code>ifa disasm</code>.</li>
+                <li><strong>Engineering:</strong> Write a short decision note explaining when to choose <code>ifa run</code>, <code>ifa pack --sign</code>, or another systems language for a given workload.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="index.html">← Volume I contents</a>
                 <a href="ch02-programming-models.html">2. Programming models →</a>

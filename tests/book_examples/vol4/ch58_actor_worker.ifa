@@ -1,0 +1,15 @@
+# expect: processed:alpha
+# expect: processed:beta
+# expect: worker-done
+# Book: Vol IV, Ch 58 — concurrent actor worker processing queued payloads.
+ese process_item(item) -> effects(Impure) {
+    Irosu.fo("processed:" + item);
+}
+
+ayanmo w = Osa.egbe(process_item);
+ayanmo a = "alpha";
+ayanmo b = "beta";
+Osa.ran(w, yanda a);
+Osa.ran(w, yanda b);
+Osa.duro(Osa.sun(80));
+Irosu.fo("worker-done");

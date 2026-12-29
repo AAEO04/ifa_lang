@@ -52,12 +52,18 @@
             <h2 class="section-header">B.1 Standard Layout</h2>
             <pre><code>my_project/
   ifa.toml
+  oja.lock
   src/
     main.ifa
   tests/
     *_test.ifa
     test_*.ifa</code></pre>
-            <p class="source">Source: crates/ifa-cli/src/main.rs:1346-1353</p>
+            <h2 class="section-header">B.2 Single-File vs. Package</h2>
+            <ul>
+                <li><strong>Single-file script:</strong> Any standalone <code>hello.ifa</code> (plus optional <code>hello_test.ifa</code>) can run directly via <code>ifa run</code> and <code>ifa test</code> without <code>ifa.toml</code>.</li>
+                <li><strong><code>ifa oja</code> package:</strong> Created with <code>ifa oja init</code>; <code>ifa</code> walks upward from the target file to locate <code>ifa.toml</code> (or legacy <code>Iwe.toml</code>) and discovers <code>*_test.ifa</code> / <code>test_*.ifa</code> recursively.</li>
+            </ul>
+            <p class="source">Source: crates/ifa-cli/src/main.rs:1215-1226, 1346-1353</p>
 
             <div class="chapter-nav">
                 <a href="app-a-env-config.html">← Appendix A: Env & Config</a>

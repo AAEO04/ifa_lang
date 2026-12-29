@@ -61,6 +61,15 @@
             </ul>
             <p class="source">Sources: docs/language/philosophy.html; docs/claims.md</p>
 
+            <h2 class="section-header">59.3 Design Decision Records (DDRs)</h2>
+            <ul>
+                <li><strong>Deterministic <code>IndexMap</code> over <code>HashMap</code>:</strong> Guarantees reproducible map iteration and witness hashing across runs (<span class="source">crates/ifa-types/src/value_union.rs</span>).</li>
+                <li><strong>Removal of class-based OOP:</strong> Replaced inheritance with <code>iwa</code> contracts, <code>iru</code> enums, <code>struct</code> records, and plain maps/closures (<code>OpCode::DefineClass</code> is rejected by <code>validate_bytecode</code>).</li>
+                <li><strong>Single execution path:</strong> The legacy tree-walking <code>ifa-interpreter</code> crate is archived; all execution compiles through <code>ifa-parser</code> → <code>ifa-compiler</code> → <code>ifa-bytecode</code> → <code>IfaVM</code> (with <code>ifa build</code> as an experimental, ungoverned AOT transpiler).</li>
+                <li><strong><code>ifa runb</code> source re-parse:</strong> Preserves Babalawo static integrity until typed self-verifying bytecode metadata is embedded directly in <code>.ifab</code>.</li>
+            </ul>
+            <p class="source">Sources: AGENTS.md; crates/ifa-bytecode/src/validator.rs; crates/ifa-cli/src/main.rs</p>
+
             <div class="chapter-nav">
                 <a href="index.html">← Volume V</a>
                 <a href="ch60-opon-and-ebo-semantics.html">60. Opon &amp; Ebo Semantics →</a>

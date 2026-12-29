@@ -34,24 +34,44 @@
                 <p class="subtitle">Deny-by-default permissions, Àṣẹ attenuation chains, and host FFI bridges</p>
             </header>
 
-            <h2 class="section-header">63.1 <code>Ofun</code> &amp; <code>AseCert</code> Attenuation</h2>
+            <h2 class="section-header">63.1 <code>Ofun</code> Families &amp; <code>AseCert</code> Attenuation</h2>
             <p>
-                Capabilities are granted as a <code>CapabilitySet</code> of <code>Ofun</code> variants checked via
+                Capabilities are granted as a <code>CapabilitySet</code> of <code>Ofun</code> variants
+                (<code>ReadFiles</code>, <code>WriteFiles</code>, <code>Network</code>, <code>Execute</code>,
+                <code>Environment</code>, <code>Time</code>, <code>Random</code>, <code>Stdio</code>,
+                <code>Crypto</code>, <code>Bridge { language, target }</code>, and <code>All</code>) checked via
                 <code>Ofun::covers</code>. Delegated <code>AseCert</code> chains (<code>issuer_key</code>,
                 <code>subject_key</code>, <code>capabilities</code>, <code>odu_grid</code>, <code>deny_grid</code>,
-                <code>fuel_slice</code>, <code>expiry_unix_secs</code>, <code>parent_hash</code>) enforce strict
-                monotonic attenuation: a child certificate can narrow authority, never widen it.
+                <code>fuel_slice</code>, <code>expiry_unix_secs</code>, <code>parent_hash</code>, bounded by
+                <code>MAX_ASE_CHAIN_LEN = 32</code>) enforce strict monotonic attenuation: a child certificate can
+                narrow authority, never widen it.
             </p>
-            <p class="source">Sources: crates/ifa-types/src/capability.rs; crates/ifa-types/src/pack.rs; docs/claims.md</p>
+            <p class="source">Sources: crates/ifa-types/src/capability.rs:6-85; crates/ifa-types/src/pack.rs:6-80; docs/claims.md</p>
 
-            <h2 class="section-header">63.2 The <code>Bridge</code> Super-Capability</h2>
+            <h2 class="section-header">63.2 The <code>Bridge</code> Super-Capability &amp; Phase-0 Domain Gate</h2>
             <p>
                 <code>Ofun::Bridge { language, target }</code> governs <code>StdRegistry::register_bridge_fn</code> and
                 external FFI crossings. Because native host functions run outside <code>IfaVM</code>'s fuel and memory
                 accounting, <code>Bridge</code> is treated as a privileged capability requiring explicit host grant and
-                <code>HumanApproval</code> mitigation.
+                <code>HumanApproval</code> mitigation. When secret outputs are marked <code>is_secret = true</code>,
+                <code>WitnessLog</code> redacts their return value to <code>__REDACTED__:&lt;sha256&gt;</code>.
             </p>
-            <p class="source">Sources: AGENTS.md; crates/ifa-babalawo/src/diagnose.rs:84</p>
+            <p>
+                In addition, <code>IfaVM::with_allowed_domains(mask)</code> enables a Phase-0 bytecode gate
+                (<code>ifa_bytecode::validate_bytecode_capabilities</code>) that rejects any <code>CallOdu</code> /
+                <code>CallOduFast</code> targeting a domain bit outside the allowlist before execution begins.
+            </p>
+            <p class="source">Sources: AGENTS.md; crates/ifa-babalawo/src/diagnose.rs:84; crates/ifa-vm/src/vm.rs:949-958</p>
+
+            <h2 class="section-header">63.3 Authority Lattice &amp; Enforcement Sequence</h2>
+            <pre><code>Root AseCert (Ed25519) ─► attenuated child AseCert (caps' ⊆ caps, fuel' ≤ fuel, exp' ≤ exp)
+                                  │
+                                  ▼  ∩ CLI --allow-* / ifa.toml ceiling
+                          CapabilitySet (L1 OduGrid O(1) ─► L2 Ofun::covers)</code></pre>
+            <ul>
+                <li><strong>Expiry &amp; attenuation:</strong> <code>verify_ase_chain</code> rejects expired certificates and any child certificate that widens capabilities, drops <code>deny_grid</code> bits, or exceeds parent <code>fuel_slice</code>.</li>
+                <li><strong>Privilege boundary:</strong> <code>Ofun::Bridge</code> grants host-callback execution; host implementers remain responsible for validating inputs inside registered Rust bridge functions.</li>
+            </ul>
 
             <div class="chapter-nav">
                 <a href="ch62-babalawo-and-iwa-pele.html">← 62. Babalawo &amp; Iwa Pele</a>

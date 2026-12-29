@@ -1,0 +1,19 @@
+# expect: cmd=analyze target=report.json
+# Book: Vol IV, Ch 51 — subcommand & flag parsing with stderr usage fallback.
+ese run_cli(args) -> effects(Impure) {
+    ti (Ogunda.iwon(args) == 0) {
+        Irosu.fo_asise("usage: tool <analyze|version> [file]");
+        Oyeku.jade(1);
+    }
+    ayanmo cmd = args[0];
+    ti (cmd == "analyze") {
+        ayanmo target = "default.json";
+        ti (Ogunda.iwon(args) > 1) { target = args[1]; }
+        Irosu.fo("cmd=analyze target=" + target);
+    } bibẹkọ {
+        Irosu.fo_asise("unknown command: " + cmd);
+        Oyeku.jade(1);
+    }
+}
+
+run_cli(["analyze", "report.json"]);

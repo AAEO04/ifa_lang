@@ -1,0 +1,10 @@
+# expect: denied-caught
+# Book: Vol IV, Ch 56 — default-deny Ofun gate blocks Odi.ka without --allow-read.
+ayanmo blocked = iro;
+gbiyanju {
+    Odi.ka("Cargo.toml");
+} gba (_) {
+    blocked = otito;
+    Irosu.fo("denied-caught");
+}
+Okanran.beeni(blocked, "expected ReadFiles denial");

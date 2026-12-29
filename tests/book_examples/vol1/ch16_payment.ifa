@@ -1,0 +1,17 @@
+# expect: card:100
+# expect: bank:100
+# Book: Vol I, Ch 16 — testing multiple payment implementations against one contract.
+ese make_card_gw() {
+    pada { "pay": ese(amt) { pada "card:" + amt; } };
+}
+ese make_bank_gw() {
+    pada { "pay": ese(amt) { pada "bank:" + amt; } };
+}
+
+ese charge(gw, amt) {
+    ayanmo fn_pay = gw["pay"];
+    pada fn_pay(amt);
+}
+
+Irosu.fo(charge(make_card_gw(), 100));
+Irosu.fo(charge(make_bank_gw(), 100));

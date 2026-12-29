@@ -1,0 +1,11 @@
+# expect: inner=20
+# expect: outer=10
+# Book: Vol I, Ch 19 — nested ebo epochs reclaim inner allocations first.
+ebo "outer" {
+    ayanmo a = 10;
+    ebo "inner" {
+        ayanmo b = 20;
+        Irosu.fo("inner=" + b);
+    }
+    Irosu.fo("outer=" + a);
+}

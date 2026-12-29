@@ -13,11 +13,18 @@ pub static LIFECYCLE_RULES: Lazy<HashMap<&'static str, Option<&'static str>>> = 
 
     // File I/O (Òdí)
     m.insert("odi.si", Some("odi.pa")); // Open -> Close
+    m.insert("odi.open", Some("odi.close"));
     m.insert("odi.ko", None); // Write is auto-closing
 
     // Network (Òtúrá)
     m.insert("otura.de", Some("otura.pa")); // Bind -> Close
     m.insert("otura.so", Some("otura.pa")); // Connect -> Close
+    m.insert("otura.si_san", Some("otura.pa")); // Stream -> Close
+    m.insert("otura.open_stream", Some("otura.close"));
+
+    // Buffers (Ìká)
+    m.insert("ika.apoti_baiti", Some("ika.pa_apoti_baiti"));
+    m.insert("ika.buf", Some("ika.buf_close"));
 
     // Memory (Ògúndá/Ìrẹtẹ̀)
     m.insert("ogunda.ge", Some("irete.tu")); // Alloc -> Free
@@ -83,6 +90,8 @@ pub struct IwaEngine {
     pub debt_ledger: Vec<ResourceDebt>,
     /// Active buffer views (`ReadView` / `WriteView` / `DeviceInFlight`)
     pub view_ledger: Vec<ViewDebt>,
+    pub closed_vars: std::collections::HashSet<String>,
+    pub aliased_vars: std::collections::HashSet<String>,
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -99,6 +108,8 @@ impl IwaEngine {
             strict_mode,
             debt_ledger: Vec::new(),
             view_ledger: Vec::new(),
+            closed_vars: std::collections::HashSet::new(),
+            aliased_vars: std::collections::HashSet::new(),
             errors: Vec::new(),
             warnings: Vec::new(),
         }
@@ -278,6 +289,26 @@ impl IwaEngine {
         }
     }
 
+    /// Record an Odù call driven directly by `odu_metadata::method_resource_mode_by_id`.
+    pub fn record_odu_call(
+        &mut self,
+        domain_id: u8,
+        method_id: u16,
+        domain: &str,
+        method: &str,
+        line: usize,
+        col: usize,
+    ) {
+        use ifa_types::odu_metadata::{ResourceMode, method_resource_mode_by_id};
+        match method_resource_mode_by_id(domain_id, method_id) {
+            ResourceMode::Produce => self.open_resource(domain, method, line, col),
+            ResourceMode::Consume => {
+                let _ = self.close_resource(domain, method);
+            }
+            ResourceMode::Use | ResourceMode::Value => {}
+        }
+    }
+
     /// Record closing a resource
     pub fn close_resource(&mut self, domain: &str, method: &str) -> bool {
         let key = format!("{}.{}", Self::normalize(domain), Self::normalize(method));
@@ -322,6 +353,32 @@ impl IwaEngine {
             .filter(|d| !AUTO_CLOSE.contains(&d.opener.as_str()))
             .count()
             == 0
+    }
+
+    /// Record that local variable `var` was explicitly closed at `line`.
+    pub fn mark_var_closed(&mut self, var: &str, _line: usize) {
+        self.errors.retain(|_| true); // keep existing diagnostics
+        if !self.closed_vars.contains(var) {
+            self.closed_vars.insert(var.to_string());
+        }
+    }
+
+    /// Record that local variable `var` escaped into a dynamic container/closure
+    /// (unknown aliasing; runtime enforcement remains authoritative).
+    pub fn mark_var_aliased(&mut self, var: &str) {
+        self.aliased_vars.insert(var.to_string());
+    }
+
+    /// Conservative local check for use-after-close on `var`.
+    /// Returns `false` and records a definite error if `var` was closed and not aliased.
+    pub fn check_var_use(&mut self, var: &str, op: &str, line: usize) -> bool {
+        if self.closed_vars.contains(var) && !self.aliased_vars.contains(var) {
+            self.errors.push(format!(
+                "Definite use-after-close: '{var}' used in '{op}' at line {line} after being closed"
+            ));
+            return false;
+        }
+        true
     }
 }
 

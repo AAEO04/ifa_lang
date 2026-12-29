@@ -73,8 +73,12 @@
                 <tr><td>Null coalescing</td><td><code>??</code></td><td>Grammar and parser loop are left-associative; unreachable from source in 1.3.1 (§10.8)</td><td class="source">grammar.pest:243,336 · parser.rs:1179-1200,1726 · lib.rs:1964-1976</td></tr>
                 <tr><td>Logical or</td><td><code>||</code>, <code>or</code>, <code>tabi</code></td><td>Left-associative loop; short-circuit and returns an operand</td><td class="source">grammar.pest:244,341 · parser.rs:1179-1200 · lib.rs:1956-1962</td></tr>
                 <tr><td>Logical and</td><td><code>&amp;&amp;</code>, <code>and</code>, <code>ati</code></td><td>Left-associative loop; short-circuit and returns an operand</td><td class="source">grammar.pest:245,340 · parser.rs:1179-1200 · lib.rs:1948-1954</td></tr>
-                <tr><td>Comparison</td><td><code>==</code>, <code>!=</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&gt;</code></td><td>Left-associative loop, so comparisons do not chain into range tests</td><td class="source">grammar.pest:248,339 · parser.rs:1179-1200,1727-1735</td></tr>
-                <tr><td>Additive</td><td><code>+</code>, <code>-</code></td><td>Left-associative loop</td><td class="source">grammar.pest:249,330-331 · parser.rs:1179-1200</td></tr>
+                <tr><td>Comparison</td><td><code>==</code>, <code>!=</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&gt;</code></td><td>Left-associative loop, so comparisons do not chain into range tests</td><td class="source">grammar.pest:251 · parser.rs:1179-1200,1768-1776</td></tr>
+                <tr><td>Bitwise OR</td><td><code>|</code></td><td>Left-associative loop on integers (and booleans)</td><td class="source">grammar.pest:252 · lib.rs:2008</td></tr>
+                <tr><td>Bitwise XOR</td><td><code>^</code></td><td>Left-associative loop on integers (and booleans)</td><td class="source">grammar.pest:253 · lib.rs:2009</td></tr>
+                <tr><td>Bitwise AND</td><td><code>&amp;</code></td><td>Left-associative loop on integers (and booleans)</td><td class="source">grammar.pest:254 · lib.rs:2007</td></tr>
+                <tr><td>Bitwise shift</td><td><code>&lt;&lt;</code>, <code>&gt;&gt;</code></td><td>Left-associative loop on integers</td><td class="source">grammar.pest:255 · lib.rs:2010-2011</td></tr>
+                <tr><td>Additive</td><td><code>+</code>, <code>-</code></td><td>Left-associative loop</td><td class="source">grammar.pest:256 · parser.rs:1179-1200</td></tr>
                 <tr><td>Multiplicative</td><td><code>*</code>, <code>/</code>, <code>%</code></td><td>Left-associative loop</td><td class="source">grammar.pest:250,332-334 · parser.rs:1179-1200</td></tr>
                 <tr><td>Power</td><td><code>**</code></td><td>Right-associative: the parser pops the last operand and folds leftward into <code>left ** right</code></td><td class="source">grammar.pest:251,335 · parser.rs:1057-1080</td></tr>
                 <tr><td>Unary</td><td><code>-</code>, <code>!</code>, <code>kii</code>, <code>not</code>, <code>&amp;</code>, <code>&amp;mut</code>, <code>*</code></td><td>Prefix; collected and applied right-to-left. Because <code>factor</code> is the operand of <code>pow_expr</code>, unary binds tighter than <code>**</code></td><td class="source">grammar.pest:251-253,337 · parser.rs:1096-1177,1120-1146</td></tr>
@@ -1113,9 +1117,22 @@ Run with RUST_BACKTRACE=full to include source snippets.</code>
                 <code>vm.rs</code> and <code>main.rs</code>, so a future compiler or VM change that breaks this page
                 fails review.</p>
 
+            <h2 class="section-header">10.12 Troubleshooting expressions &amp; operators</h2>
+            <ul>
+                <li><strong><code>Parse error</code> on <code>? :</code> ternary syntax:</strong> Ifá-Lang does not support C-style ternary expressions; use <code>ti ... { ... } bibeko { ... }</code>.</li>
+                <li><strong>Unexpected precedence with <code>|&gt;</code> or <code>??</code>:</strong> Parenthesize sub-expressions when mixing pipelines, null-coalescing, and arithmetic.</li>
+            </ul>
+
+            <h2 class="section-header">10.13 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Trace the evaluation order of <code>a &amp;&amp; b()</code> when <code>a</code> is falsy and explain why <code>b()</code> is skipped.</li>
+                <li><strong>Application:</strong> Refactor a nested 3-call expression into a <code>|&gt;</code> pipeline and verify identical output.</li>
+                <li><strong>Engineering:</strong> Write a short fixture demonstrating postfix <code>?</code> error propagation through two helper functions into a <code>gbiyanju ... gba</code> handler.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch09-data-types.html">← 9. Data types</a>
-                <span style="color: var(--text-dim);">11. Input and output (planned)</span>
+                <a href="ch11-input-and-output.html">11. Input and output →</a>
             </div>
 
             <footer class="book-meta">

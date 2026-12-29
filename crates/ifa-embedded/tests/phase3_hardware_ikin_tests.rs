@@ -4,7 +4,7 @@
 #![cfg(all(feature = "esp32", feature = "stm32", feature = "rp2040"))]
 
 use ifa_bytecode::OpCode;
-use ifa_bytecode::embedded::{EMBEDDED_MAGIC, EmbeddedGrant};
+use ifa_bytecode::embedded::{EMBEDDED_MAGIC, EMBEDDED_VERSION, EmbeddedGrant};
 use ifa_embedded::embedded_ikin::{EmbeddedIkin, EmbeddedImage};
 use ifa_embedded::targets::RawMmio;
 use ifa_embedded::{EmbeddedConfig, EmbeddedError, EmbeddedVm, Serial, VmExit};
@@ -84,7 +84,7 @@ fn test_ifae_image_ikin_pool_and_serial_print() {
 
     let mut image = Vec::new();
     image.extend_from_slice(&EMBEDDED_MAGIC);
-    image.push(1); // version
+    image.push(EMBEDDED_VERSION); // version
     image.push(0); // flags
     image.extend_from_slice(&(ikin_blob.len() as u16).to_le_bytes());
     image.extend_from_slice(&(code.len() as u32).to_le_bytes());

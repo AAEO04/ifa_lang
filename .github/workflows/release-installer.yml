@@ -23,25 +23,25 @@ jobs:
         include:
           # Linux x86_64
           - os: ubuntu-latest
-          # Use native build for GUI due to GTK dependencies
-          target: x86_64-unknown-linux-gnu
-          platform: linux-x86_64
-          ext: ""
+            # Use native build for GUI due to GTK dependencies
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x86_64
+            ext: ""
           # Windows x86_64
           - os: windows-latest
-          target: x86_64-pc-windows-msvc
-          platform: windows-x86_64
-          ext: ".exe"
+            target: x86_64-pc-windows-msvc
+            platform: windows-x86_64
+            ext: ".exe"
           # macOS Intel
           - os: macos-latest
-          target: x86_64-apple-darwin
-          platform: macos-x86_64
-          ext: ""
+            target: x86_64-apple-darwin
+            platform: macos-x86_64
+            ext: ""
           # macOS ARM (Apple Silicon)
           - os: macos-latest
-          target: aarch64-apple-darwin
-          platform: macos-arm64
-          ext: ""
+            target: aarch64-apple-darwin
+            platform: macos-arm64
+            ext: ""
 
     steps:
       - uses: actions/checkout@v4

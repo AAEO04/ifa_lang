@@ -51,7 +51,7 @@ nigba (i <= 20) {
     } bibẹkọ {
         Irosu.fo(i);
     }
-    ayanmo i = i + 1;
+    i = i + 1;
 }</code></pre>
             <pre class="code-english"><code>// Classic FizzBuzz problem
 let i = 1;
@@ -66,7 +66,7 @@ while (i <= 20) {
     } else {
         Irosu.println(i);
     }
-    let i = i + 1;
+    i = i + 1;
 }</code></pre>
         </div>
 
@@ -86,9 +86,9 @@ ayanmo i = 0;
 nigba (i < n) {
     Irosu.fo(a);
     ayanmo temp = a + b;
-    ayanmo a = b;
-    ayanmo b = temp;
-    ayanmo i = i + 1;
+    a = b;
+    b = temp;
+    i = i + 1;
 }</code></pre>
             <pre class="code-english"><code>// Generate first 15 Fibonacci numbers
 let a = 0;
@@ -101,24 +101,31 @@ let i = 0;
 while (i < n) {
     Irosu.println(a);
     let temp = a + b;
-    let a = b;
-    let b = temp;
-    let i = i + 1;
+    a = b;
+    b = temp;
+    i = i + 1;
 }</code></pre>
             <div class="output">
                 <div class="output-label">Output:</div>
-                <code>0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377</code>
+                <code>Fibonacci:
+0
+1
+1
+2
+...
+377</code>
             </div>
         </div>
 
         <h2>Password Hashing</h2>
+        <p style="color: var(--text-dim); font-size: 0.85rem;">Requires <code>--allow-crypto</code> (<code>ifa run --allow-crypto password.ifa</code>).</p>
         <div class="example">
             <div class="example-header">
                 <span class="example-title">password.ifa</span>
             </div>
             <pre class="code-yoruba"><code>// Hash a password using Irete (crypto domain)
 ayanmo password = "mySecretPassword123";
-ayanmo hash = Irete.sha256(password);
+ayanmo hash = Irete.ami256(password);
 Irosu.fo("Password hash: " + hash);
 
 // Base64 encode a message
@@ -127,12 +134,12 @@ ayanmo encoded = Irete.base64(msg);
 Irosu.fo("Encoded: " + encoded);</code></pre>
             <pre class="code-english"><code>// Hash a password using Irete (crypto domain)
 let password = "mySecretPassword123";
-let hash = Irete.sha256(password);
+let hash = Irete.sha256_hex(password);
 Irosu.println("Password hash: " + hash);
 
 // Base64 encode a message
 let msg = "Ifá-Lang";
-let encoded = Irete.base64(msg);
+let encoded = Irete.base64_encode(msg);
 Irosu.println("Encoded: " + encoded);</code></pre>
         </div>
 
@@ -155,10 +162,10 @@ ayanmo tobi = data[0];
 ayanmo i = 0;
 
 nigba (i < 10) {
-    ayanmo apapọ = apapọ + data[i];
-    ti (data[i] < kekere) { ayanmo kekere = data[i]; }
-    ti (data[i] > tobi) { ayanmo tobi = data[i]; }
-    ayanmo i = i + 1;
+    apapọ = apapọ + data[i];
+    ti (data[i] < kekere) { kekere = data[i]; }
+    ti (data[i] > tobi) { tobi = data[i]; }
+    i = i + 1;
 }
 
 Irosu.fo("Sum: " + apapọ);
@@ -183,10 +190,10 @@ let maximum = data[0];
 let i = 0;
 
 while (i < 10) {
-    let total = total + data[i];
-    if (data[i] < minimum) { let minimum = data[i]; }
-    if (data[i] > maximum) { let maximum = data[i]; }
-    let i = i + 1;
+    total = total + data[i];
+    if (data[i] < minimum) { minimum = data[i]; }
+    if (data[i] > maximum) { maximum = data[i]; }
+    i = i + 1;
 }
 
 Irosu.println("Sum: " + total);
@@ -208,17 +215,17 @@ Irosu.println("Average: " + average);</code></pre>
 Irosu.fo("=== Ere Arosọ Nọmba ===");
 Irosu.fo("Mo ti yan nọmba kan laarin 1 ati 10.");
 
-ayanmo answer = 7;  // In real game, use Owonrin.pese(1, 10)
+ayanmo answer = 7;  // In real game, use Owonrin.yan_laarin(1, 10)
 ayanmo tries = 0;
 ayanmo won = iro;
 
 nigba (won == iro) {
-    ayanmo guess = Irosu.gbo("Gbiyanju: ");
-    ayanmo tries = tries + 1;
+    ayanmo guess = Irosu.gbo_nomba("Gbiyanju: ");
+    tries = tries + 1;
     
     ti (guess == answer) {
         Irosu.fo("O ṣẹgun! O gba ni igba " + tries);
-        ayanmo won = otito;
+        won = otito;
     } bibẹkọ ti (guess < answer) {
         Irosu.fo("Kere ju, gbiyanju si.");
     } bibẹkọ {
@@ -229,17 +236,17 @@ nigba (won == iro) {
 Irosu.println("=== Number Guessing Game ===");
 Irosu.println("I picked a number between 1 and 10.");
 
-let answer = 7;  // In real game, use Owonrin.pese(1, 10)
+let answer = 7;  // In real game, use Owonrin.range(1, 10)
 let tries = 0;
 let won = false;
 
 while (won == false) {
-    let guess = Irosu.gbo("Guess: ");
-    let tries = tries + 1;
+    let guess = Irosu.read_int("Guess: ");
+    tries = tries + 1;
     
     if (guess == answer) {
         Irosu.println("You won! It took " + tries + " tries.");
-        let won = true;
+        won = true;
     } else if (guess < answer) {
         Irosu.println("Too low, try again.");
     } else {

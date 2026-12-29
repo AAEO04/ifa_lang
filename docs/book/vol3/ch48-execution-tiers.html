@@ -58,6 +58,34 @@ ifa pack-verify app --trust-key pub.pem</code></pre>
                 Babalawo/Èṣù/WitnessLog parity in a single self-contained binary.
             </p>
 
+            <h2 class="section-header">48.3 Portability Checklist &amp; Tier Rejections</h2>
+            <ul>
+                <li><strong><code>Embedded32</code> (<code>IFAE</code>):</strong> Rejects closures, heap collections, and host domains (<code>Otura</code>, <code>Osa</code>) via <code>target_check</code> — keep firmware logic in scalars, fixed arrays, and <code>EmbeddedGrant</code> MMIO.</li>
+                <li><strong><code>ifa build</code> (AOT):</strong> Rejects <code>taboo:</code>, <code>Osa</code> actor/channel calls, and <code>gbe</code> inside <code>gbiyanju</code>.</li>
+                <li><strong>Cross-tier core:</strong> Pure functions using arithmetic, control flow, and <code>Obara</code>/<code>Ika</code> run uniformly across <code>ifa run</code>, <code>ifa pack</code>, <code>ifa-sdk</code>, and <code>ifa-wasm</code>.</li>
+            </ul>
+            <pre><code>// Runs identically on Hosted VM (ifa run), IFAPACK\0 (ifa pack), and ifa-sdk:
+Irosu.fo(Obara.apapo([10, 20, 30]));  // -&gt; 60</code></pre>
+
+            <h2 class="section-header">48.4 Tier Preemption &amp; Yielding</h2>
+            <ul>
+                <li><strong>Hosted VM (<code>Native64</code>):</strong> Uses conserved affine <code>FuelBudget</code> (<code>Arc</code> + <code>AtomicU64</code>) and cooperative <code>task_quantum</code> tick slicing over the <code>IfaVM</code> task queue (<span class="source">crates/ifa-vm/src/ebo.rs</span>).</li>
+                <li><strong>Embedded MCU (<code>Embedded32</code>):</strong> Uses <code>IrokePoller</code> (<code>should_yield()</code>) via <code>EmbeddedVm::run_with_iroke</code> to poll bare-metal flags/timers at jump back-edges with zero heap allocation or atomics, returning <code>VmExit::Yield</code> (<span class="source">crates/ifa-embedded/tests/iroke_tests.rs</span>).</li>
+            </ul>
+
+            <h2 class="section-header">48.5 Troubleshooting Execution Tiers</h2>
+            <ul>
+                <li><strong><code>ifa build</code> rejects <code>taboo:</code> or actors:</strong> Experimental AOT Rust transpilation does not support <code>taboo:</code>, <code>Osa</code> actors/channels, or <code>defer</code> inside <code>gbiyanju</code> — use <code>ifa pack</code> instead (<span class="source">AGENTS.md</span>).</li>
+                <li><strong>Embedded compilation fails on strings/lists:</strong> Check <code>IFAE</code> v2 profile limits in <a href="../vol2/ch36-target-profiles.html">Chapter 36</a>.</li>
+            </ul>
+
+            <h2 class="section-header">48.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Contrast governed <code>ifa pack</code> bundles with experimental ungoverned <code>ifa build</code>.</li>
+                <li><strong>Application:</strong> Compile a pure script with <code>ifa bytecode --target embedded</code> and compare its size to native bytecode.</li>
+                <li><strong>Engineering:</strong> Write a portability checklist for code targeting both <code>native64</code> and <code>embedded32</code>.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch47-igbale-containment.html">← 47. Igbale Containment</a>
                 <a href="ch49-interop-and-embedding.html">49. Interop &amp; Embedding →</a>

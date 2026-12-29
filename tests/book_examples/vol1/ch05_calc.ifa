@@ -1,0 +1,11 @@
+# expect: sum=16
+# expect: diff=8
+# expect: prod=48
+# expect: quot=3
+# Book: Vol I, Ch 5 — basic arithmetic calculator.
+ayanmo a = 12;
+ayanmo b = 4;
+Irosu.fo("sum=" + (a + b));
+Irosu.fo("diff=" + (a - b));
+Irosu.fo("prod=" + (a * b));
+Irosu.fo("quot=" + (a / b));

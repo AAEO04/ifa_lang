@@ -157,6 +157,46 @@ bal=150
 kind=deposit</code>
             </div>
 
+            <h2 class="section-header">16.4 Polymorphic payment contract</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch16_payment.ifa</span></div>
+                <pre><code># expect: card:100
+# expect: bank:100
+ese make_card_gw() {
+    pada { "pay": ese(amt) { pada "card:" + amt; } };
+}
+ese make_bank_gw() {
+    pada { "pay": ese(amt) { pada "bank:" + amt; } };
+}
+
+ese charge(gw, amt) {
+    ayanmo fn_pay = gw["pay"];
+    pada fn_pay(amt);
+}
+
+Irosu.fo(charge(make_card_gw(), 100));
+Irosu.fo(charge(make_bank_gw(), 100));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch16_payment.ifa
+card:100
+bank:100</code>
+            </div>
+
+            <h2 class="section-header">16.5 Troubleshooting protocol designs</h2>
+            <ul>
+                <li><strong>Looking for <code>class</code> or inheritance:</strong> Ifá-Lang intentionally omits classes; compose behavior via <code>iwa</code> contracts and plain maps/closures, and model closed variants with <code>iru</code> enums.</li>
+                <li><strong>Missing method in map-based handler:</strong> Validate required keys early or wrap construction in a helper function.</li>
+            </ul>
+
+            <h2 class="section-header">16.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Compare class inheritance with <code>iwa</code> protocol conformance + <code>iru</code> algebraic enums.</li>
+                <li><strong>Application:</strong> Model a notification sender (<code>Email</code>, <code>Sms</code>, <code>Webhook</code>) using an <code>iru</code> enum and a dispatch function.</li>
+                <li><strong>Engineering:</strong> Build an in-memory and file-backed storage pair sharing a common contract and run the same test helper against both.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch15-collections.html">← 15. Collections</a>
                 <a href="ch17-functional-programming.html">17. Functional programming in Ifá-Lang →</a>

@@ -477,6 +477,17 @@ fn build_ch28_keywords(rules: &BTreeMap<String, String>) -> String {
 
             <h2 class="section-header" id="odu-names">28.3 Reserved Odù &amp; Infrastructure Names</h2>
             <p data-no-switch>{odu_list}</p>
+
+            <h2 class="section-header" id="traps">28.4 Beginner Notes &amp; Contextual Traps</h2>
+            <p>
+                Ifá-Lang lets you write keywords in Yorùbá or English (or mix both in the same file).
+                Watch out for three common beginner traps:
+            </p>
+            <ul>
+                <li><strong><code>yan</code> vs <code>yàn</code>/<code>match</code>:</strong> Plain ASCII <code>yan</code> is <code>Ogunda.filter</code>, whereas pattern matching requires <code>yàn</code>, <code>yán</code>, or <code>match</code>.</li>
+                <li><strong><code>tenumo</code> is a statement:</strong> Write <code>tenumo cond, "msg";</code> without parentheses around the arguments.</li>
+                <li><strong>Contextual names:</strong> Avoid naming variables after Odù domains (<code>Irosu</code>, <code>Odi</code>, <code>Obara</code>) or keywords.</li>
+            </ul>
             <p class="source">Source: crates/ifa-parser/src/grammar.pest</p>"#
     );
 
@@ -502,6 +513,10 @@ fn build_ch29_operators(rules: &BTreeMap<String, String>) -> String {
         ),
         ("mul_op / div_op / mod_op", "Multiplicative", "Left"),
         ("add_op / sub_op", "Additive / string concatenation", "Left"),
+        ("shl_op / shr_op", "Bitwise shift (<<, >>)", "Left"),
+        ("bit_and_op", "Bitwise AND (&)", "Left"),
+        ("bit_xor_op", "Bitwise XOR (^)", "Left"),
+        ("bit_or_op", "Bitwise OR (|)", "Left"),
         ("comp_op", "Comparison", "Left"),
         ("and_op", "Logical AND (&&, ati, and)", "Left"),
         ("or_op", "Logical OR (||, tabi, or)", "Left"),
@@ -553,7 +568,13 @@ fn build_ch29_operators(rules: &BTreeMap<String, String>) -> String {
             <ul>
                 <li><code>++</code> and <code>--</code> — use <code>x = x + 1</code> or <code>x += 1</code>.</li>
                 <li>C-style ternary <code>cond ? a : b</code> — use <code>ti cond {{ a }} bibẹkọ {{ b }}</code>.</li>
-                <li>Bitwise shift operators (<code>&lt;&lt;</code>, <code>&gt;&gt;</code>) — not part of core expression syntax.</li>
+            </ul>
+
+            <h2 class="section-header" id="eval-notes">29.4 Evaluation Order &amp; Beginner Notes</h2>
+            <ul>
+                <li><strong>Short-circuiting:</strong> <code>&amp;&amp;</code> (<code>ati</code>/<code>and</code>) and <code>||</code> (<code>tabi</code>/<code>or</code>) skip evaluating the right-hand side once the result is determined.</li>
+                <li><strong>String concatenation:</strong> <code>+</code> concatenates strings and coerces <code>Int</code>/<code>Bool</code>/<code>Null</code> when paired with a string (<code>"x=" + 42</code>).</li>
+                <li><strong>Division by zero:</strong> Fails at runtime on <code>IfaVM</code> with an error (exit <code>1</code>).</li>
             </ul>
             <p class="source">Source: crates/ifa-parser/src/grammar.pest</p>"#
     );
@@ -900,9 +921,91 @@ fn build_ch32_grammar(grammar: &str) -> String {
     )
 }
 
+fn collect_emitted_babalawo_codes(root: &Path) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let src_dir = root.join("crates/ifa-babalawo/src");
+    let mut stack = vec![src_dir];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).expect("read ifa-babalawo/src") {
+            let entry = entry.expect("dir entry");
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if !name.ends_with(".rs") || name == "diagnose.rs" || name == "wisdom.rs" {
+                continue;
+            }
+            let text = fs::read_to_string(&path).expect("read babalawo source");
+            for marker in ["baba.error(", "baba.warning(", "baba.info(", "baba.style("] {
+                let mut rest = text.as_str();
+                while let Some(idx) = rest.find(marker) {
+                    let after = rest[idx + marker.len()..].trim_start();
+                    if let Some(after_q) = after.strip_prefix('"')
+                        && let Some(end_q) = after_q.find('"')
+                    {
+                        let code = &after_q[..end_q];
+                        if !code.is_empty()
+                            && code
+                                .bytes()
+                                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+                        {
+                            out.insert(code.to_string());
+                        }
+                    }
+                    rest = &rest[idx + marker.len()..];
+                }
+            }
+            if name == "capability_check.rs" && text.contains("CAPABILITY_UNDECLARED") {
+                out.insert("CAPABILITY_UNDECLARED".to_string());
+            }
+            if name == "mod.rs" && text.contains("\"TABOO_VIOLATION\"") {
+                out.insert("TABOO_VIOLATION".to_string());
+            }
+            let mut rest = text.as_str();
+            while let Some(idx) = rest.find("baba.add_with_context(") {
+                let after = &rest[idx + "baba.add_with_context(".len()..];
+                if let Some(comma) = after.find(',') {
+                    let second = after[comma + 1..].trim_start();
+                    if let Some(after_q) = second.strip_prefix('"')
+                        && let Some(end_q) = after_q.find('"')
+                    {
+                        let code = &after_q[..end_q];
+                        if !code.is_empty()
+                            && code
+                                .bytes()
+                                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+                        {
+                            out.insert(code.to_string());
+                        }
+                    }
+                }
+                rest = &rest[idx + "baba.add_with_context(".len()..];
+            }
+        }
+    }
+    out
+}
+
 fn build_ch33_diagnostics() -> String {
+    let root = workspace_root();
     let docs = all_rule_docs();
     assert!(!docs.is_empty(), "Babalawo RULE_DOCS must not be empty");
+
+    let emitted = collect_emitted_babalawo_codes(&root);
+    let documented: std::collections::BTreeSet<String> =
+        docs.iter().map(|d| d.code.to_string()).collect();
+    let missing: Vec<&String> = emitted.difference(&documented).collect();
+    assert!(
+        missing.is_empty(),
+        "Emitted Babalawo diagnostic codes missing from RULE_DOCS: {missing:?}"
+    );
+    let phantom: Vec<&String> = documented.difference(&emitted).collect();
+    assert!(
+        phantom.is_empty(),
+        "Unemitted phantom codes in RULE_DOCS: {phantom:?}"
+    );
 
     let mut pills = String::new();
     let mut cards = String::new();
@@ -1074,6 +1177,11 @@ fn build_ch34_cli_reference() -> String {
     let body = format!(
         r#"            <p>
                 Captured directly from the compiled <code>ifa</code> binary (cross-platform normalized).
+                For beginners: start with <code>ifa check</code> (static checks), <code>ifa run</code> (execute),
+                <code>ifa test</code> (run <code>*_test.ifa</code>), and <code>ifa pack --sign</code> (ship a signed bundle).
+                Exit code <code>0</code> indicates success; non-zero (typically <code>1</code>) indicates a parse,
+                Babalawo, capability, or runtime failure. Under <code>ifa run</code>, <code>--allow-*</code> flags
+                intersect with <code>ifa.toml</code> <code>[capabilities]</code>.
             </p>
             <div class="toc-pills">{pills}</div>
 
@@ -1131,9 +1239,16 @@ fn build_ch35_bytecode_opcodes() -> String {
     let body = format!(
         r#"            <p>
                 Enumerated directly from <code>ifa_bytecode::OpCode::from_u8</code> ({count} opcodes).
-                <strong>Net Δ</strong> is <code>pushes − pops</code> from <code>stack_effect()</code>;
-                <code>None</code> (rendered <code>dynamic</code>) means the opcode takes a variable
-                number of operands from the stack.
+                If you are new to stack VMs: each instruction pops its inputs from an operand stack,
+                performs its operation, and pushes its result. <strong>Net Δ</strong> is <code>pushes − pops</code>
+                from <code>stack_effect()</code>; <code>None</code> (rendered <code>dynamic</code>) means the opcode
+                takes a variable number of operands from the stack.
+            </p>
+            <p>
+                Before execution, <code>crates/ifa-bytecode/src/validator.rs</code> verifies jump target bounds,
+                local slot bounds, consistent stack depths, and operand types (<code>validate_typed_bytecode</code>).
+                Inspect any file's compiled instructions with <code>ifa bytecode app.ifa</code> followed by
+                <code>ifa disasm app.ifab</code>.
             </p>
             <table class="field-table" data-no-switch>
                 <tr><th>Hex</th><th>Mnemonic</th><th>Pops</th><th>Pushes</th><th>Net Δ</th></tr>
@@ -1391,7 +1506,17 @@ fn build_ch36_target_profiles() -> String {
 
     // --- 36.4 cargo feature flags -------------------------------------------
     let mut feature_sections = String::new();
-    for crate_name in ["ifa-vm", "ifa-std", "ifa-cli", "ifa-embedded"] {
+    for crate_name in [
+        "ifa-vm",
+        "ifa-std",
+        "ifa-cli",
+        "ifa-embedded",
+        "ifa-infra",
+        "ifa-parser",
+        "ifa-sdk",
+        "ifa-bytecode",
+        "ifa-types",
+    ] {
         let path = root.join("crates").join(crate_name).join("Cargo.toml");
         let text = fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("{} Cargo.toml must be readable: {e}", crate_name));
@@ -1421,6 +1546,9 @@ fn build_ch36_target_profiles() -> String {
     let body = format!(
         r#"            <h2 class="section-header" id="profiles">36.1 Bytecode Target Profiles</h2>
             <p>
+                If you are targeting a desktop or server, use the default <code>Native64</code> VM profile.
+                Use <code>Embedded32</code> only for constrained microcontrollers (<code>ifa-embedded</code>), where
+                dynamic heap objects, closures, and host networking are omitted by design.
                 A <code>TargetProfile</code> decides operand widths and which instructions a build
                 accepts. <code>OpCode::operand_bytes_for_profile</code> and
                 <code>OpCode::is_supported_on</code> are the two switches keyed on it.
@@ -1549,7 +1677,17 @@ fn build_appendices() -> Vec<(&'static str, String)> {
                     cannot exceed.</li>
                 <li><code>Iwe.toml</code> — legacy spelling still accepted by the manifest walk.</li>
             </ul>
-            <p class="source">Sources: crates/ifa-cli/src/main.rs (manifest walk); crates/ifa-babalawo/src/capability_check.rs</p>"#,
+            <p class="source">Sources: crates/ifa-cli/src/main.rs (manifest walk); crates/ifa-babalawo/src/capability_check.rs</p>
+            <h2 class="section-header">A.3 Precedence &amp; Platform Examples</h2>
+            <ul>
+                <li><strong><code>ifa run</code> / <code>ifa pack</code>:</strong> Effective capabilities are <code>(--allow-* flags) ∩ ifa.toml [capabilities]</code>.</li>
+                <li><strong><code>ifa test</code> / <code>ifa repl</code> / <code>ifa oja run</code>:</strong> Uses <code>ifa.toml [capabilities]</code> (or <code>Stdio</code>-only when omitted).</li>
+            </ul>
+            <pre><code># bash / zsh
+IFA_PACK_WITNESS=run.witness ./app.ifapack
+
+# PowerShell
+$env:IFA_PACK_WITNESS = "run.witness"; .\app.ifapack</code></pre>"#,
         Some((
             "ch36-target-profiles.html",
             "36. Target Profiles & Capabilities",
@@ -1566,12 +1704,18 @@ fn build_appendices() -> Vec<(&'static str, String)> {
         r#"            <h2 class="section-header">B.1 Standard Layout</h2>
             <pre><code>my_project/
   ifa.toml
+  oja.lock
   src/
     main.ifa
   tests/
     *_test.ifa
     test_*.ifa</code></pre>
-            <p class="source">Source: crates/ifa-cli/src/main.rs:1346-1353</p>"#,
+            <h2 class="section-header">B.2 Single-File vs. Package</h2>
+            <ul>
+                <li><strong>Single-file script:</strong> Any standalone <code>hello.ifa</code> (plus optional <code>hello_test.ifa</code>) can run directly via <code>ifa run</code> and <code>ifa test</code> without <code>ifa.toml</code>.</li>
+                <li><strong><code>ifa oja</code> package:</strong> Created with <code>ifa oja init</code>; <code>ifa</code> walks upward from the target file to locate <code>ifa.toml</code> (or legacy <code>Iwe.toml</code>) and discovers <code>*_test.ifa</code> / <code>test_*.ifa</code> recursively.</li>
+            </ul>
+            <p class="source">Source: crates/ifa-cli/src/main.rs:1215-1226, 1346-1353</p>"#,
         Some(("app-a-env-config.html", "Appendix A: Env & Config")),
         Some(("app-c-cheat-sheet.html", "Appendix C: Cheat Sheet")),
     );
@@ -1584,11 +1728,14 @@ fn build_appendices() -> Vec<(&'static str, String)> {
         "Side-by-side Yorùbá and English core constructs",
         r#"            <table class="field-table" data-no-switch>
                 <tr><th>Concept</th><th>Yorùbá</th><th>English</th></tr>
-                <tr><td>Variable</td><td><code>ayanmo x = 1;</code></td><td><code>let x = 1;</code></td></tr>
+                <tr><td>Variable / Const</td><td><code>ayanmo x = 1;</code> / <code>ka PI = 3;</code></td><td><code>let x = 1;</code> / <code>const PI = 3;</code></td></tr>
                 <tr><td>Function</td><td><code>ese f() { pada 1; }</code></td><td><code>fn f() { return 1; }</code></td></tr>
                 <tr><td>Branch</td><td><code>ti x &gt; 0 { ... } bibẹkọ { ... }</code></td><td><code>if x &gt; 0 { ... } else { ... }</code></td></tr>
-                <tr><td>Print</td><td><code>Irosu.fo("hi");</code></td><td><code>Irosu.println("hi");</code></td></tr>
-                <tr><td>Move</td><td><code>yanda x</code></td><td><code>free x</code> / <code>move x</code></td></tr>
+                <tr><td>Loops</td><td><code>nigba (c) { ... }</code> / <code>fun x ninu xs { ... }</code></td><td><code>while (c) { ... }</code> / <code>for x in xs { ... }</code></td></tr>
+                <tr><td>Match / Error</td><td><code>yàn (v) { ... }</code> / <code>gbiyanju { ... } gba (_) { ... }</code></td><td><code>match (v) { ... }</code> / <code>try { ... } catch (_) { ... }</code></td></tr>
+                <tr><td>Assert / Taboo</td><td><code>tenumo c, "msg";</code> / <code>taboo: A -&gt; B;</code></td><td><code>assert c, "msg";</code> / <code>taboo: A -&gt; B;</code></td></tr>
+                <tr><td>Print / Move</td><td><code>Irosu.fo("hi");</code> / <code>yanda x</code></td><td><code>Irosu.println("hi");</code> / <code>free x</code></td></tr>
+                <tr><td>CLI</td><td colspan="2"><code>ifa check</code> · <code>ifa run</code> · <code>ifa test</code> · <code>ifa fmt</code> · <code>ifa pack --sign</code></td></tr>
             </table>"#,
         Some(("app-b-project-layout.html", "Appendix B: Project Layout")),
         Some(("app-d-glossary.html", "Appendix D: Glossary")),
@@ -1601,15 +1748,20 @@ fn build_appendices() -> Vec<(&'static str, String)> {
         "Appendix D: Glossary",
         "Runtime, security, and static analysis terminology",
         r#"            <table class="field-table" data-no-switch>
-                <tr><th>Term</th><th>Meaning</th></tr>
-                <tr><td><strong>Odù</strong></td><td>One of the 16 principal standard-library domains</td></tr>
-                <tr><td><strong>Babalawo</strong></td><td>Static analyzer, borrow/move checker, and diagnostic engine</td></tr>
-                <tr><td><strong>Èṣù</strong></td><td>Crossroads capability enforcement layer</td></tr>
-                <tr><td><strong>Òfún</strong></td><td>Capability permission enum (<code>ReadFiles</code>, <code>Network</code>, etc.)</td></tr>
-                <tr><td><strong>Ọpọ́n</strong></td><td>Bounded memory / heap profile configuration</td></tr>
-                <tr><td><strong>Ẹbọ</strong></td><td>LIFO resource cleanup / dismissal scope</td></tr>
-                <tr><td><strong>Ikin</strong></td><td>Constant pool inside compiled bytecode</td></tr>
-                <tr><td><strong>WitnessLog</strong></td><td>Append-only SHA-256 hash chain of host crossings</td></tr>
+                <tr><th>Term</th><th>Meaning &amp; Authoritative Chapter</th></tr>
+                <tr><td><strong>Odù</strong></td><td>One of the 16 principal standard-library domains (<a href="ch30-stdlib-odu.html">Ch 30</a>)</td></tr>
+                <tr><td><strong>Babalawo</strong></td><td>Static analyzer, move/effect/taint checker, and diagnostic engine (<a href="../vol5/ch62-babalawo-and-iwa-pele.html">Ch 62</a>)</td></tr>
+                <tr><td><strong>Èṣù</strong></td><td>Crossroads runtime capability and taboo enforcement gate (<a href="../vol3/ch45-esu-capabilities.html">Ch 45</a>)</td></tr>
+                <tr><td><strong>Òfún</strong></td><td>Capability permission enum (<code>ReadFiles</code>, <code>Network</code>, <code>Bridge</code>, etc.) (<a href="../vol5/ch63-ofun-and-bridge.html">Ch 63</a>)</td></tr>
+                <tr><td><strong>Àṣẹ</strong></td><td>Signed capability certificate chain for <code>IFAPACK\0</code> and <code>ifa-sdk</code> (<a href="ch37-embedding-sdk.html">Ch 37</a>)</td></tr>
+                <tr><td><strong>Ọpọ́n</strong></td><td>Bounded memory / heap profile configuration (<a href="../vol1/ch19-opon-ebo-and-epochs.html">Ch 19</a>, <a href="../vol3/ch43-opon-and-flight-recorder.html">Ch 43</a>)</td></tr>
+                <tr><td><strong>Ẹbọ</strong></td><td>LIFO resource cleanup (<code>gbe</code>) and epoch scoping (<a href="../vol5/ch60-opon-and-ebo-semantics.html">Ch 60</a>)</td></tr>
+                <tr><td><strong>Àìléwu</strong></td><td>Explicit unsafe block enabling <code>alloc</code> and pointer dereference (<a href="../vol1/ch20-pointers-and-ailewu.html">Ch 20</a>)</td></tr>
+                <tr><td><strong>Yándà</strong></td><td>Explicit ownership move across <code>Osa</code> actor boundaries (<a href="../vol3/ch44-actor-runtime.html">Ch 44</a>)</td></tr>
+                <tr><td><strong>Èèwọ̀ (Taboo)</strong></td><td>Forbidden domain-to-domain transition enforced statically and at runtime (<a href="../vol1/ch26-metaprogramming.html">Ch 26</a>)</td></tr>
+                <tr><td><strong>Ìdánwò</strong></td><td>Built-in <code>ifa test</code> runner for <code>*_test.ifa</code> suites (<a href="../vol1/ch27-testing-your-programs.html">Ch 27</a>)</td></tr>
+                <tr><td><strong>Ikin</strong></td><td>Constant pool inside compiled bytecode (<a href="../vol5/ch61-opele-ikin-witness-chain.html">Ch 61</a>)</td></tr>
+                <tr><td><strong>WitnessLog</strong></td><td>Append-only SHA-256 hash chain of host crossings (<a href="../vol3/ch46-witness-and-replay.html">Ch 46</a>)</td></tr>
             </table>"#,
         Some(("app-c-cheat-sheet.html", "Appendix C: Cheat Sheet")),
         None,

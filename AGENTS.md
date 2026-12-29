@@ -16,9 +16,9 @@ Commands (all from `crates/ifa-cli/src/main.rs`):
 | `ifa check <file>` | Parses + runs Babalawo static analysis. |
 | `ifa explain [CODE]` | Print Babalawo diagnostic rule explanation, remedy, and examples (`--list` to list all codes). |
 | `ifa cert` | Issue / inspect Àṣẹ certificates. |
-| `ifa flash <file.ifab>` | Flash bytecode onto a connected embedded target. |
+| `ifa flash <file.ifa>` | Compile and flash `.ifa` source onto a connected embedded target. |
 | `ifa sandbox` | Run the OmniBox Wasm sandbox. |
-| `ifa verify <file>` | Verify a program's Babalawo integrity / signature. |
+| `ifa verify <witness> <file>` | Verify a witness log against an `.ifa` source file (signature + deterministic replay). |
 | `ifa version` | Print version information. |
 | `ifa self-update` | Update the `ifa` binary in place. |
 | `ifa fmt <file>` | Formats `.ifa` source (`--unstable` accepted as optional flag). |

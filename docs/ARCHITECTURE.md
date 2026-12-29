@@ -19,11 +19,11 @@ Ifá-Lang is a modular, tiered programming language ecosystem based on Yoruba co
 
 > [!NOTE]
 > **Domain 16 (Àjọṣe / Coop) vs Reactive Signals:**
-> - In source syntax, `ajose` (Domain 16) designates **Foreign Interoperability Boundaries** (sandboxed `.wasm` plugins via `ifa-sandbox::OmniBox`).
-> - The internal Rust reactivity framework in `ifa-vm::ajose` powers signal-based data binding across epochs. They are distinct subsystems.
+> - In source syntax, `Coop` (Domain 16) designates **Foreign Interoperability Boundaries** (host callbacks via `StdRegistry::register_bridge_fn` and sandboxed `.wasm` plugins via `ifa-sandbox::OmniBox`).
+> - The internal Rust reactivity framework in `ifa-vm::idahun` (`Signal`, `Computed`, `effect`) is a separate VM subsystem.
 
 ### Layer 3: Standard Library Layer
-- **ifa-std**: 16 Odù domains + hardware domains (`cpu`, `gpu`, `storage`, `sys`) + `Coop` FFI
+- **ifa-std**: 16 Odù domains (IDs 0–15) + `Coop` (ID 16) + hardware substrates in `hardware/` (`cpu`, `gpu` feature-gated, `storage`, `sys`)
 
 ### Layer 4: Platform Runtimes
 - **ifa-cli**: Native command-line interface
@@ -35,7 +35,8 @@ Ifá-Lang is a modular, tiered programming language ecosystem based on Yoruba co
 - **ifa-sdk** / **ifa-py**: Rust and Python embedding SDKs
 
 ### Layer 5: Developer Tools
-- **ifa-babalawo**: LSP server and compile-time checking
+- **ifa-babalawo**: Compile-time static analysis, effect/capability checks, and proverb diagnostics (`ifa check`, `ifa babalawo`, `ifa explain`)
+- **ifa-cli**: Native CLI (`ifa lsp`, `ifa debug`, `ifa doc`, `ifa oja`, `ifa pack`, etc.)
 - **ifa-macros**: Procedural macros for language features
 - **ifa-fmt**: Code formatter
 
@@ -88,9 +89,9 @@ The core runtime is split across several focused crates rather than a monolithic
 **Purpose**: Tokenize and parse `.ifa` source into an AST
 
 **Core Components**:
-- `lexer.rs` - Tokenization with logos (Yoruba + English keyword aliases)
-- `grammar.pest` - Complete PEG grammar (348 lines, 18 statement rules)
-- `parser.rs` - AST construction from pest parse tree
+- `lexer.rs` - Tokenization with `logos` (Yoruba + English keyword aliases)
+- `grammar.pest` - Complete PEG grammar
+- `parser.rs` - AST construction from `pest` parse tree
 
 **Dependencies**: logos, pest, ifa-types (for AST definitions)
 

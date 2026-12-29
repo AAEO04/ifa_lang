@@ -228,6 +228,35 @@ Irosu.fo("Kaabo, Ifá!");</code></pre>
                 <code># expect:</code> lines (<span class="source">book_examples.rs:1-11, 87-150</span>). If a
                 future release changes any output on this page, the book build fails.</p>
 
+            <h2 class="section-header">5.7 Basic calculator &amp; intentional runtime error</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch05_calc.ifa</span></div>
+                <pre><code># expect: sum=16
+# expect: diff=8
+# expect: prod=48
+# expect: quot=3
+ayanmo a = 12;
+ayanmo b = 4;
+Irosu.fo("sum=" + (a + b));
+Irosu.fo("diff=" + (a - b));
+Irosu.fo("prod=" + (a * b));
+Irosu.fo("quot=" + (a / b));</code></pre>
+            </div>
+            <p>Dividing by zero (<code>12 / 0</code>) passes parsing and Babalawo, then fails at runtime on <code>IfaVM</code> with exit code <code>1</code> — illustrating the boundary between static checks (<code>ifa check</code>) and runtime execution (<code>ifa run</code>).</p>
+
+            <h2 class="section-header">5.8 Troubleshooting first-program errors</h2>
+            <ul>
+                <li><strong><code>Parse error</code> on missing semicolon:</strong> Statements in Ifá-Lang end with <code>;</code> (blocks end with <code>}</code>).</li>
+                <li><strong><code>Babalawo rejected</code> unused variable:</strong> Prefix intentionally unused bindings with <code>_</code> or remove them.</li>
+            </ul>
+
+            <h2 class="section-header">5.8 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain the difference between stdout (<code>Irosu.fo</code>) and stderr (<code>Irosu.fo_asise</code>) when redirecting output to a file.</li>
+                <li><strong>Application:</strong> Write a greeting program that reads a name from <code>Ogbe.ariyanji()</code> and prints a personalized message.</li>
+                <li><strong>Engineering:</strong> Intentionally introduce a syntax error and a runtime error, run both with <code>ifa check</code> and <code>ifa run</code>, and record the exit codes.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch04-development-environment.html">← 4. Development Environment</a>
                 <a href="ch06-20-minute-tour.html">6. The 20-minute tour →</a>

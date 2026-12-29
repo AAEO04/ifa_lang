@@ -1,0 +1,22 @@
+# expect: loop=5050
+# expect: obara=5050
+# Book: Vol III, Ch 50 — comparing scalar VM loop vs bulk Obara.apapo with Iwori.akoko_ms.
+ayanmo nums = [];
+ayanmo i = 1;
+nigba (i <= 100) {
+    Ogunda.fi(nums, i);
+    i = i + 1;
+}
+
+ayanmo t0 = Iwori.akoko_ms();
+ayanmo s1 = 0;
+fun x ninu nums { s1 = s1 + x; }
+ayanmo t1 = Iwori.akoko_ms();
+
+ayanmo s2 = Obara.apapo(nums);
+ayanmo t2 = Iwori.akoko_ms();
+
+Irosu.fo("loop=" + s1);
+Irosu.fo("obara=" + s2);
+// Elapsed ms: (t1 - t0) vs (t2 - t1)
+Okanran.beeni((t1 - t0) >= 0 ati (t2 - t1) >= 0, "non-negative elapsed ms");

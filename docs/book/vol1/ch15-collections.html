@@ -122,9 +122,49 @@ updated=5
 after_del=1</code>
             </div>
 
+            <h2 class="section-header">15.3 Frequency counter, bounds &amp; complexity</h2>
+            <p><code>List</code> indexing is O(1) and <code>Map</code> (<code>IndexMap</code>) lookup/insert is O(1) average while preserving insertion order. Always guard empty lists with <code>Ogunda.sofo(list)</code> (<code>is_empty</code>) before indexing <code>list[0]</code>.</p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch15_freq.ifa</span></div>
+                <pre><code># expect: ifa:2
+# expect: rust:1
+ayanmo words = ["ifa", "rust", "ifa"];
+ayanmo counts = {};
+
+fun w ninu words {
+    ti (counts[w] == ofo) {
+        counts[w] = 1;
+    } bibẹkọ {
+        counts[w] = counts[w] + 1;
+    }
+}
+
+Irosu.fo("ifa:" + counts["ifa"]);
+Irosu.fo("rust:" + counts["rust"]);</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch15_freq.ifa
+ifa:2
+rust:1</code>
+            </div>
+
+            <h2 class="section-header">15.4 Troubleshooting collections</h2>
+            <ul>
+                <li><strong><code>Ogunda.fi</code> returns <code>Null</code>:</strong> <code>Ogunda.fi(list, x)</code> mutates <code>list</code> in place and returns <code>ofo</code>; call it as a statement rather than assigning its result.</li>
+                <li><strong>Method spelling:</strong> Use <code>Ogunda.iwon</code> (not toned <code>iwọn</code>) for list/map length.</li>
+            </ul>
+
+            <h2 class="section-header">15.5 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Why does Ifá-Lang use insertion-ordered <code>IndexMap</code> instead of randomized <code>HashMap</code> for maps?</li>
+                <li><strong>Application:</strong> Write a frequency counter over a list of strings returning an insertion-ordered map.</li>
+                <li><strong>Engineering:</strong> Build a small inventory manager supporting add, remove, and low-stock filtering with <code>Ogunda.yan</code>.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch14-strings-and-text-processing.html">← 14. Strings and text processing</a>
-                <a href="../../language/iwa.html">16. Protocol-Oriented Design →</a>
+                <a href="ch16-protocol-oriented-design.html">16. Protocol-Oriented Design →</a>
             </div>
 
             <footer class="book-meta">

@@ -103,6 +103,104 @@ assertions-ok</code>
                 <li><strong>Directory discovery &amp; flags:</strong> Running <code>ifa test tests/</code> walks subdirectories recursively for <code>*_test.ifa</code> and <code>test_*.ifa</code>; pass <code>--verbose</code> or <code>--coverage</code> for detailed output.</li>
             </ul>
 
+            <h2 class="section-header">27.4 Testing failure paths &amp; capability denials</h2>
+            <p>Verify error handling and precondition checks inside tests using <code>gbiyanju ... gba</code> around
+                <code>tenumo</code> or <code>Okanran.ta</code>:</p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch27_failure_test.ifa</span></div>
+                <pre><code># expect: caught-error
+# expect: failure-tests-ok
+# Book: Vol I, Ch 27 — testing failure paths and tenumo preconditions with gbiyanju/gba.
+ese parse_positive(n) {
+    tenumo n &gt; 0, "must be positive";
+    pada n;
+}
+
+ayanmo caught = iro;
+gbiyanju {
+    parse_positive(-3);
+} gba (_) {
+    caught = otito;
+    Irosu.fo("caught-error");
+}
+
+Okanran.beeni(caught, "expected parse_positive(-3) to fail");
+Irosu.fo("failure-tests-ok");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa test tests/book_examples/vol1/ch27_failure_test.ifa
+caught-error
+failure-tests-ok</code>
+            </div>
+
+            <h2 class="section-header">27.5 Complete suite: unit, failure, capability &amp; cleanup</h2>
+            <p>Combining pure unit/regression checks, invalid-input verification, capability-denial checks under
+                <code>Stdio</code>-only <code>ifa test</code>, and <code>gbe</code> LIFO resource cleanup in one suite:</p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch27_suite_test.ifa</span></div>
+                <pre><code># expect: suite-ok
+ese normalize_tag(raw) {
+    ayanmo clean = Ika.kekere(Ika.ge_trim(raw));
+    tenumo Ika.gigun(clean) &gt; 0, "tag must not be empty";
+    pada clean;
+}
+
+// 1. Unit &amp; regression test
+Okanran.dogba(normalize_tag("  IFA "), "ifa");
+
+// 2. Invalid input test
+ayanmo bad_caught = iro;
+gbiyanju { normalize_tag("   "); } gba (_) { bad_caught = otito; }
+Okanran.beeni(bad_caught, "blank tag must fail");
+
+// 3. Capability denial test (ifa test defaults to Stdio-only)
+ayanmo denied = iro;
+gbiyanju { Odi.ka("Cargo.toml"); } gba (_) { denied = otito; }
+Okanran.beeni(denied, "Odi.ka must be denied without ReadFiles");
+
+// 4. Resource cleanup (gbe LIFO)
+ayanmo log = [];
+ese with_cleanup(out) {
+    gbe { Ogunda.fi(out, "close"); }
+    Ogunda.fi(out, "open");
+}
+with_cleanup(log);
+Okanran.dogba(log[0], "open");
+Okanran.dogba(log[1], "close");
+
+Irosu.fo("suite-ok");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console (ifa test):</div>
+                <code>$ ifa test tests/book_examples/vol1/ch27_suite_test.ifa
+idanwo: Running tests...
+Found 1 test file
+  tests/book_examples/vol1/ch27_suite_test.ifa ... suite-ok
+ok
+---
+1 tests passed in 61.26ms</code>
+            </div>
+
+            <h2 class="section-header">27.6 Structuring suites, isolating dependencies &amp; reading output</h2>
+            <ul>
+                <li><strong>Isolate side effects:</strong> Keep parsing, validation, and business rules in pure functions inside <code>src/</code> modules so unit tests run with zero filesystem/network capabilities.</li>
+                <li><strong>Interpreting <code>ifa test</code> output:</strong> <code>ok</code> indicates all assertions passed; <code>FAIL (Babalawo)</code> indicates static analysis rejected the file before execution; <code>FAIL (manifest)</code> indicates an invalid <code>ifa.toml</code>.</li>
+            </ul>
+
+            <h2 class="section-header">27.7 Troubleshooting tests</h2>
+            <ul>
+                <li><strong><code>No test files found.</code>:</strong> Name files <code>*_test.ifa</code> or <code>test_*.ifa</code> (plain <code>foo.ifa</code> files are ignored by <code>ifa test</code>).</li>
+                <li><strong><code>PermissionDenied</code> inside <code>ifa test</code>:</strong> Add the required paths/hosts to <code>[capabilities]</code> in <code>ifa.toml</code> (default is <code>Stdio</code>-only).</li>
+            </ul>
+
+            <h2 class="section-header">27.8 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why <code>ifa test</code> defaults to <code>Stdio</code>-only capabilities when no <code>ifa.toml</code> is present.</li>
+                <li><strong>Application:</strong> Write a <code>math_test.ifa</code> suite with both positive checks (<code>Okanran.dogba</code>) and failure-path checks (<code>gbiyanju ... gba</code>).</li>
+                <li><strong>Engineering:</strong> Create a tested file-processing project with <code>src/processor.ifa</code>, <code>tests/processor_test.ifa</code>, and an <code>ifa.toml</code> granting <code>read = ["./fixtures"]</code>, then run <code>ifa test --verbose</code>.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch26-metaprogramming.html">← 26. Metaprogramming (rescoped)</a>
                 <a href="index.html">Volume I Index →</a>

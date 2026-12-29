@@ -58,6 +58,64 @@
             </ul>
             <p class="source">Sources: docs/claims.md; crates/ifa-babalawo/src/taint.rs; AGENTS.md</p>
 
+            <h2 class="section-header">56.3 Capability Escalation Demo &amp; Review Checklist</h2>
+            <p>Even if a script attempts an ungranted write, <code>Èṣù</code> halts it before any OS syscall runs:</p>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch56_escalation_denied.ifa</span></div>
+                <pre><code>Odi.ko("unauthorized.txt", "blocked");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Exit code 1 (without --allow-write):</div>
+                <code>Runtime error: Permission denied: Odi.ko needs the `write` capability (grant via --allow-* flags; ifa.toml [capabilities] acts as a ceiling)</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch56_escalation_denied.ifa</p>
+            <ul>
+                <li><strong>Review checklist:</strong> Scope <code>[capabilities]</code> in <code>ifa.toml</code> to explicit paths/hosts, set <code>#opon</code> and <code>#ori</code> budgets for untrusted inputs, audit <code>ailewu</code> and <code>Ofun::Bridge</code> callbacks, and ship signed <code>ifa pack --sign</code> bundles rather than <code>ifa build</code>.</li>
+            </ul>
+
+            <h2 class="section-header">56.3 Verified Example: Default-Deny Gate</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch56_security_gate.ifa</span></div>
+                <pre><code>ayanmo blocked = iro;
+gbiyanju {
+    Odi.ka("Cargo.toml");
+} gba (_) {
+    blocked = otito;
+    Irosu.fo("denied-caught");
+}
+Okanran.beeni(blocked, "expected ReadFiles denial");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>denied-caught</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch56_security_gate.ifa</p>
+
+            <h2 class="section-header">56.4 Formal Rule for Composing Multiple Odù</h2>
+            <p>
+                Ifá-Lang keeps the 16 canonical Odù (+ <code>Coop</code>) strictly orthogonal — there are no compound
+                <code>OturaOdi</code> domains in the VM. Instead, multi-domain workflows compose handles in <code>.ifa</code>:
+            </p>
+            <ul>
+                <li><strong>Least-privilege separation:</strong> Each Odù checks only its own <code>Ofun</code> authority (<code>Otura</code> = <code>Network</code>, <code>Odi</code> = <code>ReadFiles</code>/<code>WriteFiles</code>, <code>Irete</code> = <code>Crypto</code>, <code>Ika</code> = pure).</li>
+                <li><strong>Shared runtime contracts:</strong> Handles use typed close (<code>close_typed&lt;T&gt;</code>), Ẹbọ scope cleanup (<code>EpochBegin</code>/<code>EpochEnd</code>), and reusable <code>Ika.buf</code> buffers for streaming pipelines (e.g. <code>Otura → Ika → Odi</code> or <code>Odi → Irete → Odi</code>).</li>
+                <li><strong>Atomic commit:</strong> Stage outputs to a temporary file (<code>Odi.fidi_igba</code>), close handles in <code>nipari</code>, and rename (<code>Odi.yi_oruko</code>) only after success.</li>
+            </ul>
+            <p class="source">Verified by: crates/ifa-std/tests/interoperability_tests.rs</p>
+
+            <h2 class="section-header">56.5 Troubleshooting security boundaries</h2>
+            <ul>
+                <li><strong><code>ifa build</code> bypasses VM governance:</strong> Do not ship untrusted or capability-restricted workloads with <code>ifa build</code>; use <code>ifa pack --sign</code> or <code>ifa sandbox</code>.</li>
+                <li><strong>Over-broad flags:</strong> Replace <code>--allow-all</code> with scoped flags like <code>--allow-read ./data</code>.</li>
+            </ul>
+
+            <h2 class="section-header">56.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> List two security guarantees present in <code>IfaVM</code> / <code>ifa pack</code> that <code>ifa build</code> omits.</li>
+                <li><strong>Application:</strong> Run <code>ch56_security_gate.ifa</code> without flags and then with <code>--allow-read .</code> to observe the behavior change.</li>
+                <li><strong>Engineering:</strong> Draft a trust-boundary checklist for an app combining <code>Otura</code> network fetches and <code>Odi</code> file writes.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch55-performance.html">← 55. Performance</a>
                 <a href="ch57-packaging-and-deployment.html">57. Packaging &amp; Deployment →</a>

@@ -21,6 +21,9 @@ pub struct SandboxConfig {
     pub limits: ResourceLimits,
     pub use_os_isolation: bool,
     pub force_wasm: bool,
+    /// Disable WASI filesystem preopens so governed Wasm guests must route
+    /// all I/O through `crossroads::call` (subject to `TabooMatrix` + `WitnessLog`).
+    pub disable_wasi_fs: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,6 +69,7 @@ impl SandboxConfig {
             limits,
             use_os_isolation: true,
             force_wasm: false,
+            disable_wasi_fs: false,
         }
     }
 
@@ -76,6 +80,16 @@ impl SandboxConfig {
 
     pub fn force_wasm(mut self) -> Self {
         self.force_wasm = true;
+        self
+    }
+
+    pub fn with_disable_wasi_fs(mut self, disable: bool) -> Self {
+        self.disable_wasi_fs = disable;
+        self
+    }
+
+    pub fn with_max_memory_bytes(mut self, bytes: usize) -> Self {
+        self.limits.max_memory_bytes = bytes;
         self
     }
 }

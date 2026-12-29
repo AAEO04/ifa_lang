@@ -1,0 +1,7 @@
+# expect: pack-ready
+# Book: Vol IV, Ch 57 — self-contained entrypoint suitable for ifa pack --sign.
+ese run_service() -> effects(Impure) {
+    Irosu.fo("pack-ready");
+}
+
+run_service();

@@ -34,16 +34,6 @@ impl Ogbe {
         env::args().collect()
     }
 
-    /// Get argument at index
-    pub fn ohun(&self, index: usize) -> Option<String> {
-        env::args().nth(index)
-    }
-
-    /// Get argument count
-    pub fn iye_ohun(&self) -> usize {
-        env::args().count()
-    }
-
     /// Get environment variable (àyíká)
     pub fn ayika(&self, key: &str) -> Option<String> {
         if !self.check_env(key) {
@@ -52,44 +42,8 @@ impl Ogbe {
         env::var(key).ok()
     }
 
-    /// Get env with default
-    pub fn ayika_tabi(&self, key: &str, default: &str) -> String {
-        if !self.check_env(key) {
-            return default.to_string();
-        }
-        env::var(key).unwrap_or_else(|_| default.to_string())
-    }
-
-    /// Set environment variable (fí àyíká)
-    ///
-    /// WARNING: This operation is deprecated and does nothing.
-    /// Setting environment variables at runtime is thread-unsafe and can cause
-    /// data races. Use shell environment or config files instead.
-    #[deprecated(
-        since = "1.2.1",
-        note = "Environment variable mutation is thread-unsafe. Use shell environment instead."
-    )]
-    pub fn fi_ayika(&self, key: &str, value: &str) {
-        if self.check_env(key) {
-            eprintln!(
-                "[WARN] fi_ayika('{}', '{}') ignored: Setting env vars at runtime is unsafe. \
-                 Use shell exports or config files instead.",
-                key, value
-            );
-        }
-    }
-
-    /// Get home directory (ilé)
-    pub fn ile(&self) -> Option<String> {
-        if !self.check_env("HOME") && !self.check_env("USERPROFILE") {
-            return None;
-        }
-        env::var("HOME").or_else(|_| env::var("USERPROFILE")).ok()
-    }
-
     /// Get current working directory (ojú ọ̀nà)
     pub fn oju_ona(&self) -> Option<String> {
-        // CWD isn't strictly an ENV var check but good to limit
         env::current_dir()
             .ok()
             .and_then(|p| p.to_str().map(String::from))
@@ -101,18 +55,9 @@ impl Ogbe {
     }
 
     /// Get architecture
-    pub fn apẹrẹ(&self) -> &'static str {
+    pub fn apere(&self) -> &'static str {
         env::consts::ARCH
     }
-}
-
-/// Init hook trait for lifecycle management
-pub trait InitHook {
-    /// Called when program starts
-    fn on_init(&self) {}
-
-    /// Called when program exits (if possible)
-    fn on_exit(&self) {}
 }
 
 #[cfg(test)]
@@ -123,6 +68,6 @@ mod tests {
     fn test_ogbe() {
         let ogbe = Ogbe::default();
         assert!(!ogbe.eto().is_empty());
-        assert!(!ogbe.apẹrẹ().is_empty());
+        assert!(!ogbe.apere().is_empty());
     }
 }

@@ -5,8 +5,8 @@ The official VS Code extension for **Ifá-Lang** - the Yoruba programming langua
 ## Features
 
 - 🌈 **Syntax Highlighting** - Colors for Odù domains, keywords, strings
-- 💡 **Intellisense** - Autocomplete for all 16 Odù domains  
-- 🐛 **Debugging** - Babalawo debugger with breakpoints
+- 💡 **Intellisense** - Autocomplete for all 16 Odù domains + `Coop`
+- 🐛 **Debugging** - Babalawo debugger with breakpoints (DAP, see `package.json` `debuggers`)
 - ⚡ **Diagnostics** - Real-time error checking
 
 ## Quick Start
@@ -33,7 +33,7 @@ Ifá-Lang supports both **Yoruba** and **English** keywords:
 | `ti` | `if` | Conditional |
 | `àṣẹ` | `end` | End program |
 
-## The 16 Odù Domains
+## The 16 Odù Domains + Coop
 
 | Domain | Purpose |
 |--------|---------|
@@ -53,17 +53,20 @@ Ifá-Lang supports both **Yoruba** and **English** keywords:
 | Irete | Crypto |
 | Ose | Graphics |
 | Ofun | Permissions |
+| **Coop** | FFI bridge (Domain 16) |
+
+`Opele` is reserved for the 240 derived Odù and has no method surface yet.
 
 ## Requirements
 
-- Python 3.8+ installed
-- Ifá-Lang runtime: [github.com/AAEO04/ifa-lang](https://github.com/AAEO04/ifa-lang)
+- Node.js 16+ and npm (the extension is TypeScript — see `tsconfig.json`)
+- Ifá-Lang CLI on your `PATH`: [github.com/AAEO04/ifa_lang](https://github.com/AAEO04/ifa_lang)
 
 ## Links
 
-- [Documentation](https://github.com/AAEO04/ifa-lang/blob/main/DOCS.md)
-- [Tutorial](https://github.com/AAEO04/ifa-lang/blob/main/TUTORIAL.md)
-- [Examples](https://github.com/AAEO04/ifa-lang/tree/main/examples)
+- [Documentation](https://github.com/AAEO04/ifa_lang/tree/main/docs) — site source, rendered at `docs/index.html`
+- [The Book](https://github.com/AAEO04/ifa_lang/blob/main/docs/book/index.html) — five volumes, every example verified in CI
+- [Examples](https://github.com/AAEO04/ifa_lang/tree/main/tests/book_examples) — executable fixtures with real `ifa run` output
 
 ---
 

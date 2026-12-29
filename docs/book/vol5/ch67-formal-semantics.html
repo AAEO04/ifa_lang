@@ -70,6 +70,15 @@
             </ul>
             <p class="source">Sources: docs/claims.md; crates/ifa-bytecode/src/validator.rs; crates/ifa-std/src/esu.rs</p>
 
+            <h2 class="section-header">67.4 Proof Status Table</h2>
+            <table class="field-table">
+                <tr><th>Property</th><th>Status</th><th>Evidence</th></tr>
+                <tr><td>Jump bounds, slot bounds, stack height &amp; operand types</td><td><span class="maturity stable">verified in Rust</span></td><td><code>crates/ifa-bytecode/src/validator.rs</code></td></tr>
+                <tr><td>Bytecode round-trip &amp; VM conformance</td><td><span class="maturity stable">tested</span></td><td><code>proptest_roundtrip</code>, <code>conformance_vm_tests</code>, <code>book_examples</code></td></tr>
+                <tr><td>Àṣẹ attenuation monotonicity &amp; capability soundness</td><td><span class="maturity planned">planned</span></td><td>Lean / Kani mechanized proof target</td></tr>
+                <tr><td>Fuel conservation &amp; witness hash-chain completeness</td><td><span class="maturity planned">planned</span></td><td>Formal specification open</td></tr>
+            </table>
+
             <div class="chapter-nav">
                 <a href="ch66-compatibility-and-evolution.html">← 66. Compatibility &amp; Evolution</a>
                 <a href="../index.html">The Ifá-Lang Book →</a>

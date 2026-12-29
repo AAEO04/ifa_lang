@@ -66,7 +66,7 @@ version = "0.1.0"
 stdio = true
 read = ["./data"]
 env = ["APP_ENV"]
-net = ["api.example.com"]</code></pre>
+network = ["api.example.com"]</code></pre>
 
             <h2 class="section-header">22.3 Ceiling vs grant semantics</h2>
             <table class="field-table">
@@ -81,12 +81,45 @@ net = ["api.example.com"]</code></pre>
             <pre><code class="language-bash">ifa pack src/main.ifa --allow-read ./data --sign
 ifa pack-verify main.ifapack</code></pre>
 
-            <h2 class="section-header">22.5 Project layout and troubleshooting</h2>
+            <h2 class="section-header">22.5 End-to-end package workflow &amp; lockfiles</h2>
+            <p>A full package lifecycle with <code>ifa oja</code> (<span class="source">crates/ifa-cli/src/oja.rs</span>):</p>
+            <pre><code class="language-bash"># 1. Scaffold package + ifa.toml
+ifa oja init validator_pkg
+cd validator_pkg
+
+# 2. Add a dependency and inspect the tree
+ifa oja add https://example.com/pkg/core.git --alias core
+ifa oja tree
+
+# 3. Build, test, and audit
+ifa oja build
+ifa oja test
+ifa oja audit
+
+# 4. Sign oja.lock with Ed25519 and publish
+ifa oja sign-lockfile
+ifa oja publish</code></pre>
+            <p><code>oja.lock</code> pins resolved dependency versions and hashes for reproducible installs (<code>ifa oja install</code>, <code>ifa oja upgrade</code>).</p>
+
+            <h2 class="section-header">22.6 Project layout &amp; failure recovery</h2>
             <ul>
                 <li><strong>Recommended layout:</strong> Keep entrypoints in <code>src/main.ifa</code>, shared modules in <code>src/</code>, and test suites in <code>tests/*_test.ifa</code>.</li>
-                <li><strong>Lockfile integrity:</strong> Commit <code>oja.lock</code> for reproducible builds and run <code>ifa oja audit</code> before publishing.</li>
-                <li><strong>Permission denied under <code>ifa run</code>:</strong> Check both sides of the intersection—your CLI <code>--allow-*</code> flag <em>and</em> the <code>[capabilities]</code> ceiling in <code>ifa.toml</code>.</li>
             </ul>
+            <table class="field-table">
+                <tr><th>Failure scenario</th><th>Recovery</th></tr>
+                <tr><td>Incompatible version constraint</td><td>Run <code>ifa oja tree</code> to inspect conflicting requirements, adjust the version in <code>ifa.toml</code>, and run <code>ifa oja upgrade</code>.</td></tr>
+                <tr><td>Missing package / offline build</td><td>Verify the package name/URL with <code>ifa oja search</code>, or fetch dependencies while online with <code>ifa oja install</code> before running offline.</td></tr>
+                <tr><td><code>oja.lock</code> mismatch</td><td>Run <code>ifa oja audit</code>, then regenerate with <code>ifa oja upgrade</code> and re-sign with <code>ifa oja sign-lockfile</code>.</td></tr>
+                <tr><td><code>ifa pack-verify</code> failure</td><td>Pass the matching public key via <code>--trust-key</code> / <code>IFA_PACK_TRUST_KEY</code> and rebuild with <code>ifa pack --sign</code>.</td></tr>
+                <tr><td>Publish failure</td><td>Verify package metadata in <code>ifa.toml</code>, ensure <code>ifa oja test</code> and <code>ifa oja audit</code> pass, and check registry credentials.</td></tr>
+            </table>
+
+            <h2 class="section-header">22.7 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why <code>ifa.toml</code> acts as a capability ceiling under <code>ifa run</code> but as a grant under <code>ifa oja run</code> and <code>ifa test</code>.</li>
+                <li><strong>Application:</strong> Initialize a package with <code>ifa oja init</code>, declare <code>read = ["./data"]</code> in <code>ifa.toml</code>, and run it with <code>ifa oja run</code> vs. <code>ifa run</code>.</li>
+                <li><strong>Engineering:</strong> Package the project with <code>ifa pack --sign</code> and verify the resulting <code>.ifapack</code> with <code>ifa pack-verify</code>.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch21-modules-and-imports.html">← 21. Modules and imports</a>

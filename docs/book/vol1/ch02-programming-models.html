@@ -251,9 +251,31 @@ caught_ibi</code>
                 <li><span class="ch">Ch 18</span> Error handling: Ire, Ibi and Iwa Pele</li>
             </ul>
 
+            <h2 class="section-header">2.8 Paradigm anti-patterns</h2>
+            <table class="field-table">
+                <tr><th>Paradigm</th><th>Anti-pattern</th><th>Better alternative</th></tr>
+                <tr><td>Procedural</td><td>Re-declaring loop variables (<code>ayanmo i = i + 1;</code>) or mutating shared globals</td><td>Reassign (<code>i = i + 1;</code>) or return new values</td></tr>
+                <tr><td>Functional</td><td>Applying <code>iranti</code> memoization to impure I/O or time-dependent functions</td><td>Keep side effects at the boundary (<code>-&gt; effects(Impure)</code>)</td></tr>
+                <tr><td>Protocol-oriented</td><td>Simulating class inheritance hierarchies</td><td>Use <code>iwa</code> contracts + <code>iru</code> enums + composition</td></tr>
+                <tr><td>Declarative policy</td><td>Encoding business branching in <code>taboo:</code> directives</td><td>Use <code>taboo:</code> for coarse domain boundaries and <code>ti</code>/<code>match</code> for logic</td></tr>
+            </table>
+
+            <h2 class="section-header">2.9 Troubleshooting paradigm mismatches</h2>
+            <ul>
+                <li><strong>Babalawo rejects a helper calling <code>Irosu.fo</code>:</strong> Pure functions cannot perform I/O; add <code>-&gt; effects(Impure)</code> to the function signature.</li>
+                <li><strong>Trying to write <code>class Foo extends Bar</code>:</strong> Ifá-Lang does not support class inheritance; model shared contracts with <code>iwa</code> protocols and data variants with <code>iru</code> enums.</li>
+            </ul>
+
+            <h2 class="section-header">2.9 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why declarative <code>taboo:</code> policies belong at the top of a file rather than inside business logic.</li>
+                <li><strong>Application:</strong> Rewrite a <code>nigbati</code> loop summing a list into a functional <code>Ogunda.yi_pada</code> / <code>Obara.apapo</code> pipeline.</li>
+                <li><strong>Engineering:</strong> Define an <code>iwa</code> protocol for a storage backend and implement two conforming modules/maps.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch01-introduction.html">← 1. Introduction to Ifá-Lang</a>
-                <a href="../../getting-started/install.html">3. Installing Ifá-Lang →</a>
+                <a href="ch03-installing-ifa-lang.html">3. Installing Ifá-Lang →</a>
             </div>
 
             <footer class="book-meta">

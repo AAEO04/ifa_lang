@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>40. ifa-infra &amp; Hardware Substrate Reference — The Ifá-Lang Book</title>
+    <meta name="description" content="Reference for crates/ifa-infra and crates/ifa-std/src/hardware/: ComputeBackend, parallel CPU, storage, sys, and gpu feature gates.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs"><div class="breadcrumbs-container"><ul class="breadcrumb-list"></ul></div></div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch40-infra-and-hardware.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>40. <code>ifa-infra</code> &amp; Hardware Substrate Reference</h1>
+                <p class="subtitle"><code>crates/ifa-infra</code> modules, feature gates, and how the 16 Odù domains use them</p>
+            </header>
+
+            <h2 class="section-header">40.1 <code>crates/ifa-infra</code> Modules &amp; Feature Gates</h2>
+            <table class="field-table">
+                <tr><th>Module</th><th>Feature Gate</th><th>Key Exports &amp; Role</th></tr>
+                <tr><td><code>compute</code></td><td>Always enabled</td><td><code>ComputeBackend</code>, <code>DeviceInfo</code> backend abstractions</td></tr>
+                <tr><td><code>cpu</code></td><td><code>parallel</code></td><td><code>CpuContext</code>: <code>configure</code>, <code>run_blocking</code>, <code>par_map</code>, <code>par_reduce</code>, <code>par_sum</code>, <code>par_filter</code>, <code>par_sort</code>, <code>par_any</code>/<code>all</code>/<code>find</code>, plus numeric kernels (<code>matmul</code>, <code>dot</code>, <code>vec_add</code>, <code>vec_mul</code>, <code>scale_bias</code>, <code>relu</code>)</td></tr>
+                <tr><td><code>storage</code></td><td><code>persistence</code></td><td>Persistent key-value backing used by <code>Odi</code> and checkpointing</td></tr>
+                <tr><td><code>gpu</code>, <code>shaders</code></td><td><code>gpu</code> (<code>gpu_native</code> adds <code>tokio</code> + <code>pollster</code>)</td><td>Optional <code>wgpu</code> surface/compute backend (parked behind <code>gpu</code> feature)</td></tr>
+                <tr><td><code>kernel</code>, <code>runtime</code></td><td>Always enabled (<code>kernel</code> feature enables <code>sysinfo</code>)</td><td>Host metrics and shared runtime execution support</td></tr>
+            </table>
+            <p class="source">Source: crates/ifa-infra/src/lib.rs:1-23; crates/ifa-infra/src/cpu.rs:14-275; crates/ifa-infra/Cargo.toml:41-48</p>
+
+            <h2 class="section-header">40.2 <code>ifa-std/src/hardware/</code> vs. Odù Domains</h2>
+            <p>
+                In <code>.ifa</code> source programs, application code interacts with the 16 Odù domains (plus <code>Coop</code>),
+                not raw infrastructure crates directly:
+            </p>
+            <ul>
+                <li><strong>Data-parallel CPU ops:</strong> Wired into <code>Obara</code> and <code>Ogunda</code>/<code>Oturupon</code> when <code>parallel</code> is enabled.</li>
+                <li><strong>Host system info (<code>sys</code>):</strong> Exposed through <code>Ogbè</code> (<code>bere</code>, <code>ariyanji</code>, <code>ayika</code>, <code>ibiyi</code>).</li>
+                <li><strong>Persistence (<code>storage</code>):</strong> Exposed through <code>Òdí</code> (files/KV) and <code>Ọ̀yẹ̀kú</code> (<code>fipamo</code>/<code>pada_si</code>).</li>
+                <li><strong>GPU (<code>gpu.rs</code>):</strong> Parked behind the optional <code>gpu</code> Cargo feature and not enabled in <code>minimal</code> builds.</li>
+            </ul>
+            <p class="source">Sources: AGENTS.md; crates/ifa-std/src/hardware/</p>
+
+            <div class="chapter-nav">
+                <a href="ch39-observable-behavior.html">← 39. Observable-Behavior &amp; Portability Contract</a>
+                <a href="app-a-env-config.html">Appendix A. Environment Variables &amp; Configuration →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

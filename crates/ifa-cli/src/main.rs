@@ -1077,11 +1077,17 @@ fn analyze_imported_modules(
     visited: &mut std::collections::HashSet<std::path::PathBuf>,
 ) -> bool {
     let mut ok = true;
-    for imp in imports {
-        if ifa_vm::module_resolver::ModuleResolver::is_std(imp) {
+    let mut queue: std::collections::VecDeque<(String, ifa_vm::module_resolver::ModuleResolver)> =
+        imports
+            .iter()
+            .map(|imp| (imp.clone(), resolver.clone()))
+            .collect();
+
+    while let Some((imp, cur_resolver)) = queue.pop_front() {
+        if ifa_vm::module_resolver::ModuleResolver::is_std(&imp) {
             continue;
         }
-        let Ok(resolved) = resolver.resolve(imp) else {
+        let Ok(resolved) = cur_resolver.resolve(&imp) else {
             continue;
         };
         if resolved.is_binary {
@@ -1135,15 +1141,8 @@ fn analyze_imported_modules(
             ok = false;
         }
         let sub_resolver = ifa_vm::module_resolver::ModuleResolver::from_entry_file(&resolved.path);
-        if !analyze_imported_modules(
-            &sub_ctx.imports,
-            &sub_resolver,
-            declared,
-            capability_severity,
-            config,
-            visited,
-        ) {
-            ok = false;
+        for next_imp in sub_ctx.imports {
+            queue.push_back((next_imp, sub_resolver.clone()));
         }
     }
     ok
@@ -2356,26 +2355,16 @@ fn run_cli() -> Result<()> {
             eprintln!("---");
             eprintln!();
 
-            // Run Babalawo Static Analysis and Compiler in parallel
-            let (babalawo_res, compile_res) = std::thread::scope(|s| {
-                let babalawo_handle = s.spawn(|| run_babalawo(&program, &file));
-                let compile_handle = s.spawn(|| {
-                    let compiler = ifa_vm::Compiler::new(&file.display().to_string());
-                    compiler.compile(&program)
-                });
-                (
-                    babalawo_handle.join().unwrap(),
-                    compile_handle.join().unwrap(),
-                )
-            });
-
             // 5-Layer Integrity Defence (Babalawo Static Analysis)
-            if babalawo_res.is_none() {
+            let Some(lint_ctx) = run_babalawo(&program, &file) else {
                 std::process::exit(1);
-            }
+            };
 
-            let bytecode =
-                compile_res.map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?;
+            let compiler = ifa_vm::Compiler::new(&file.display().to_string())
+                .with_moved_spans(lint_ctx.move_tracker.moved_spans().clone());
+            let bytecode = compiler
+                .compile(&program)
+                .map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?;
 
             // Handle sandbox modes
             match sandbox.as_str() {
@@ -2514,26 +2503,16 @@ fn run_cli() -> Result<()> {
                 return Ok(());
             }
 
-            // Run Babalawo Static Analysis and Compiler in parallel
-            let (babalawo_res, compile_res) = std::thread::scope(|s| {
-                let babalawo_handle = s.spawn(|| run_babalawo(&program, &file));
-                let compile_handle = s.spawn(|| {
-                    let compiler = ifa_vm::Compiler::new(&file.display().to_string());
-                    compiler.compile(&program)
-                });
-                (
-                    babalawo_handle.join().unwrap(),
-                    compile_handle.join().unwrap(),
-                )
-            });
-
             // 5-Layer Integrity Defence (Babalawo Static Analysis)
-            if babalawo_res.is_none() {
+            let Some(lint_ctx) = run_babalawo(&program, &file) else {
                 std::process::exit(1);
-            }
+            };
 
-            let mut bytecode =
-                compile_res.map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?;
+            let compiler = ifa_vm::Compiler::new(&file.display().to_string())
+                .with_moved_spans(lint_ctx.move_tracker.moved_spans().clone());
+            let mut bytecode = compiler
+                .compile(&program)
+                .map_err(|e| color_eyre::eyre::eyre!("Compilation error: {}", e))?;
             bytecode.source_hash = Some(sha256_bytes(source.as_bytes()));
             bytecode.vm_version = Some(env!("CARGO_PKG_VERSION").to_string());
 
@@ -3271,26 +3250,15 @@ fn run_cli() -> Result<()> {
                 .join(", ");
             let default_features = "true";
 
-            // Resolve workspace root from current_exe safely
+            // Resolve workspace root from current_exe safely (handles target/debug and target/<triple>/debug)
             let exe_path = std::env::current_exe()?;
             let exe_dir = exe_path.parent().unwrap_or(&exe_path);
 
-            let workspace_root = if exe_dir.ends_with("deps") {
-                exe_dir
-                    .parent()
-                    .and_then(|p| p.parent())
-                    .and_then(|p| p.parent())
-                    .unwrap_or(exe_dir)
-                    .to_path_buf()
-            } else if exe_dir.ends_with("debug") || exe_dir.ends_with("release") {
-                exe_dir
-                    .parent()
-                    .and_then(|p| p.parent())
-                    .unwrap_or(exe_dir)
-                    .to_path_buf()
-            } else {
-                std::env::current_dir()?
-            };
+            let workspace_root = exe_dir
+                .ancestors()
+                .find(|p| p.join("crates/ifa-std").exists())
+                .map(|p| p.to_path_buf())
+                .unwrap_or(std::env::current_dir()?);
 
             // Write Cargo.toml
             let cargo_toml = format!(

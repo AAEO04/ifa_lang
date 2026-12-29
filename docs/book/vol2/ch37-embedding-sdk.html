@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>37. Embedding SDK &amp; Host Bridge Reference — The Ifá-Lang Book</title>
+    <meta name="description" content="Reference for ifa-sdk (Engine, RunConfig, RunOutput, SdkError, AseCert), Coop host bridge, and ifa-py bindings.">
+    <link rel="stylesheet" href="../../js/common.css">
+    <style>
+        .section-header { color: var(--amber); font-size: 1.1rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        .book-meta { color: var(--text-dim); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 3rem; padding-top: 1rem; }
+        .source { color: var(--text-dim); font-size: 0.75rem; }
+        .chapter-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+        .chapter-nav a { color: var(--green); text-decoration: none; }
+        .field-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 1rem 0; }
+        .field-table th { text-align: left; color: var(--green); border-bottom: 1px solid var(--border); padding: 0.4rem 0.6rem; }
+        .field-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+        .field-table td:first-child { color: var(--amber); font-weight: 500; }
+    </style>
+</head>
+
+<body>
+    <div id="nav-placeholder"></div>
+    <div class="breadcrumbs"><div class="breadcrumbs-container"><ul class="breadcrumb-list"></ul></div></div>
+
+    <div class="container">
+        <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">ch37-embedding-sdk.ifa</span></div>
+        <div class="terminal-body">
+            <header>
+                <h1>37. Embedding SDK &amp; Host Bridge Reference</h1>
+                <p class="subtitle"><code>ifa-sdk</code> Rust embedding API, Àṣẹ certificate chains, <code>Coop</code> host bridge, and <code>ifa-py</code></p>
+            </header>
+
+            <h2 class="section-header">37.1 <code>ifa-sdk</code> Core Types</h2>
+            <p>Embedders run untrusted or policy-bounded <code>.ifa</code> programs from Rust via <code>crates/ifa-sdk/src/lib.rs</code>:</p>
+            <table class="field-table">
+                <tr><th>Type</th><th>Key fields / variants</th><th>Purpose</th></tr>
+                <tr><td><code>Engine</code></td><td><code>Engine::new(config)</code>, <code>Engine::from_ase_chain(...)</code></td><td>Governed host execution engine enforcing <code>CapabilitySet</code>, fuel, and <code>WitnessLog</code></td></tr>
+                <tr><td><code>RunConfig</code></td><td><code>capabilities</code>, <code>fuel</code>, <code>ori_limit_ms</code>, <code>task_quantum</code>, <code>witness</code>, <code>babalawo</code>, <code>babalawo_strict</code></td><td>Execution policy and telemetry configuration</td></tr>
+                <tr><td><code>RunOutput</code></td><td><code>value: IfaValue</code>, <code>fuel_remaining</code>, <code>witness</code>, <code>chain_head_hex</code></td><td>Result value, remaining fuel, and SHA-256 witness receipt</td></tr>
+                <tr><td><code>SdkError</code></td><td><code>Parse</code>, <code>Analysis</code>, <code>Compile</code>, <code>Certificate</code>, <code>Runtime(IfaError)</code></td><td>Typed failure surface across all pipeline stages</td></tr>
+            </table>
+            <p class="source">Source: crates/ifa-sdk/src/lib.rs:23-120</p>
+
+            <h2 class="section-header">37.2 <code>Engine</code> Methods &amp; Replay</h2>
+            <table class="field-table">
+                <tr><th>Method</th><th>Signature / Role</th></tr>
+                <tr><td><code>Engine::new(config)</code></td><td>Builds a governed <code>Engine</code> with <code>StdRegistry</code> initialized to <code>config.capabilities</code>.</td></tr>
+                <tr><td><code>Engine::from_ase_chain(config, certs, trusted_root_pk)</code></td><td>Verifies Ed25519-signed <code>&amp;[AseCert]</code> via <code>verify_ase_chain</code>, intersects leaf capabilities with <code>config.capabilities</code>, and caps <code>config.fuel</code> to <code>fuel_slice</code>.</td></tr>
+                <tr><td><code>register_bridge_fn(ns, name, cap, is_secret, handler)</code></td><td>Registers a Rust callback invoked from Ifá via <code>Coop.host(ns, name, args)</code>; gated by <code>Ofun</code>, metered by <code>FuelBudget</code>, and redacted to <code>__REDACTED__:&lt;sha256&gt;</code> in <code>WitnessLog</code> when <code>is_secret = true</code>.</td></tr>
+                <tr><td><code>compile_source(source)</code></td><td>Parses source and optionally runs Babalawo (escalating warnings when <code>babalawo_strict</code> is set) before compiling to <code>Bytecode</code>.</td></tr>
+                <tr><td><code>run_source</code> / <code>run_bytecode</code></td><td>Executes source or precompiled <code>Bytecode</code> to completion and returns <code>RunOutput</code> (<code>value</code>, <code>fuel_remaining</code>, <code>witness</code>, <code>chain_head_hex</code>).</td></tr>
+                <tr><td><code>replay_source</code> / <code>replay_bytecode</code></td><td>Replays source or <code>Bytecode</code> deterministically against a recorded <code>WitnessLog</code> without invoking host I/O.</td></tr>
+            </table>
+            <p class="source">Source: crates/ifa-sdk/src/lib.rs:80-210</p>
+
+            <h2 class="section-header">37.3 Host Bridge (<code>StdRegistry</code>, <code>Coop</code> &amp; <code>ifa-py</code>)</h2>
+            <ul>
+                <li><strong>Rust host callbacks:</strong> Register callbacks with <code>Engine::register_bridge_fn</code> (or directly on <code>StdRegistry::register_bridge_fn</code>); calls require <code>Ofun::Bridge { language, target }</code>.</li>
+                <li><strong><code>Coop</code> Odù domain (ID 16):</strong> Exposes <code>Coop.load</code> (<code>load_wasm</code>, <code>0x1001</code>) and <code>Coop.call</code> (<code>call_wasm</code>, <code>0x1002</code>) under the <code>wasm_ffi</code> feature, running guest modules inside <code>OmniBox</code>.</li>
+                <li><strong>Python bindings:</strong> <code>crates/ifa-py</code> (PyO3 + maturin, excluded from the main workspace) exposes governed VM execution to Python hosts.</li>
+            </ul>
+            <p class="source">Sources: AGENTS.md; crates/ifa-sdk/src/lib.rs:120-210</p>
+
+            <div class="chapter-nav">
+                <a href="ch36-target-profiles.html">← 36. Target Profiles &amp; Capabilities</a>
+                <a href="ch38-binary-formats.html">38. Binary &amp; Wire Formats →</a>
+            </div>
+
+            <footer class="book-meta">
+                <p>Tested against Ifá-Lang <strong>1.3.1</strong> · bytecode format <strong>v5</strong> · <a href="../index.html">The Ifá-Lang Book</a></p>
+            </footer>
+        </div>
+    </div>
+    <script src="../../js/nav.js"></script>
+    <script src="../../js/common.js"></script>
+    <script type="module" src="../../js/runner.js"></script>
+</body>
+
+</html>

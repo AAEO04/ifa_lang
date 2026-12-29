@@ -1,0 +1,10 @@
+# expect: quality-ok
+# Book: Vol IV, Ch 54 — strict Babalawo mode (abo) with clean pure helper.
+abo;
+
+ese add_checked(a: Int, b: Int) -> Int {
+    pada a + b;
+}
+
+Okanran.dogba(add_checked(19, 23), 42);
+Irosu.fo("quality-ok");

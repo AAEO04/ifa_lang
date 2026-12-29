@@ -208,6 +208,57 @@ fallback
 pair=3+4</code>
             </div>
 
+            <h2 class="section-header">12.4 State machines &amp; matching <code>Ire</code>/<code>Ibi</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch12_state_match.ifa</span></div>
+                <pre><code># expect: state=Active
+# expect: ok:42
+iru State { Idle, Active, Done }
+
+ese next_state(s) {
+    match (s) {
+        State.Idle =&gt; { pada State.Active; }
+        State.Active =&gt; { pada State.Done; }
+        _ =&gt; { pada State.Done; }
+    }
+}
+
+ayanmo cur = next_state(State.Idle);
+match (cur) {
+    State.Active =&gt; { Irosu.fo("state=Active"); }
+    _ =&gt; { Irosu.fo("state=Other"); }
+}
+
+ese parse_num(n) {
+    ti (n &gt; 0) { pada Ire(n); }
+    pada Ibi("non-positive");
+}
+
+match (parse_num(42)) {
+    Ire(v) =&gt; { Irosu.fo("ok:" + v); }
+    Ibi(e) =&gt; { Irosu.fo("err:" + e); }
+}</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch12_state_match.ifa
+state=Active
+ok:42</code>
+            </div>
+
+            <h2 class="section-header">12.5 Troubleshooting control flow &amp; matching</h2>
+            <ul>
+                <li><strong><code>yan</code> vs <code>yàn</code>/<code>match</code>:</strong> Bare ASCII <code>yan</code> is <code>Ogunda.filter</code>, not the match keyword — use <code>match</code> (or <code>yàn</code>/<code>yán</code>).</li>
+                <li><strong>Infinite loop in <code>nigba</code>/<code>while</code>:</strong> Ensure your loop counter is reassigned (<code>i = i + 1;</code>), not re-declared with <code>ayanmo</code>.</li>
+            </ul>
+
+            <h2 class="section-header">12.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Contrast <code>da</code> (<code>break</code>) and <code>tesiwaju</code> (<code>continue</code>) inside nested <code>fun ... ninu</code> loops.</li>
+                <li><strong>Application:</strong> Write a <code>match</code> expression over an <code>iru</code> enum state machine with at least three states and a wildcard arm.</li>
+                <li><strong>Engineering:</strong> Implement a menu-driven CLI dispatcher that loops until the user selects exit.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch11-input-and-output.html">← 11. Input and output</a>
                 <a href="ch13-functions-closures-and-pipelines.html">13. Functions, closures and pipelines →</a>

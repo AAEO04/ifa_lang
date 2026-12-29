@@ -67,7 +67,15 @@ warning (Ire)[Ọ̀kànràn] tests/book_examples/vol1/ch20_ailewu_pointers.ifa:3
 val=42</code>
             </div>
 
-            <h2 class="section-header">20.2 Two safety walls: <code>UNSAFE_OUTSIDE_AILEWU</code> and epoch escape</h2>
+            <h2 class="section-header">20.2 Pointer model: indirection, restrictions &amp; FFI boundaries</h2>
+            <ul>
+                <li><strong>Addresses &amp; indirection:</strong> <code>alloc(val)</code> returns an epoch-tagged handle (<code>IfaValue::ptr(epoch, slot)</code>; <span class="source">crates/ifa-vm/src/vm.rs:3294</span>); <code>*p</code> reads or mutates the slot inside <code>ailewu</code>.</li>
+                <li><strong>No arbitrary pointer arithmetic:</strong> Unlike C, you cannot compute <code>p + 1</code> or forge raw addresses in safe or normal <code>ailewu</code> code; embedded MMIO grants are checked separately by <code>EmbeddedVm</code>.</li>
+                <li><strong>Aliasing &amp; lifetime:</strong> Two variables holding the same <code>p</code> alias the same slot; the slot remains valid only while its enclosing <code>ebo</code> epoch is active.</li>
+                <li><strong>FFI &amp; actor boundaries:</strong> Epoch pointers cannot be sent across <code>Osa</code> actors or <code>Coop</code> FFI bridges — pass values (or <code>yanda</code>-transferred data) instead.</li>
+            </ul>
+
+            <h2 class="section-header">20.3 Two safety walls: <code>UNSAFE_OUTSIDE_AILEWU</code> and epoch escape</h2>
             <p>Babalawo enforces two independent rules around pointers:</p>
             <ul>
                 <li><strong>No <code>alloc</code> outside <code>ailewu</code>:</strong> calling <code>alloc</code> in
@@ -115,6 +123,50 @@ ailewu {
 error (Ibi)[Ọ̀kànràn] tests/book_examples/vol1/ch20_epoch_escape_error.ifa:7:9
   Pointer from epoch depth 1 cannot be assigned to outer variable 'leaked' (declared at depth 0)</code>
             </div>
+
+            <h2 class="section-header">20.4 Reviewing <code>ailewu</code> blocks</h2>
+            <ul>
+                <li>Keep <code>ailewu { ... }</code> blocks as small as possible and wrap them in safe helper functions.</li>
+                <li>Allocate inside an explicit <code>ebo "..." { ... }</code> epoch so Babalawo's depth check prevents dangling escapes.</li>
+                <li>Document the invariant each unsafe operation relies on (bounds, alignment, or MMIO target).</li>
+            </ul>
+
+            <h2 class="section-header">20.5 Safe wrapper around an <code>ailewu</code> block</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch20_safe_wrapper.ifa</span></div>
+                <pre><code># expect: doubled=84
+ese double_in_epoch(x) {
+    ayanmo out = 0;
+    ailewu {
+        ebo "scratch" {
+            ayanmo p = alloc(x);
+            *p = *p * 2;
+            out = *p;
+        }
+    }
+    pada out;
+}
+
+Irosu.fo("doubled=" + double_in_epoch(42));</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Console:</div>
+                <code>$ ifa run tests/book_examples/vol1/ch20_safe_wrapper.ifa
+doubled=84</code>
+            </div>
+
+            <h2 class="section-header">20.6 Troubleshooting pointers &amp; epochs</h2>
+            <ul>
+                <li><strong><code>UNSAFE_OUTSIDE_AILEWU</code>:</strong> Wrap <code>alloc(...)</code> and pointer dereferences <code>*p</code> inside <code>ailewu { ... }</code>.</li>
+                <li><strong><code>Pointer from epoch depth N cannot be assigned to outer variable</code>:</strong> Return a plain value (like <code>*p</code>) from the <code>ebo</code> block rather than the pointer <code>p</code> itself.</li>
+            </ul>
+
+            <h2 class="section-header">20.7 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Why does Babalawo emit a warning on <code>ailewu</code> even when the code inside it is valid?</li>
+                <li><strong>Application:</strong> Write a safe wrapper function <code>swap_in_epoch(a, b)</code> that uses <code>ailewu</code> + <code>ebo</code> internally and returns a normal list.</li>
+                <li><strong>Engineering:</strong> Inspect the Babalawo diagnostic for both <code>ch20_unsafe_outside_error.ifa</code> and <code>ch20_epoch_escape_error.ifa</code> and fix each one.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch19-opon-ebo-and-epochs.html">← 19. Memory: Opon, Ebo and epochs</a>

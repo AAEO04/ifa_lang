@@ -12,19 +12,24 @@ The foundational crate for the Ifá-Lang runtime ecosystem. It defines the instr
 
 ## Instruction Set Architecture (ISA)
 
-The ISA is divided into functional ranges:
+The ISA is divided into functional ranges. The hosted `OpCode` enum has **106 variants** (`lib.rs:64-313`):
 
-| Range | Category | Examples |
-| :--- | :--- | :--- |
-| `0x01-0x0F` | Stack Ops | `Push`, `Pop`, `Dup`, `Swap` |
-| `0x10-0x1F` | Memory Ops | `Load8`, `StoreLocal`, `Ref` |
-| `0x20-0x2F` | Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Pow` |
-| `0x30-0x3F` | Bitwise | `And`, `Or`, `Xor`, `Shl` |
-| `0x40-0x4F` | Comparison | `Eq`, `Ne`, `Lt`, `Gt` |
-| `0x50-0x5F` | Control Flow | `Jump`, `Call`, `Return`, `Await` |
-| `0x60-0x6F` | Type Conversions| `ToInt`, `ToString` |
-| `0x70-0x7F` | Collections | `BuildList`, `GetIndex`, `Len` |
-| `0xA0-0xAF` | Exceptions | `TryBegin`, `TryEnd`, `Throw` |
+| Range | Category | Count | Examples |
+| :--- | :--- | :--- | :--- |
+| `0x01-0x0A` | Stack Ops | 10 | `Push`, `Pop`, `Dup`, `Swap` |
+| `0x10-0x1F` | Memory Ops | 16 | `Load8`, `Load16`, `Load32`, `Load64`, `StoreLocal` |
+| `0x20-0x27` | Arithmetic | 8 | `Add`, `Sub`, `Mul`, `Div`, `Pow` |
+| `0x30-0x36` | Bitwise | 7 | `And`, `Or`, `Xor`, `Not` |
+| `0x40-0x45` | Comparison | 6 | `Eq`, `Ne`, `Lt`, `Le` |
+| `0x50-0x5F` | Control Flow | 16 | `Jump`, `Call`, `Return`, `Await`, `TailCall`, `EpochBegin` |
+| `0x60-0x63` | Type Conversions | 4 | `ToInt`, `ToFloat`, `ToString`, `ToBool` |
+| `0x70-0x7D` | Collections | 14 | `BuildList`, `BuildMap`, `GetIndex`, `SetIndex` |
+| `0x80-0x84` | IO | 5 | `Print`, `PrintRaw`, `Input`, `Import` |
+| `0x90-0x93` | Advanced Calls | 4 | `CallMethod`, `CallOdu`, `PushFn`, `MakeClosure` |
+| `0xA0-0xAC` | Exceptions | 13 | `TryBegin`, `TryEnd`, `Throw`, `FinallyBegin` |
+| `0xB0-0xB2` | Superinstructions | 3 | `AddLocalInt`, `SubLocalInt`, `LtLocalIntJumpIfFalse` |
+
+A separate **`EmbeddedOpCode`** enum (`embedded.rs:51-159`) carries **45 variants** for `ifa-embedded` targets, including pointer aliases `Deref` (`0x12`) and `StoreDeref` (`0x16`).
 
 ## Stack Machine Semantics
 
@@ -43,9 +48,11 @@ Ifá uses a **pure stack machine** model. Every instruction defines its "Stack E
 
 Compiled Ifá binaries (`.ifab`) are composed of a header followed by three major sections:
 
-1. **Header**: Magic bytes `IFA\0`, version, and section sizes.
+1. **Header**: Magic bytes `IFA\0`, **format version 5** (`format.rs:7`), and section sizes.
 2. **Instruction Section**: Raw byte stream of OpCodes and their immediate operands.
 3. **Constant Pool**: Tagged values (Strings, Large Integers, Floats) referenced by index.
+
+The embedded target uses a separate format: magic `IFAE`, **version 2**, 12-byte header (`embedded.rs:10-17`).
 
 ### Constant Pool Encoding
 Constants are prefixed with a type tag:

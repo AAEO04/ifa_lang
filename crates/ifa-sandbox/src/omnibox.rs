@@ -228,9 +228,14 @@ impl OmniBox {
         // 128 concurrent instances should be plenty for a CLI tool
         pooling_config.total_core_instances(128);
 
-        // Ensure memory pages fit within our limits (default is often 6MB or 4GB depending on platform)
-        // Here we align with typical Ifá embedded philosophy
-        pooling_config.max_memory_size(10 * 1024 * 1024); // 10MB per instance max linear memory
+        // Align pooling linear-memory cap with configured SandboxConfig limits
+        // (up to Wasm32's 4 GiB address space; StoreLimits enforces the exact per-store cap).
+        let pooling_mem = if config.limits.max_memory_bytes == 0 {
+            64 * 1024 * 1024
+        } else {
+            config.limits.max_memory_bytes.min(4 * 1024 * 1024 * 1024)
+        };
+        pooling_config.max_memory_size(pooling_mem);
         // Decrease table elements to save memory
         pooling_config.table_elements(10000);
 
@@ -610,24 +615,26 @@ impl OmniBox {
             builder.inherit_stdio();
         }
 
-        // Configure file system access
-        for cap in caps.all() {
-            match cap {
-                Ofun::ReadFiles { root } if root.exists() && root.is_dir() => {
-                    builder
-                        .preopened_dir(root, "/", FsPerms::ReadOnly)
-                        .map_err(|e| {
-                            eyre!("Failed to preopen read directory {}: {e}", root.display())
-                        })?;
+        // Configure file system access (skipped when governed guests must use `crossroads::call`)
+        if !self.config.disable_wasi_fs {
+            for cap in caps.all() {
+                match cap {
+                    Ofun::ReadFiles { root } if root.exists() && root.is_dir() => {
+                        builder
+                            .preopened_dir(root, "/", FsPerms::ReadOnly)
+                            .map_err(|e| {
+                                eyre!("Failed to preopen read directory {}: {e}", root.display())
+                            })?;
+                    }
+                    Ofun::WriteFiles { root } if root.exists() && root.is_dir() => {
+                        builder
+                            .preopened_dir(root, "/", FsPerms::ReadWrite)
+                            .map_err(|e| {
+                                eyre!("Failed to preopen write directory {}: {e}", root.display())
+                            })?;
+                    }
+                    _ => {}
                 }
-                Ofun::WriteFiles { root } if root.exists() && root.is_dir() => {
-                    builder
-                        .preopened_dir(root, "/", FsPerms::ReadWrite)
-                        .map_err(|e| {
-                            eyre!("Failed to preopen write directory {}: {e}", root.display())
-                        })?;
-                }
-                _ => {}
             }
         }
 
@@ -978,5 +985,78 @@ mod tests {
         let (res, consumed) = inst.call_bytes_fn("to_upper", b"hello ifa", Some(100_000));
         assert_eq!(res.unwrap(), b"HELLO IFA");
         assert!(consumed > 0);
+    }
+
+    #[test]
+    fn test_pooling_respects_configured_memory_above_10mb() {
+        // 32 MiB limit must allow 16 MiB (256 pages) and reject 64 MiB (1024 pages).
+        let config =
+            SandboxConfig::new(SecurityProfile::Untrusted).with_max_memory_bytes(32 * 1024 * 1024);
+        let omnibox = OmniBox::new(config).unwrap();
+        let wasm = wat::parse_str(
+            r#"(module
+                (memory 1)
+                (func (export "grow_pages") (param $n i32) (result i32)
+                    (memory.grow (local.get $n)))
+            )"#,
+        )
+        .unwrap();
+        let module = omnibox.compile_module(&wasm).unwrap();
+
+        let ok = omnibox
+            .call_wasm_fn(&module, "grow_pages", &[OmniBoxVal::I32(256)])
+            .unwrap();
+        assert_ne!(ok, vec![OmniBoxVal::I32(-1)]);
+
+        let denied = omnibox
+            .call_wasm_fn(&module, "grow_pages", &[OmniBoxVal::I32(1024)])
+            .unwrap();
+        assert_eq!(denied, vec![OmniBoxVal::I32(-1)]);
+    }
+
+    #[test]
+    fn test_hostile_guest_fuel_exhaustion_traps() {
+        let config = SandboxConfig::new(SecurityProfile::Untrusted);
+        let omnibox = OmniBox::new(config).unwrap();
+        let wasm = wat::parse_str(
+            r#"(module
+                (func (export "spin") (result i32)
+                    (loop $l (br $l))
+                    (i32.const 0))
+            )"#,
+        )
+        .unwrap();
+        let module = omnibox.compile_module(&wasm).unwrap();
+        let mut inst = omnibox.instantiate_persistent(&module).unwrap();
+        let (res, _consumed) = inst.call_bytes_fn("spin", b"", Some(1_000));
+        assert!(
+            res.is_err(),
+            "infinite loop guest must trap on fuel exhaustion"
+        );
+    }
+
+    #[test]
+    fn test_disable_wasi_fs_blocks_preopened_dirs() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = SandboxConfig::new(SecurityProfile::Untrusted)
+            .with_capability(Ofun::ReadFiles {
+                root: dir.path().to_path_buf(),
+            })
+            .with_disable_wasi_fs(true);
+        let omnibox = OmniBox::new(config).unwrap();
+        // Instantiation succeeds without mounting preopened dirs; WASI fd_prestat_get returns EBADF (8).
+        let wasm = wat::parse_str(
+            r#"(module
+                (import "wasi_snapshot_preview1" "fd_prestat_get"
+                    (func $prestat (param i32 i32) (result i32)))
+                (memory (export "memory") 1)
+                (func (export "has_preopen") (result i32)
+                    (call $prestat (i32.const 3) (i32.const 0)))
+            )"#,
+        )
+        .unwrap();
+        let module = omnibox.compile_module(&wasm).unwrap();
+        let res = omnibox.call_wasm_fn(&module, "has_preopen", &[]).unwrap();
+        assert_eq!(res, vec![OmniBoxVal::I32(8)]);
     }
 }

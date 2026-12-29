@@ -169,6 +169,7 @@ pub struct IfaManifest {
 /// Absent entries mean "denied". The three booleans default to `false`, and
 /// every list defaults to empty, so a missing table declares nothing.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CapabilityDeclarations {
     #[serde(default)]
     pub stdio: bool,

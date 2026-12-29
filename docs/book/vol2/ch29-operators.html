@@ -56,6 +56,10 @@
 <tr><td>unary_op</td><td><code>+</code>, <code>-</code>, <code>&amp;</code>, <code>&amp;</code>, <code>*</code></td><td>Right</td><td>Unary sign, logical not, address-of, deref</td></tr>
 <tr><td>mul_op / div_op / mod_op</td><td><code>*</code>, <code>/</code>, <code>%</code></td><td>Left</td><td>Multiplicative</td></tr>
 <tr><td>add_op / sub_op</td><td><code>+</code>, <code>-</code></td><td>Left</td><td>Additive / string concatenation</td></tr>
+<tr><td>shl_op / shr_op</td><td><code>&lt;&lt;</code>, <code>&gt;&gt;</code></td><td>Left</td><td>Bitwise shift (&lt;&lt;, &gt;&gt;)</td></tr>
+<tr><td>bit_and_op</td><td><code>&amp;</code>, <code>&amp;</code></td><td>Left</td><td>Bitwise AND (&amp;)</td></tr>
+<tr><td>bit_xor_op</td><td><code>^</code></td><td>Left</td><td>Bitwise XOR (^)</td></tr>
+<tr><td>bit_or_op</td><td><code>|</code>, <code>|</code>, <code>&gt;</code></td><td>Left</td><td>Bitwise OR (|)</td></tr>
 <tr><td>comp_op</td><td><code>==</code>, <code>!=</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&gt;</code></td><td>Left</td><td>Comparison</td></tr>
 <tr><td>and_op</td><td><code>&amp;&amp;</code>, <code>ati</code>, <code>and</code></td><td>Left</td><td>Logical AND (&amp;&amp;, ati, and)</td></tr>
 <tr><td>or_op</td><td><code>||</code>, <code>tabi</code>, <code>or</code></td><td>Left</td><td>Logical OR (||, tabi, or)</td></tr>
@@ -87,7 +91,13 @@ true</code>
             <ul>
                 <li><code>++</code> and <code>--</code> — use <code>x = x + 1</code> or <code>x += 1</code>.</li>
                 <li>C-style ternary <code>cond ? a : b</code> — use <code>ti cond { a } bibẹkọ { b }</code>.</li>
-                <li>Bitwise shift operators (<code>&lt;&lt;</code>, <code>&gt;&gt;</code>) — not part of core expression syntax.</li>
+            </ul>
+
+            <h2 class="section-header" id="eval-notes">29.4 Evaluation Order &amp; Beginner Notes</h2>
+            <ul>
+                <li><strong>Short-circuiting:</strong> <code>&amp;&amp;</code> (<code>ati</code>/<code>and</code>) and <code>||</code> (<code>tabi</code>/<code>or</code>) skip evaluating the right-hand side once the result is determined.</li>
+                <li><strong>String concatenation:</strong> <code>+</code> concatenates strings and coerces <code>Int</code>/<code>Bool</code>/<code>Null</code> when paired with a string (<code>"x=" + 42</code>).</li>
+                <li><strong>Division by zero:</strong> Fails at runtime on <code>IfaVM</code> with an error (exit <code>1</code>).</li>
             </ul>
             <p class="source">Source: crates/ifa-parser/src/grammar.pest</p>
 

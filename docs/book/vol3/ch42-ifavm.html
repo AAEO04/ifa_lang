@@ -112,6 +112,29 @@ Irosu.fo(compute());</code></pre>
             </div>
             <p class="source">Fixture: tests/book_examples/vol3/ch42_ifavm_finally.ifa</p>
 
+            <h2 class="section-header">42.6 Operand Stack Evolution Trace</h2>
+            <pre><code>Offset  Instruction                             Stack After
+0000    PushInt 5                               [ Int(5) ]
+0009    StoreGlobal #0 ("x")                    [ ]               (globals[0] = Int(5))
+0012    LoadGlobal #0 ("x")                     [ Int(5) ]
+0015    CallOduFast dom=4 mid=0x0401 argc=1     [ Null ]          (prints "5" via Irosu.fo)
+0020    Pop                                     [ ]
+0021    Halt                                    [ ]               (VM stops)</code></pre>
+            <p>When fuel is bounded via <code>with_fuel(n)</code> or <code>IfaVM::sandboxed(n)</code>, each dispatch step decrements the remaining fuel counter and halts immediately with <code>IfaError::FuelExhausted</code> upon reaching zero.</p>
+
+            <h2 class="section-header">42.6 Troubleshooting VM execution</h2>
+            <ul>
+                <li><strong><code>FuelExhausted</code>:</strong> Raise the <code>#ori</code> budget or inspect tight loops for non-terminating conditions.</li>
+                <li><strong>Stack underflow / invalid bytecode:</strong> Verify bytecode with <code>ifa-bytecode::validator</code> before execution.</li>
+            </ul>
+
+            <h2 class="section-header">42.7 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why <code>FinallyResumption</code> is stored separately from the operand stack.</li>
+                <li><strong>Application:</strong> Run <code>ch42_ifavm_finally.ifa</code> and trace the order of <code>cleanup</code> vs. the return value <code>42</code>.</li>
+                <li><strong>Engineering:</strong> Write a program with nested <code>gbiyanju ... nipari</code> blocks where the inner block throws via <code>Okanran.ta</code>.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch41-execution-pipeline.html">← 41. How a Program Executes</a>
                 <a href="ch43-opon-and-flight-recorder.html">43. Opon Memory &amp; Flight Recorder →</a>

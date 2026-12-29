@@ -17,6 +17,12 @@ use tl;
 /// Ìká - The Controller (Strings & Serialization)
 pub struct Ika;
 
+/// Reusable byte buffer handle for zero-churn streaming across Odù domains.
+pub struct BufferResource {
+    pub data: std::sync::Mutex<Vec<u8>>,
+    pub capacity: usize,
+}
+
 impl_odu_domain!(
     Ika,
     "Ìká",
@@ -419,17 +425,37 @@ impl Ika {
     }
 
     #[cfg(feature = "html")]
-    /// Parse and sanitize HTML — extract all text nodes (túmọ̀_html).
+    /// Parse and sanitize HTML — extract visible text nodes, skipping script/style/noscript/template (túmọ̀_html).
     pub fn tumo_html(&self, html: &str) -> IfaResult<String> {
         let dom = tl::parse(html, tl::ParserOptions::default())
             .map_err(|e| IfaError::Custom(format!("HTML parse error: {e}")))?;
+        let parser = dom.parser();
         let mut text = String::new();
-        for node in dom.nodes() {
-            if let Some(t) = node.as_raw() {
-                text.push_str(&t.as_utf8_str());
+        collect_html_text(dom.children(), parser, &mut text);
+        Ok(text)
+    }
+
+    #[cfg(feature = "html")]
+    /// Extract attribute values from elements matching a CSS selector (wá_html_attr)
+    pub fn wa_html_attr(&self, html: &str, selector: &str, attr: &str) -> IfaResult<Vec<String>> {
+        let dom = tl::parse(html, tl::ParserOptions::default())
+            .map_err(|e| IfaError::Custom(format!("HTML parse error: {e}")))?;
+        let parser = dom.parser();
+        let handle = dom
+            .query_selector(selector)
+            .ok_or_else(|| IfaError::Custom(format!("Invalid CSS selector '{selector}'")))?;
+        let mut results = Vec::new();
+        for node in handle {
+            if let Some(tl::Node::Tag(tag)) = node.get(parser)
+                && let Some(val_opt) = tag.attributes().get(attr)
+            {
+                let val = val_opt
+                    .map(|v| v.as_utf8_str().into_owned())
+                    .unwrap_or_default();
+                results.push(val);
             }
         }
-        Ok(text)
+        Ok(results)
     }
 
     #[cfg(feature = "html")]
@@ -479,6 +505,48 @@ impl Ika {
     #[cfg(not(feature = "html"))]
     pub fn oruko_html(&self, _html: &str) -> IfaResult<String> {
         Err(IfaError::NotImplemented("HTML feature disabled".into()))
+    }
+    #[cfg(not(feature = "html"))]
+    pub fn wa_html_attr(
+        &self,
+        _html: &str,
+        _selector: &str,
+        _attr: &str,
+    ) -> IfaResult<Vec<String>> {
+        Err(IfaError::NotImplemented("HTML feature disabled".into()))
+    }
+}
+
+#[cfg(feature = "html")]
+fn collect_html_text(handles: &[tl::NodeHandle], parser: &tl::Parser, out: &mut String) {
+    for handle in handles {
+        let Some(node) = handle.get(parser) else {
+            continue;
+        };
+        match node {
+            tl::Node::Tag(tag) => {
+                let name = tag.name().as_utf8_str();
+                if name.eq_ignore_ascii_case("script")
+                    || name.eq_ignore_ascii_case("style")
+                    || name.eq_ignore_ascii_case("noscript")
+                    || name.eq_ignore_ascii_case("template")
+                {
+                    continue;
+                }
+                collect_html_text(tag.children().top().as_slice(), parser, out);
+            }
+            tl::Node::Raw(bytes) => {
+                let raw = bytes.as_utf8_str();
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() {
+                    if !out.is_empty() && !out.ends_with(char::is_whitespace) {
+                        out.push(' ');
+                    }
+                    out.push_str(trimmed);
+                }
+            }
+            tl::Node::Comment(_) => {}
+        }
     }
 }
 
@@ -626,5 +694,31 @@ mod tests {
         assert_eq!(ika.grapheme_len(composed), 1);
         assert_eq!(ika.grapheme_len(decomposed_dot_first), 1);
         assert_eq!(ika.grapheme_len("Ifá-Ọ̀rọ̀"), 7);
+    }
+
+    #[cfg(feature = "html")]
+    #[test]
+    fn test_html_text_and_attrs() {
+        let ika = Ika;
+        let html = r#"
+            <html>
+              <head><style>body { color: red; }</style><script>alert("x")</script></head>
+              <body>
+                <p>Hello</p><p>World</p>
+                <a href="https://example.com/a">A</a>
+                <a href="/relative">B</a>
+                <a>NoHref</a>
+              </body>
+            </html>
+        "#;
+        let text = ika.tumo_html(html).unwrap();
+        assert!(text.contains("Hello World"), "got: {text}");
+        assert!(!text.contains("alert"));
+        assert!(!text.contains("color: red"));
+
+        let hrefs = ika.wa_html_attr(html, "a", "href").unwrap();
+        assert_eq!(hrefs, vec!["https://example.com/a", "/relative"]);
+        assert!(ika.wa_html_attr(html, "span", "href").unwrap().is_empty());
+        assert!(ika.wa_html_attr(html, "div[broken", "href").is_err());
     }
 }

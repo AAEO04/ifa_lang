@@ -1,0 +1,3 @@
+# expect-exit: 1
+# Book: Vol IV, Ch 56 — capability escalation attempt blocked by Esu.
+Odi.ko("unauthorized.txt", "blocked");

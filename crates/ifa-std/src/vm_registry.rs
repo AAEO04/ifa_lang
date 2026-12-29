@@ -132,7 +132,13 @@ impl StdRegistry {
             0x05 => "env",
             0x06 => "ayika",
             0x07 => "cwd",
-            0x08 => "ibi_isisiyi"
+            0x08 => "ibi_isisiyi",
+            0x09 => "bi",
+            0x0A => "init",
+            0x0B => "eto",
+            0x0C => "os",
+            0x0D => "apere",
+            0x0E => "arch"
         },
         domain 1 ctx => self.dispatch_oyeku, {
             0x01 => "jade",
@@ -147,7 +153,7 @@ impl StdRegistry {
             0x01 => "sise",
             0x02 => "duro"
         },
-        domain 3 => self.dispatch_odi, {
+        domain 3 ctx => self.dispatch_odi, {
             0x01 => "ka",
             0x02 => "ko",
             0x03 => "so_po",
@@ -256,7 +262,10 @@ impl StdRegistry {
             0x0e => "get_async",
             0x0f => "post_async",
             0x10 => "request",
-            0x11 => "request_async"
+            0x11 => "request_async",
+            0x12 => "resolve_url",
+            0x13 => "open_stream",
+            0x14 => "read_into"
         },
         domain 13 => self.dispatch_irete, {
             0x01 => "te",
@@ -704,6 +713,58 @@ impl Default for StdRegistry {
     }
 }
 
+impl StdRegistry {
+    fn domain_from_id(domain_id: u8) -> Option<ifa_types::domain::OduDomain> {
+        use ifa_types::domain::OduDomain;
+        match domain_id {
+            0 => Some(OduDomain::Ogbe),
+            1 => Some(OduDomain::Oyeku),
+            2 => Some(OduDomain::Iwori),
+            3 => Some(OduDomain::Odi),
+            4 => Some(OduDomain::Irosu),
+            5 => Some(OduDomain::Owonrin),
+            6 => Some(OduDomain::Obara),
+            7 => Some(OduDomain::Okanran),
+            8 => Some(OduDomain::Ogunda),
+            9 => Some(OduDomain::Osa),
+            10 => Some(OduDomain::Ika),
+            11 => Some(OduDomain::Oturupon),
+            12 => Some(OduDomain::Otura),
+            13 => Some(OduDomain::Irete),
+            14 => Some(OduDomain::Ose),
+            15 => Some(OduDomain::Ofun),
+            16 => Some(OduDomain::Coop),
+            _ => None,
+        }
+    }
+
+    /// Unified authorization gate used by `call`, `call_fast`, and `check_effect`.
+    fn authorize(
+        &self,
+        domain_id: u8,
+        method_id: Option<u16>,
+        call_site: &str,
+        required_mask: u16,
+    ) -> IfaResult<()> {
+        if required_mask != 0 && !self.esu.allows_odu_mask(domain_id, required_mask) {
+            return Err(IfaError::PermissionDenied(format!(
+                "OduGrid blocked domain {domain_id}.{call_site} (effect mask {required_mask:#06x})"
+            )));
+        }
+        if let Some(mid) = method_id
+            && !self.esu.allows_odu_method(domain_id, mid)
+        {
+            return Err(IfaError::PermissionDenied(format!(
+                "OduGrid denied method {domain_id}.{call_site} (#{mid:#04x})"
+            )));
+        }
+        if required_mask != 0 || method_id.is_none() {
+            self.esu.check_and_record_odu(domain_id, call_site)?;
+        }
+        Ok(())
+    }
+}
+
 impl OduRegistry for StdRegistry {
     fn register_taboo(&self, source_domain: u8, target_domain: u8) {
         self.esu.add_runtime_taboo(source_domain, target_domain);
@@ -727,7 +788,7 @@ impl OduRegistry for StdRegistry {
             coop_omnibox: std::sync::Mutex::new(None),
             bridge_fns: self.bridge_fns.clone(),
             script_args: self.script_args.clone(),
-            esu: Esu::new(self.esu.world_state()),
+            esu: self.esu.fork(),
         })
     }
 
@@ -758,8 +819,7 @@ impl OduRegistry for StdRegistry {
         };
 
         if allowed {
-            self.esu.check_and_record_odu(domain_id, "opcode_effect")?;
-            Ok(())
+            self.authorize(domain_id, None, "opcode_effect", 0)
         } else {
             Err(IfaError::PermissionDenied(format!(
                 "no capability granted for effectful domain {domain_id} \
@@ -775,12 +835,20 @@ impl OduRegistry for StdRegistry {
         args: Vec<IfaValue>,
         ctx: &mut VmContext,
     ) -> IfaResult<IfaValue> {
-        if !self.esu.allows_odu_domain(domain_id) {
-            return Err(IfaError::PermissionDenied(format!(
-                "OduGrid blocked domain {domain_id}.{method_name}"
-            )));
-        }
-        self.esu.check_and_record_odu(domain_id, method_name)?;
+        let method_id = Self::domain_from_id(domain_id)
+            .and_then(|d| ifa_types::odu_metadata::resolve_method_id(d, method_name));
+        let required_mask = match method_id {
+            Some(id) => ifa_types::odu_metadata::method_effect_mask_by_id(domain_id, id & 0x00FF),
+            None => {
+                if !self.esu.allows_odu_domain(domain_id) {
+                    return Err(IfaError::PermissionDenied(format!(
+                        "OduGrid blocked domain {domain_id}.{method_name}"
+                    )));
+                }
+                0
+            }
+        };
+        self.authorize(domain_id, method_id, method_name, required_mask)?;
         self.generated_call(domain_id, method_name, args, ctx)
     }
 
@@ -792,13 +860,8 @@ impl OduRegistry for StdRegistry {
         ctx: &mut VmContext,
     ) -> IfaResult<IfaValue> {
         let required_mask = ifa_types::odu_metadata::method_effect_mask_by_id(domain_id, method_id);
-        if required_mask != 0 && !self.esu.allows_odu_mask(domain_id, required_mask) {
-            return Err(IfaError::PermissionDenied(format!(
-                "OduGrid blocked domain {domain_id} method {method_id} (effect mask {required_mask:#06x})"
-            )));
-        }
-        self.esu
-            .check_and_record_odu(domain_id, &format!("fast#{method_id}"))?;
+        let call_site = format!("fast#{method_id}");
+        self.authorize(domain_id, Some(method_id), &call_site, required_mask)?;
         self.generated_call_fast(domain_id, method_id, args, ctx)
     }
     fn import(&self, path: &str) -> IfaResult<IfaValue> {
@@ -860,14 +923,39 @@ impl StdRegistry {
                 }
             }
             "cwd" | "ibi_isisiyi" | "ibiyi" => {
+                if !self
+                    .esu
+                    .allows_any(|cap| matches!(cap, Ofun::ReadFiles { .. }))
+                {
+                    return Err(IfaError::PermissionDenied(
+                        "Èṣù blocked 'Ogbe.cwd' at the crossroads: needs the ReadFiles capability"
+                            .into(),
+                    ));
+                }
                 if let Some(val) = ogbe.oju_ona() {
                     Ok(IfaValue::str(val))
                 } else {
                     Ok(IfaValue::Null)
                 }
             }
-            "bi" | "init" => Ok(IfaValue::null()),
+            "bi" | "init" => {
+                let args_count = self
+                    .script_args
+                    .as_ref()
+                    .map(|a| a.len())
+                    .unwrap_or_else(|| ogbe.awon_ohun().len());
+                let mut info = std::collections::HashMap::new();
+                info.insert(
+                    "version".to_string(),
+                    IfaValue::str(env!("CARGO_PKG_VERSION")),
+                );
+                info.insert("os".to_string(), IfaValue::str(ogbe.eto()));
+                info.insert("arch".to_string(), IfaValue::str(ogbe.apere()));
+                info.insert("args_count".to_string(), IfaValue::int(args_count as i64));
+                Ok(IfaValue::map(info))
+            }
             "eto" | "os" => Ok(IfaValue::str(ogbe.eto())),
+            "apere" | "arch" => Ok(IfaValue::str(ogbe.apere())),
             "num_cores" | "cores" | "total_memory" | "mem_total" | "available_memory"
             | "mem_available" | "igba" | "uptime" => crate::hardware::sys::dispatch(method, args),
             _ => Err(IfaError::Custom(format!(
@@ -1486,12 +1574,73 @@ impl StdRegistry {
                             ));
                         }
                     };
-                    ctx.resource_registry().close(token);
+                    let reg = ctx.resource_registry();
+                    let closed = reg.close_typed::<crate::odu::otura::TcpListenerResource>(token)
+                        || reg.close_typed::<crate::odu::otura::TcpStreamResource>(token)
+                        || reg.close_typed::<crate::odu::otura::HttpStreamResource>(token);
+                    if !closed {
+                        return Err(IfaError::Runtime(
+                            "otura.close: handle not found or not an Otura network resource".into(),
+                        ));
+                    }
                     Ok(IfaValue::null())
                 }
                 "sayewo" | "check_host" => {
                     let host = args.first().map(|v| v.to_string()).unwrap_or_default();
                     Ok(IfaValue::bool(self.otura().ṣàyẹ̀wò(&host)))
+                }
+                "itumo_ona" | "resolve_url" => {
+                    let base = args.first().map(|v| v.to_string()).unwrap_or_default();
+                    let href = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+                    self.otura().resolve_url(&base, &href).map(IfaValue::str)
+                }
+                "si_san" | "open_stream" => {
+                    let url = args.first().map(|v| v.to_string()).unwrap_or_default();
+                    let max_redirects = match args.get(1) {
+                        Some(IfaValue::Map(m)) => {
+                            m.borrow()
+                                .get("max_redirects")
+                                .and_then(as_int)
+                                .unwrap_or(0)
+                                .clamp(0, 20) as usize
+                        }
+                        Some(IfaValue::Int(n)) => (*n).clamp(0, 20) as usize,
+                        _ => 0,
+                    };
+                    let stream = self
+                        .net_runtime()
+                        .block_on(self.otura().open_stream(&url, max_redirects))?;
+                    let token = ctx.resource_registry().register(stream);
+                    Ok(IfaValue::Resource(std::sync::Arc::new(token)))
+                }
+                "ka_san_sinu" | "read_into" => {
+                    let stream_tok = match args.first() {
+                        Some(IfaValue::Resource(r)) => **r,
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "otura.read_into: first arg must be an HttpStream resource".into(),
+                            ));
+                        }
+                    };
+                    let buf_tok = match args.get(1) {
+                        Some(IfaValue::Resource(r)) => **r,
+                        _ => {
+                            return Err(IfaError::ArgumentError(
+                                "otura.read_into: second arg must be an Ika Buffer resource".into(),
+                            ));
+                        }
+                    };
+                    let reg = ctx.resource_registry();
+                    let stream = reg
+                        .get::<crate::odu::otura::HttpStreamResource>(stream_tok)
+                        .ok_or_else(|| IfaError::Runtime("HttpStream handle not found".into()))?;
+                    let buf = reg
+                        .get::<crate::odu::ika::BufferResource>(buf_tok)
+                        .ok_or_else(|| IfaError::Runtime("Buffer handle not found".into()))?;
+                    let n = self
+                        .net_runtime()
+                        .block_on(crate::odu::otura::Otura::read_into_stream(&stream, &buf))?;
+                    Ok(IfaValue::int(n as i64))
                 }
                 _ => Err(IfaError::Custom(format!(
                     "Otura: unknown method '{}'",
@@ -1776,9 +1925,30 @@ impl StdRegistry {
         }
     }
 
-    fn dispatch_odi(&self, method: &str, args: Vec<IfaValue>) -> IfaResult<IfaValue> {
+    fn dispatch_odi(
+        &self,
+        method: &str,
+        args: Vec<IfaValue>,
+        ctx: &mut VmContext,
+    ) -> IfaResult<IfaValue> {
         match method {
             "ka" | "read" => {
+                if let Some(IfaValue::Resource(r)) = args.first() {
+                    let resource = ctx
+                        .resource_registry()
+                        .get::<crate::odu::odi::FileResource>(**r)
+                        .ok_or_else(|| IfaError::Runtime("File handle not found".into()))?;
+                    use std::io::Read;
+                    let mut guard = resource
+                        .file
+                        .lock()
+                        .map_err(|_| IfaError::Runtime("File handle lock poisoned".into()))?;
+                    let mut buf = String::new();
+                    guard
+                        .read_to_string(&mut buf)
+                        .map_err(|e| IfaError::IoError(e.to_string()))?;
+                    return Ok(IfaValue::str(buf));
+                }
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
                 self.require(
                     &Ofun::ReadFiles {
@@ -1789,6 +1959,35 @@ impl StdRegistry {
                 self.odi().ka(&path).map(IfaValue::str)
             }
             "ko" | "write" => {
+                if let Some(IfaValue::Resource(r)) = args.first() {
+                    let reg = ctx.resource_registry();
+                    let resource = reg
+                        .get::<crate::odu::odi::FileResource>(**r)
+                        .ok_or_else(|| IfaError::Runtime("File handle not found".into()))?;
+                    use std::io::Write;
+                    let mut guard = resource
+                        .file
+                        .lock()
+                        .map_err(|_| IfaError::Runtime("File handle lock poisoned".into()))?;
+                    if let Some(IfaValue::Resource(buf_tok)) = args.get(1) {
+                        let buf = reg
+                            .get::<crate::odu::ika::BufferResource>(**buf_tok)
+                            .ok_or_else(|| IfaError::Runtime("Buffer handle not found".into()))?;
+                        let data = buf
+                            .data
+                            .lock()
+                            .map_err(|_| IfaError::Runtime("Buffer lock poisoned".into()))?;
+                        guard
+                            .write_all(&data)
+                            .map_err(|e| IfaError::IoError(e.to_string()))?;
+                    } else {
+                        let content = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+                        guard
+                            .write_all(content.as_bytes())
+                            .map_err(|e| IfaError::IoError(e.to_string()))?;
+                    }
+                    return Ok(IfaValue::null());
+                }
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
                 self.require(
                     &Ofun::WriteFiles {
@@ -1798,6 +1997,46 @@ impl StdRegistry {
                 )?;
                 let content = args.get(1).map(|v| v.to_string()).unwrap_or_default();
                 self.odi().ko(&path, &content).map(|_| IfaValue::null())
+            }
+            "ka_sinu" | "read_into" => {
+                let file_tok = match args.first() {
+                    Some(IfaValue::Resource(r)) => **r,
+                    _ => {
+                        return Err(IfaError::ArgumentError(
+                            "Odi.read_into: first arg must be a File resource".into(),
+                        ));
+                    }
+                };
+                let buf_tok = match args.get(1) {
+                    Some(IfaValue::Resource(r)) => **r,
+                    _ => {
+                        return Err(IfaError::ArgumentError(
+                            "Odi.read_into: second arg must be an Ika Buffer resource".into(),
+                        ));
+                    }
+                };
+                let reg = ctx.resource_registry();
+                let resource = reg
+                    .get::<crate::odu::odi::FileResource>(file_tok)
+                    .ok_or_else(|| IfaError::Runtime("File handle not found".into()))?;
+                let buf = reg
+                    .get::<crate::odu::ika::BufferResource>(buf_tok)
+                    .ok_or_else(|| IfaError::Runtime("Buffer handle not found".into()))?;
+                use std::io::Read;
+                let mut guard = resource
+                    .file
+                    .lock()
+                    .map_err(|_| IfaError::Runtime("File handle lock poisoned".into()))?;
+                let mut data = buf
+                    .data
+                    .lock()
+                    .map_err(|_| IfaError::Runtime("Buffer lock poisoned".into()))?;
+                data.resize(buf.capacity, 0);
+                let n = guard
+                    .read(&mut data)
+                    .map_err(|e| IfaError::IoError(e.to_string()))?;
+                data.truncate(n);
+                Ok(IfaValue::int(n as i64))
             }
             "wa" | "exists" => {
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
@@ -1811,9 +2050,53 @@ impl StdRegistry {
             }
             "si" | "open" => {
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
-                Ok(IfaValue::str(format!("File {} opened", path)))
+                let mode = args
+                    .get(1)
+                    .map(|v| v.to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "r".to_string());
+                if matches!(mode.as_str(), "r" | "rw" | "r+") {
+                    self.require(
+                        &Ofun::ReadFiles {
+                            root: std::path::PathBuf::from(&path),
+                        },
+                        "Odi.si",
+                    )?;
+                }
+                if matches!(mode.as_str(), "w" | "a" | "rw" | "r+") {
+                    self.require(
+                        &Ofun::WriteFiles {
+                            root: std::path::PathBuf::from(&path),
+                        },
+                        "Odi.si",
+                    )?;
+                }
+                let file = self.odi().open_file(&path, &mode)?;
+                let resource = crate::odu::odi::FileResource {
+                    file: std::sync::Mutex::new(file),
+                };
+                let token = ctx.resource_registry().register(resource);
+                Ok(IfaValue::Resource(std::sync::Arc::new(token)))
             }
-            "pa" | "close" => Ok(IfaValue::null()),
+            "pa" | "close" => {
+                let token = match args.first() {
+                    Some(IfaValue::Resource(r)) => **r,
+                    _ => {
+                        return Err(IfaError::ArgumentError(
+                            "Odi.close: first arg must be a File resource".into(),
+                        ));
+                    }
+                };
+                if !ctx
+                    .resource_registry()
+                    .close_typed::<crate::odu::odi::FileResource>(token)
+                {
+                    return Err(IfaError::Runtime(
+                        "Odi.close: handle not found or not an Odi File resource".into(),
+                    ));
+                }
+                Ok(IfaValue::null())
+            }
             "pa_iwe" | "delete" => {
                 let path = args.first().map(|v| v.to_string()).unwrap_or_default();
                 self.require(
@@ -2067,6 +2350,90 @@ fn dispatch_ika(method: &str, args: Vec<IfaValue>, ctx: &mut VmContext) -> IfaRe
                     .map(IfaValue::str)
                     .collect(),
             ))
+        }
+        "wa_html_attr" | "html_attr" => {
+            let html = args.first().map(|v| v.to_string()).unwrap_or_default();
+            let selector = args.get(1).map(|v| v.to_string()).unwrap_or_default();
+            let attr = args.get(2).map(|v| v.to_string()).unwrap_or_default();
+            Ok(IfaValue::list(
+                ika.wa_html_attr(&html, &selector, &attr)?
+                    .into_iter()
+                    .map(IfaValue::str)
+                    .collect(),
+            ))
+        }
+        "apoti_baiti" | "buf" => {
+            let cap = args
+                .first()
+                .and_then(as_int)
+                .unwrap_or(65536)
+                .clamp(1, 16 * 1024 * 1024) as usize;
+            let res = crate::odu::ika::BufferResource {
+                data: std::sync::Mutex::new(Vec::with_capacity(cap)),
+                capacity: cap,
+            };
+            let token = ctx.resource_registry().register(res);
+            Ok(IfaValue::Resource(std::sync::Arc::new(token)))
+        }
+        "iwon_apoti" | "buf_len" => {
+            let token = match args.first() {
+                Some(IfaValue::Resource(r)) => **r,
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Ika.buf_len: first arg must be a Buffer resource".into(),
+                    ));
+                }
+            };
+            let res = ctx
+                .resource_registry()
+                .get::<crate::odu::ika::BufferResource>(token)
+                .ok_or_else(|| IfaError::Runtime("Buffer handle not found".into()))?;
+            let len = res
+                .data
+                .lock()
+                .map_err(|_| IfaError::Runtime("Buffer lock poisoned".into()))?
+                .len();
+            Ok(IfaValue::int(len as i64))
+        }
+        "apoti_si_oro" | "buf_to_str" => {
+            let token = match args.first() {
+                Some(IfaValue::Resource(r)) => **r,
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Ika.buf_to_str: first arg must be a Buffer resource".into(),
+                    ));
+                }
+            };
+            let res = ctx
+                .resource_registry()
+                .get::<crate::odu::ika::BufferResource>(token)
+                .ok_or_else(|| IfaError::Runtime("Buffer handle not found".into()))?;
+            let data = res
+                .data
+                .lock()
+                .map_err(|_| IfaError::Runtime("Buffer lock poisoned".into()))?;
+            let s = std::str::from_utf8(&data)
+                .map_err(|e| IfaError::Custom(format!("Invalid UTF-8 in buffer: {e}")))?;
+            Ok(IfaValue::str(s))
+        }
+        "pa_apoti_baiti" | "buf_close" => {
+            let token = match args.first() {
+                Some(IfaValue::Resource(r)) => **r,
+                _ => {
+                    return Err(IfaError::ArgumentError(
+                        "Ika.buf_close: first arg must be a Buffer resource".into(),
+                    ));
+                }
+            };
+            if !ctx
+                .resource_registry()
+                .close_typed::<crate::odu::ika::BufferResource>(token)
+            {
+                return Err(IfaError::Runtime(
+                    "Ika.buf_close: handle not found or not a Buffer resource".into(),
+                ));
+            }
+            Ok(IfaValue::null())
         }
         "se_deede" | "normalize_nfc" => {
             let s = args.first().map(|v| v.to_string()).unwrap_or_default();

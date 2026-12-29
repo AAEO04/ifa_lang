@@ -732,6 +732,27 @@ Backtrace:
                 <code>ifa-babalawo</code>, <code>ifa-types</code> and <code>ifa-vm</code>, so a future compiler or VM
                 change that breaks this page fails review.</p>
 
+            <h2 class="section-header">8.10 Visual scope &amp; shadowing model</h2>
+            <pre><code>Module scope:      [ ayanmo x = 10; ]
+   │
+   ├─► Block / Function:  [ ayanmo x = 20; ]   ← shadows outer x; outer x stays 10
+   │                         (closure created here captures inner x = 20)
+   │
+   └─► Outer scope resumes: x == 10</code></pre>
+
+            <h2 class="section-header">8.11 Troubleshooting bindings &amp; scope</h2>
+            <ul>
+                <li><strong><code>Variable 'x' used in its own initialization</code>:</strong> Remove <code>ayanmo</code> / <code>let</code> when updating an existing variable inside a loop (<code>x = x + 1;</code>, not <code>ayanmo x = x + 1;</code>).</li>
+                <li><strong>Constant reassignment failure:</strong> Bindings declared with <code>ka</code> / <code>const</code> cannot be reassigned; use <code>ayanmo</code> / <code>let</code> for mutable bindings.</li>
+            </ul>
+
+            <h2 class="section-header">8.11 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain the difference between variable shadowing in an inner block and mutating an outer binding.</li>
+                <li><strong>Application:</strong> Write a closure counter factory that captures and increments a local variable across multiple calls.</li>
+                <li><strong>Engineering:</strong> Demonstrate list aliasing between two variables, then write a helper that builds a fresh copy so mutations do not leak.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch07-lexical-structure.html">← 7. Lexical structure and bilingual keywords</a>
                 <a href="ch09-data-types.html">9. Data types →</a>

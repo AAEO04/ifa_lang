@@ -64,11 +64,36 @@ Replay mode (IFA_PACK_REPLAY=run.witness):
                                                                     └─ no  ─► divergence error (witness-diff)</code></pre>
             <table class="field-table">
                 <tr><th>Mode</th><th>How to invoke</th><th>Behavior</th></tr>
-                <tr><td>Source verify</td><td><code>ifa verify &lt;file&gt;</code></td><td>Checks witness signature and replays deterministically with host I/O disabled.</td></tr>
+                <tr><td>Source verify</td><td><code>ifa verify &lt;witness&gt; &lt;file&gt;</code></td><td>Checks witness signature and replays deterministically with host I/O disabled.</td></tr>
                 <tr><td>Pack record</td><td><code>IFA_PACK_WITNESS=&lt;path&gt; ./app</code></td><td>Records a witness receipt bound to the bundle's <code>cert_chain_hash</code>.</td></tr>
                 <tr><td>Pack replay</td><td><code>IFA_PACK_REPLAY=&lt;path&gt; ./app</code></td><td>Replays recorded host crossings offline and verifies chain integrity.</td></tr>
+                <tr><td>Witness diff</td><td><code>ifa witness-diff &lt;a.witness&gt; &lt;b.witness&gt;</code></td><td>Compares two recorded witness files offline and reports the first divergence (<code>bytecode_hash</code>, <code>cert_chain_hash</code>, event, length, or <code>chain_head</code>).</td></tr>
             </table>
             <p class="source">Sources: AGENTS.md; crates/ifa-vm/tests/conformance_vm_tests.rs</p>
+
+            <h2 class="section-header">46.3 End-to-End Witness Workflow &amp; Replay Scope</h2>
+            <pre><code>ifa pack app.ifa --allow-read ./data --sign
+IFA_PACK_WITNESS=run1.witness ./app.ifapack
+IFA_PACK_REPLAY=run1.witness ./app.ifapack
+ifa witness-diff run1.witness run2.witness</code></pre>
+            <ul>
+                <li><strong>What replay reproduces:</strong> Exact VM state transitions, deterministic <code>IndexMap</code> ordering, canonicalized float results, and recorded <code>CrossroadsEvent</code> responses without performing live host I/O.</li>
+                <li><strong>What replay cannot reproduce:</strong> External world mutations that happened outside the VM (files modified externally after recording) or divergent non-witnessed native bridges.</li>
+                <li><strong>Tampering &amp; divergence detection:</strong> Modifying any event payload, domain/method ID, or <code>cert_chain_hash</code> breaks the <code>H(prev || event)</code> SHA-256 chain; <code>IFA_PACK_REPLAY</code> fails closed, and <code>ifa witness-diff</code> prints the first divergent step.</li>
+            </ul>
+
+            <h2 class="section-header">46.3 Troubleshooting replay &amp; divergence</h2>
+            <ul>
+                <li><strong><code>witness-diff</code> reports divergence:</strong> A host input, environment variable, or timestamp differed from the recorded <code>CrossroadsEvent</code>; run <code>ifa witness-diff a.witness b.witness</code> to locate the first diverging tick.</li>
+                <li><strong>Certificate hash mismatch:</strong> Re-record the witness against the exact signed <code>.ifapack</code> bundle (<code>cert_chain_hash</code>).</li>
+            </ul>
+
+            <h2 class="section-header">46.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain what <code>WitnessLog</code> hashes and why replay disables host I/O.</li>
+                <li><strong>Application:</strong> Record a witness file from a packaged app with <code>IFA_PACK_WITNESS</code> and replay it with <code>IFA_PACK_REPLAY</code>.</li>
+                <li><strong>Engineering:</strong> Compare two witness files from different inputs using <code>ifa witness-diff</code> and interpret the divergence line.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch45-esu-capabilities.html">← 45. Êṣù: Capability Enforcement</a>

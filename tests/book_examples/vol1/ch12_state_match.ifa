@@ -1,0 +1,28 @@
+# expect: state=Active
+# expect: ok:42
+# Book: Vol I, Ch 12 — enum state transition and Ire/Ibi matching.
+iru State { Idle, Active, Done }
+
+ese next_state(s) {
+    match (s) {
+        State.Idle => { pada State.Active; }
+        State.Active => { pada State.Done; }
+        _ => { pada State.Done; }
+    }
+}
+
+ayanmo cur = next_state(State.Idle);
+match (cur) {
+    State.Active => { Irosu.fo("state=Active"); }
+    _ => { Irosu.fo("state=Other"); }
+}
+
+ese parse_num(n) {
+    ti (n > 0) { pada Ire(n); }
+    pada Ibi("non-positive");
+}
+
+match (parse_num(42)) {
+    Ire(v) => { Irosu.fo("ok:" + v); }
+    Ibi(e) => { Irosu.fo("err:" + e); }
+}

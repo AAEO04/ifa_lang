@@ -39,6 +39,9 @@ pub struct Otura {
     /// Reused across all requests — no per-call client creation.
     #[cfg(feature = "network")]
     client: reqwest::Client,
+    /// Streaming HTTP client (connect timeout only; per-chunk idle timeouts enforced on read).
+    #[cfg(feature = "network")]
+    stream_client: reqwest::Client,
 }
 
 impl Default for Otura {
@@ -50,6 +53,13 @@ impl Default for Otura {
                 .user_agent("IfaLang/1.3")
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(std::time::Duration::from_secs(DEFAULT_HTTP_TIMEOUT_SECS))
+                .build()
+                .expect("reqwest::Client::build failed"),
+            #[cfg(feature = "network")]
+            stream_client: reqwest::Client::builder()
+                .user_agent("IfaLang/1.3")
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(std::time::Duration::from_secs(DEFAULT_HTTP_TIMEOUT_SECS))
                 .build()
                 .expect("reqwest::Client::build failed"),
         }
@@ -67,6 +77,13 @@ impl Otura {
                 .user_agent("IfaLang/1.3")
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(std::time::Duration::from_secs(DEFAULT_HTTP_TIMEOUT_SECS))
+                .build()
+                .expect("reqwest::Client::build failed"),
+            #[cfg(feature = "network")]
+            stream_client: reqwest::Client::builder()
+                .user_agent("IfaLang/1.3")
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(std::time::Duration::from_secs(DEFAULT_HTTP_TIMEOUT_SECS))
                 .build()
                 .expect("reqwest::Client::build failed"),
         }
@@ -298,6 +315,172 @@ impl Otura {
         .map_err(|_| IfaError::ConnectionFailed(format!("Connect timed out: {addr}")))?
         .map_err(|e| IfaError::ConnectionFailed(e.to_string()))
     }
+
+    /// Resolve a relative or absolute href against a base URL (ìtumọ̀_ọ̀nà)
+    #[cfg(feature = "network")]
+    pub fn resolve_url(&self, base: &str, href: &str) -> IfaResult<String> {
+        let base_url = reqwest::Url::parse(base)
+            .map_err(|e| IfaError::Custom(format!("Invalid base URL '{base}': {e}")))?;
+        let resolved = base_url
+            .join(href)
+            .map_err(|e| IfaError::Custom(format!("Invalid href '{href}': {e}")))?;
+        match resolved.scheme() {
+            "http" | "https" => Ok(resolved.to_string()),
+            other => Err(IfaError::Custom(format!(
+                "Unsupported URL scheme '{other}' (only http and https are allowed)"
+            ))),
+        }
+    }
+
+    #[cfg(not(feature = "network"))]
+    pub fn resolve_url(&self, _base: &str, _href: &str) -> IfaResult<String> {
+        Err(IfaError::NotImplemented("Network feature disabled".into()))
+    }
+
+    /// Open a streaming HTTP GET response with per-hop SSRF + downgrade checks (ṣí_ìṣàn).
+    #[cfg(feature = "network")]
+    pub async fn open_stream(
+        &self,
+        url: &str,
+        max_redirects: usize,
+    ) -> IfaResult<HttpStreamResource> {
+        let mut current_url = url.to_string();
+        let mut hops = 0usize;
+        loop {
+            self.check_url_ssrf(&current_url).await?;
+            let current_scheme = reqwest::Url::parse(&current_url)
+                .map_err(|e| IfaError::Custom(format!("Invalid URL '{current_url}': {e}")))?
+                .scheme()
+                .to_string();
+            let resp = self
+                .stream_client
+                .get(&current_url)
+                .send()
+                .await
+                .map_err(|e| IfaError::ConnectionFailed(format!("Stream open failed: {e}")))?;
+            let status = resp.status();
+            if status.is_redirection() {
+                if hops >= max_redirects {
+                    return Err(IfaError::Custom(format!(
+                        "HTTP redirect {} (max_redirects={max_redirects})",
+                        status
+                    )));
+                }
+                let loc = resp
+                    .headers()
+                    .get(reqwest::header::LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or_else(|| {
+                        IfaError::Custom(format!("Redirect {status} missing Location header"))
+                    })?;
+                let next = Self::resolve_redirect_hop(&current_url, &current_scheme, loc)?;
+                current_url = next;
+                hops += 1;
+                continue;
+            }
+            if !status.is_success() {
+                return Err(IfaError::Custom(format!("HTTP error: {}", status)));
+            }
+            return Ok(HttpStreamResource {
+                response: std::sync::Arc::new(tokio::sync::Mutex::new(resp)),
+                pending: std::sync::Arc::new(tokio::sync::Mutex::new((Vec::new(), 0))),
+            });
+        }
+    }
+
+    #[cfg(feature = "network")]
+    fn resolve_redirect_hop(
+        current_url: &str,
+        current_scheme: &str,
+        location: &str,
+    ) -> IfaResult<String> {
+        let base = reqwest::Url::parse(current_url)
+            .map_err(|e| IfaError::Custom(format!("Invalid base URL '{current_url}': {e}")))?;
+        let next = base
+            .join(location)
+            .map_err(|e| IfaError::Custom(format!("Invalid redirect '{location}': {e}")))?;
+        match next.scheme() {
+            "http" | "https" => {}
+            other => {
+                return Err(IfaError::Custom(format!(
+                    "Blocked redirect to unsupported scheme '{other}'"
+                )));
+            }
+        }
+        if current_scheme == "https" && next.scheme() == "http" {
+            return Err(IfaError::Custom(
+                "Blocked https -> http redirect downgrade".into(),
+            ));
+        }
+        Ok(next.to_string())
+    }
+
+    #[cfg(feature = "network")]
+    /// Read the next chunk from an open `HttpStreamResource` into a reusable `BufferResource`.
+    pub async fn read_into_stream(
+        stream: &HttpStreamResource,
+        buf: &crate::odu::ika::BufferResource,
+    ) -> IfaResult<usize> {
+        let mut pending = stream.pending.lock().await;
+        if pending.1 < pending.0.len() {
+            let avail = pending.0.len() - pending.1;
+            let take = avail.min(buf.capacity);
+            let mut out = buf
+                .data
+                .lock()
+                .map_err(|_| IfaError::Runtime("Buffer lock poisoned".into()))?;
+            out.clear();
+            out.extend_from_slice(&pending.0[pending.1..pending.1 + take]);
+            pending.1 += take;
+            if pending.1 >= pending.0.len() {
+                pending.0.clear();
+                pending.1 = 0;
+            }
+            return Ok(take);
+        }
+        drop(pending);
+
+        let mut resp = stream.response.lock().await;
+        let chunk_opt = tokio::time::timeout(
+            std::time::Duration::from_secs(DEFAULT_HTTP_TIMEOUT_SECS),
+            resp.chunk(),
+        )
+        .await
+        .map_err(|_| IfaError::IoError("HTTP stream read timed out".into()))?
+        .map_err(|e| IfaError::Custom(format!("HTTP stream error: {e}")))?;
+
+        let Some(chunk) = chunk_opt else {
+            let mut out = buf
+                .data
+                .lock()
+                .map_err(|_| IfaError::Runtime("Buffer lock poisoned".into()))?;
+            out.clear();
+            return Ok(0);
+        };
+
+        let take = chunk.len().min(buf.capacity);
+        {
+            let mut out = buf
+                .data
+                .lock()
+                .map_err(|_| IfaError::Runtime("Buffer lock poisoned".into()))?;
+            out.clear();
+            out.extend_from_slice(&chunk[..take]);
+        }
+        if take < chunk.len() {
+            let mut pending = stream.pending.lock().await;
+            pending.0.clear();
+            pending.0.extend_from_slice(&chunk[take..]);
+            pending.1 = 0;
+        }
+        Ok(take)
+    }
+}
+
+#[cfg(feature = "network")]
+pub struct HttpStreamResource {
+    pub response: std::sync::Arc<tokio::sync::Mutex<reqwest::Response>>,
+    pub pending: std::sync::Arc<tokio::sync::Mutex<(Vec<u8>, usize)>>,
 }
 
 #[cfg(feature = "network")]
@@ -332,5 +515,50 @@ mod tests {
         // Should allow (granted in capability)
         assert!(otura.ṣàyẹ̀wò("example.com"));
         assert!(otura.ṣàyẹ̀wò("8.8.8.8"));
+    }
+
+    #[cfg(feature = "network")]
+    #[test]
+    fn test_resolve_url() {
+        let otura = Otura::default();
+        assert_eq!(
+            otura
+                .resolve_url("https://example.com/docs/intro.html", "../api/ref.html#top")
+                .unwrap(),
+            "https://example.com/api/ref.html#top"
+        );
+        assert_eq!(
+            otura
+                .resolve_url("https://example.com/a/b", "/root")
+                .unwrap(),
+            "https://example.com/root"
+        );
+        assert!(
+            otura
+                .resolve_url("https://example.com/", "javascript:alert(1)")
+                .is_err()
+        );
+        assert!(
+            otura
+                .resolve_url("https://example.com/", "data:text/plain,hi")
+                .is_err()
+        );
+    }
+
+    #[cfg(feature = "network")]
+    #[test]
+    fn test_redirect_hop_rules() {
+        assert_eq!(
+            Otura::resolve_redirect_hop("https://example.com/a", "https", "/b").unwrap(),
+            "https://example.com/b"
+        );
+        assert!(
+            Otura::resolve_redirect_hop("https://example.com/a", "https", "http://example.com/b")
+                .is_err()
+        );
+        assert!(
+            Otura::resolve_redirect_hop("https://example.com/a", "https", "file:///etc/passwd")
+                .is_err()
+        );
     }
 }

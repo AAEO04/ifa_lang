@@ -66,7 +66,7 @@ impl NetManager {
     }
 
     pub fn fetch_latest_release(&self) -> Result<Release, NetError> {
-        let url = "https://api.github.com/repos/AAEO04/ifa-lang/releases/latest";
+        let url = "https://api.github.com/repos/AAEO04/ifa_lang/releases/latest";
         let release: Release = self.client.get(url).call()?.into_json()?;
         Ok(release)
     }

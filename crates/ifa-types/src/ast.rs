@@ -634,6 +634,13 @@ pub enum BinaryOperator {
     And,
     Or,
 
+    // Bitwise
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+
     /// `??` null coalescing: evaluates to rhs if lhs is null/nil
     NullCoalesce,
 }
@@ -665,6 +672,11 @@ impl std::fmt::Display for BinaryOperator {
             Self::GtEq => write!(f, ">="),
             Self::And => write!(f, "&&"),
             Self::Or => write!(f, "||"),
+            Self::BitAnd => write!(f, "&"),
+            Self::BitOr => write!(f, "|"),
+            Self::BitXor => write!(f, "^"),
+            Self::Shl => write!(f, "<<"),
+            Self::Shr => write!(f, ">>"),
             Self::NullCoalesce => write!(f, "??"),
         }
     }

@@ -44,7 +44,7 @@
                 <tr><td>Debug Adapter (DAP)</td><td><code>ifa debug --file app.ifa</code></td><td>Breakpoints, step-in/over, and stack frame inspection (<code>StackFrameInfo</code>) in VS Code / editors.</td></tr>
                 <tr><td>Inline inspection</td><td><code>Ofun.yewo(val)</code> / <code>Ofun.dbg(val)</code></td><td>Print-and-return debugging without altering expression types.</td></tr>
                 <tr><td>Disassembler</td><td><code>ifa disasm app.ifa</code> (or <code>.ifab</code>)</td><td>Inspect exact emitted <code>OpCode</code> offsets, jump targets, and local slots.</td></tr>
-                <tr><td>Witness replay</td><td><code>ifa verify app.ifa</code> / <code>IFA_PACK_REPLAY</code></td><td>Reproduce a production host-crossing bug deterministically offline.</td></tr>
+                <tr><td>Witness replay</td><td><code>ifa verify app.witness app.ifa</code> / <code>IFA_PACK_REPLAY</code></td><td>Reproduce a production host-crossing bug deterministically offline.</td></tr>
             </table>
             <p class="source">Sources: AGENTS.md; crates/ifa-cli/src/debug_adapter.rs; crates/ifa-vm/src/vm.rs:54-62</p>
 
@@ -56,6 +56,39 @@ ifa explain EXPLICIT_MOVE_REQUIRED</code></pre>
                 and verified fix (see <a href="../vol2/ch33-diagnostics.html">Chapter 33</a>).
             </p>
             <p class="source">Source: crates/ifa-babalawo/src/diagnose.rs:540-755</p>
+
+            <h2 class="section-header">53.3 Practical Debugging Workflows</h2>
+            <ul>
+                <li><strong>Resolve a Babalawo diagnostic:</strong> Run <code>ifa explain &lt;CODE&gt;</code> (e.g. <code>ifa explain E001</code>) to inspect the trigger rule, proverb, and remedy.</li>
+                <li><strong>Trace runtime state &amp; breakpoints:</strong> Launch <code>ifa debug --file app.ifa</code> from your DAP client to inspect locals, call frames, and step through execution.</li>
+                <li><strong>Investigate witness divergence:</strong> Re-run under <code>IFA_PACK_WITNESS=b.witness</code> and compare with <code>ifa witness-diff a.witness b.witness</code> to pinpoint the first divergent <code>CrossroadsEvent</code>.</li>
+            </ul>
+
+            <h2 class="section-header">53.2 Verified Example: Runtime Inspection with <code>Ofun.yewo</code></h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch53_debug_inspect.ifa</span></div>
+                <pre><code>ayanmo payload = { "step": 2, "status": "ok" };
+Ofun.yewo(payload);
+Irosu.fo("debug-ok");</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>debug-ok</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch53_debug_inspect.ifa</p>
+
+            <h2 class="section-header">53.3 Troubleshooting debug sessions</h2>
+            <ul>
+                <li><strong>Line mismatch in <code>disasm</code>:</strong> Recompile <code>.ifab</code> with <code>ifa bytecode</code> after editing <code>.ifa</code> source.</li>
+                <li><strong>Non-reproducible bug:</strong> Record a witness log (<code>IFA_PACK_WITNESS</code>) and replay offline with <code>IFA_PACK_REPLAY</code>.</li>
+            </ul>
+
+            <h2 class="section-header">53.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain when to use <code>Ofun.yewo</code>, <code>ifa disasm</code>, and <code>ifa debug</code> (DAP).</li>
+                <li><strong>Application:</strong> Compile <code>ch53_debug_inspect.ifa</code> with <code>ifa bytecode</code> and inspect its instructions with <code>ifa disasm</code>.</li>
+                <li><strong>Engineering:</strong> Compare two witness files with <code>ifa witness-diff</code> to pinpoint a divergence.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch52-testing.html">← 52. Testing</a>

@@ -64,6 +64,25 @@ sorted_len=5</code>
             </ul>
             <p class="source">Sources: crates/ifa-std/src/hardware/cpu.rs; crates/ifa-vm/src/vm.rs:44</p>
 
+            <h2 class="section-header">55.3 Benchmark Methodology &amp; Pitfalls</h2>
+            <ul>
+                <li><strong>Separate startup from steady state:</strong> Measure inner loops with <code>Iwori.akoko_ms()</code> after data setup so one-time parse/compile costs do not skew loop timings.</li>
+                <li><strong>Compare across tiers honestly:</strong> Report whether a measurement ran on governed <code>IfaVM</code>, <code>IFAPACK\0</code>, or experimental ungoverned <code>ifa build</code>.</li>
+            </ul>
+
+            <h2 class="section-header">55.3 Troubleshooting benchmarks</h2>
+            <ul>
+                <li><strong>Noisy timings:</strong> Run Criterion benches (<code>cargo bench -p ifa-vm --bench opcode_dispatch</code>) rather than single-shot wall-clock runs.</li>
+                <li><strong>Unexpected slowness in loops:</strong> Avoid repeated allocations inside tight loops and prefer <code>iranti</code> only for pure, repeatable inputs.</li>
+            </ul>
+
+            <h2 class="section-header">55.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain why microbenchmarks without warm-up or variance reporting mislead optimization efforts.</li>
+                <li><strong>Application:</strong> Time two implementations of a sum/filter workload using <code>Iwori.akoko_ms()</code>.</li>
+                <li><strong>Engineering:</strong> Profile an allocation-heavy loop and refactor it using <code>ebo</code> scoping or <code>Obara</code> primitives.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch54-code-quality.html">← 54. Code Quality</a>
                 <a href="ch56-security-model.html">56. The Security Model &amp; Its Limits →</a>

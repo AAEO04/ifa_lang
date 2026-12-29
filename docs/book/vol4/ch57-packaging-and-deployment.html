@@ -46,9 +46,44 @@
                 <tr><td>Governed bundle</td><td><code>ifa pack app.ifa --sign key.pem --cert-chain cert.ase</code></td><td>Emits self-executing <code>IFAPACK\0</code> binary using <code>ifa-runner-core</code>.</td></tr>
                 <tr><td>Verify bundle</td><td><code>ifa pack-verify app --trust-key pub.pem</code></td><td>Verifies Ed25519 signature and inspects baked policy.</td></tr>
                 <tr><td>Deployment scan</td><td><code>ifa deploy</code></td><td>Zero-config deployment scanner for project manifests.</td></tr>
-                <tr><td>Embedded flash</td><td><code>ifa flash app.ifab</code></td><td>Flashes compiled bytecode onto connected ESP32/STM32/RP2040 targets.</td></tr>
+                <tr><td>Embedded flash</td><td><code>ifa flash app.ifa</code></td><td>Compiles and flashes <code>.ifa</code> source onto connected ESP32/STM32/RP2040 targets.</td></tr>
             </table>
             <p class="source">Sources: AGENTS.md; crates/ifa-cli/src/main.rs; crates/ifa-runner-core</p>
+
+            <h2 class="section-header">57.2 Release, Secrets, Rollback &amp; Operations</h2>
+            <ul>
+                <li><strong>Secrets &amp; environment config:</strong> Pass secrets via environment variables under explicit <code>--allow-env KEY</code> grants; never bake credentials into source or <code>ifa.toml</code>.</li>
+                <li><strong>Verification &amp; rollback:</strong> Verify every deployed bundle with <code>ifa pack-verify --trust-key pub.pem</code> and keep the previous signed <code>.ifapack</code> artifact on hand for instant rollback.</li>
+                <li><strong>Monitoring &amp; troubleshooting:</strong> Emit structured <code>Irosu.iroyin</code> / <code>ikilo</code> / <code>asise</code> logs and verify <code>ifa version</code> / witness receipts on target hosts.</li>
+            </ul>
+
+            <h2 class="section-header">57.2 Verified Example: Packable Entrypoint</h2>
+            <div class="code-example">
+                <div class="code-header"><span class="code-title">ch57_pack_entry.ifa</span></div>
+                <pre><code>ese run_service() -&gt; effects(Impure) {
+    Irosu.fo("pack-ready");
+}
+
+run_service();</code></pre>
+            </div>
+            <div class="output">
+                <div class="output-label">Output:</div>
+                <code>pack-ready</code>
+            </div>
+            <p class="source">Fixture: tests/book_examples/vol4/ch57_pack_entry.ifa</p>
+
+            <h2 class="section-header">57.3 Troubleshooting packaging &amp; deployment</h2>
+            <ul>
+                <li><strong><code>ifa pack-verify</code> fails:</strong> Supply the matching public key via <code>--trust-key</code> or <code>IFA_PACK_TRUST_KEY</code>.</li>
+                <li><strong>Stale lockfile:</strong> Re-run <code>ifa oja upgrade</code> and <code>ifa oja sign-lockfile</code> before releasing.</li>
+            </ul>
+
+            <h2 class="section-header">57.4 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain what <code>IFAPACK\0</code> bundles contain beyond raw <code>.ifab</code> bytecode.</li>
+                <li><strong>Application:</strong> Bundle <code>ch57_pack_entry.ifa</code> with <code>ifa pack --sign</code> and inspect it with <code>ifa pack-verify</code>.</li>
+                <li><strong>Engineering:</strong> Document a release-and-rollback procedure for a signed <code>.ifapack</code> deployment.</li>
+            </ol>
 
             <div class="chapter-nav">
                 <a href="ch56-security-model.html">← 56. The Security Model &amp; Its Limits</a>

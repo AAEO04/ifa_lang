@@ -167,6 +167,22 @@ Irosu.fo("piped=" + out);</code></pre>
 piped=25</code>
             </div>
 
+            <h2 class="section-header">13.4 Recursion, error propagation &amp; pipelines</h2>
+            <p>Functions support direct recursion with a base case (for example <code>ese fact(n) { ti (n &lt;= 1) { pada 1; } pada n * fact(n - 1); }</code>) and can propagate <code>Ire</code>/<code>Ibi</code> results upward using postfix <code>?</code>. Prefer <code>|&gt;</code> pipelines over deeply nested calls when transforming data step-by-step, and remember each closure captures its environment on the heap.</p>
+
+            <h2 class="section-header">13.5 Troubleshooting functions &amp; pipelines</h2>
+            <ul>
+                <li><strong>Babalawo <code>missing effect declaration Impure</code>:</strong> Any function calling <code>Irosu</code>, <code>Odi</code>, <code>Otura</code>, or <code>Osa</code> must declare <code>-&gt; effects(Impure)</code>.</li>
+                <li><strong>Pipeline target arity:</strong> Each stage in <code>x |&gt; f(y)</code> passes <code>x</code> as the first argument to <code>f</code>.</li>
+            </ul>
+
+            <h2 class="section-header">13.6 Exercises</h2>
+            <ol>
+                <li><strong>Understanding:</strong> Explain how closures capture outer bindings and what happens when a captured binding is mutated.</li>
+                <li><strong>Application:</strong> Write a closure factory <code>make_multiplier(factor)</code> and apply it across a list with <code>Ogunda.yi_pada</code>.</li>
+                <li><strong>Engineering:</strong> Refactor a 3-step nested function call into a <code>|&gt;</code> pipeline and test both for identical results.</li>
+            </ol>
+
             <div class="chapter-nav">
                 <a href="ch12-control-flow-and-matching.html">← 12. Control flow and pattern matching</a>
                 <a href="ch14-strings-and-text-processing.html">14. Strings and text processing →</a>
