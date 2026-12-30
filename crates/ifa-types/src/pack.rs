@@ -85,9 +85,9 @@ pub fn verify_ase_chain(
     sha256_fn: &dyn Fn(&[u8]) -> [u8; 32],
     verify_ed25519: &Ed25519VerifyFn<'_>,
 ) -> Result<CapabilitySet, String> {
-    if certs.is_empty() {
-        return Err("Àṣẹ certificate chain is empty".to_string());
-    }
+    let (root, rest) = certs
+        .split_first()
+        .ok_or_else(|| "Àṣẹ certificate chain is empty".to_string())?;
     if certs.len() > MAX_ASE_CHAIN_LEN {
         return Err(format!(
             "Àṣẹ certificate chain exceeds maximum depth ({} > {MAX_ASE_CHAIN_LEN})",
@@ -95,15 +95,29 @@ pub fn verify_ase_chain(
         ));
     }
     if let Some(root_pk) = trusted_root_pk
-        && certs[0].issuer_key.as_slice() != root_pk
+        && root.issuer_key.as_slice() != root_pk
     {
         return Err("Àṣẹ root certificate issuer_key does not match trusted root".to_string());
     }
 
-    let mut prev_payload_hash: Option<[u8; 32]> = None;
-    let mut prev_caps: Option<CapabilitySet> = None;
+    if let Some(exp) = root.expiry_unix_secs
+        && now_unix_secs > exp
+    {
+        return Err("Àṣẹ certificate #0 is expired".to_string());
+    }
+    let root_payload = ase_cert_signing_payload(root)?;
+    if !verify_ed25519(&root.issuer_key, &root_payload, &root.signature)? {
+        return Err("Àṣẹ certificate #0 signature verification failed".to_string());
+    }
+    if root.parent_hash.is_some() {
+        return Err("Àṣẹ root certificate must not specify parent_hash".to_string());
+    }
 
-    for (idx, cert) in certs.iter().enumerate() {
+    let mut prev_payload_hash = sha256_fn(&root_payload);
+    let mut prev_caps = cert_capability_set(root);
+
+    for (offset, cert) in rest.iter().enumerate() {
+        let idx = offset + 1;
         if let Some(exp) = cert.expiry_unix_secs
             && now_unix_secs > exp
         {
@@ -119,69 +133,61 @@ pub fn verify_ase_chain(
         }
 
         let caps = cert_capability_set(cert);
+        let parent = &certs[idx - 1];
+        if cert.issuer_key != parent.subject_key {
+            return Err(format!(
+                "Àṣẹ certificate #{idx} issuer_key does not match parent subject_key"
+            ));
+        }
+        if cert.parent_hash != Some(prev_payload_hash) {
+            return Err(format!("Àṣẹ certificate #{idx} parent_hash mismatch"));
+        }
 
-        if idx == 0 {
-            if cert.parent_hash.is_some() {
-                return Err("Àṣẹ root certificate must not specify parent_hash".to_string());
-            }
-        } else {
-            let parent = &certs[idx - 1];
-            if cert.issuer_key != parent.subject_key {
+        for cap in &cert.capabilities {
+            if !prev_caps.check(cap) {
                 return Err(format!(
-                    "Àṣẹ certificate #{idx} issuer_key does not match parent subject_key"
+                    "Àṣẹ certificate #{idx} escalates capability: {cap}"
                 ));
             }
-            if cert.parent_hash != prev_payload_hash {
-                return Err(format!("Àṣẹ certificate #{idx} parent_hash mismatch"));
+        }
+        for i in 0..32 {
+            if (cert.odu_grid[i] & !parent.odu_grid[i]) != 0 {
+                return Err(format!(
+                    "Àṣẹ certificate #{idx} escalates odu_grid byte {i}"
+                ));
             }
-
-            let parent_caps = prev_caps.as_ref().unwrap();
-            for cap in &cert.capabilities {
-                if !parent_caps.check(cap) {
+            if (parent.deny_grid[i] & !cert.deny_grid[i]) != 0 {
+                return Err(format!(
+                    "Àṣẹ certificate #{idx} drops parent deny_grid bit at byte {i}"
+                ));
+            }
+        }
+        if let Some(pf) = parent.fuel_slice {
+            match cert.fuel_slice {
+                Some(cf) if cf <= pf => {}
+                _ => {
                     return Err(format!(
-                        "Àṣẹ certificate #{idx} escalates capability: {cap}"
+                        "Àṣẹ certificate #{idx} exceeds parent fuel_slice ({pf})"
                     ));
                 }
             }
-            for i in 0..32 {
-                if (cert.odu_grid[i] & !parent.odu_grid[i]) != 0 {
+        }
+        if let Some(pe) = parent.expiry_unix_secs {
+            match cert.expiry_unix_secs {
+                Some(ce) if ce <= pe => {}
+                _ => {
                     return Err(format!(
-                        "Àṣẹ certificate #{idx} escalates odu_grid byte {i}"
+                        "Àṣẹ certificate #{idx} exceeds parent expiry ({pe})"
                     ));
-                }
-                if (parent.deny_grid[i] & !cert.deny_grid[i]) != 0 {
-                    return Err(format!(
-                        "Àṣẹ certificate #{idx} drops parent deny_grid bit at byte {i}"
-                    ));
-                }
-            }
-            if let Some(pf) = parent.fuel_slice {
-                match cert.fuel_slice {
-                    Some(cf) if cf <= pf => {}
-                    _ => {
-                        return Err(format!(
-                            "Àṣẹ certificate #{idx} exceeds parent fuel_slice ({pf})"
-                        ));
-                    }
-                }
-            }
-            if let Some(pe) = parent.expiry_unix_secs {
-                match cert.expiry_unix_secs {
-                    Some(ce) if ce <= pe => {}
-                    _ => {
-                        return Err(format!(
-                            "Àṣẹ certificate #{idx} exceeds parent expiry ({pe})"
-                        ));
-                    }
                 }
             }
         }
 
-        prev_payload_hash = Some(sha256_fn(&payload));
-        prev_caps = Some(caps);
+        prev_payload_hash = sha256_fn(&payload);
+        prev_caps = caps;
     }
 
-    Ok(prev_caps.unwrap())
+    Ok(prev_caps)
 }
 
 /// Verify that a PackManifest does not exceed the leaf Àṣẹ certificate's grants.

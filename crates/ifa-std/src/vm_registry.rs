@@ -1715,10 +1715,9 @@ impl StdRegistry {
             "decode" | "base64_decode" | "decode_base64" => {
                 let data = args.first().map(|v| v.to_string()).unwrap_or_default();
                 let bytes = self.irete().base64_decode(&data)?;
-                if let Ok(s) = String::from_utf8(bytes.clone()) {
-                    Ok(IfaValue::str(s))
-                } else {
-                    Ok(to_value(bytes))
+                match String::from_utf8(bytes) {
+                    Ok(s) => Ok(IfaValue::str(s)),
+                    Err(e) => Ok(to_value(e.into_bytes())),
                 }
             }
             "random_bytes" => {

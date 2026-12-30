@@ -1260,6 +1260,13 @@ fn test_cli_pack_selects_core_vs_full_runner_stub() {
     let mut full_bytes = bin_bytes.clone();
     full_bytes.extend(std::iter::repeat_n(b'P', 4096));
     fs::write(&full_stub, &full_bytes).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&ifa_copy, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&core_stub, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&full_stub, fs::Permissions::from_mode(0o755)).unwrap();
+    }
 
     let core_src = dir.join("core_app.ifa");
     fs::write(&core_src, "Irosu.fo(\"core-stub\");\n").unwrap();

@@ -3045,16 +3045,26 @@ impl IfaVM {
                                 });
                             }
                         };
-                        let chars: Vec<char> = s.chars().collect();
-                        let len = chars.len() as i64;
-                        let idx = if raw < 0 { len + raw } else { raw };
-                        if idx < 0 || idx >= len {
+                        let ch = if raw >= 0 {
+                            s.chars().nth(raw as usize)
+                        } else {
+                            let len = s.chars().count() as i64;
+                            let idx = len + raw;
+                            if idx < 0 {
+                                None
+                            } else {
+                                s.chars().nth(idx as usize)
+                            }
+                        };
+                        let Some(ch) = ch else {
+                            let len = s.chars().count();
                             return Err(IfaError::Runtime(format!(
                                 "String index {} out of bounds (len {})",
                                 raw, len
                             )));
-                        }
-                        self.push(IfaValue::str(chars[idx as usize].to_string()))?;
+                        };
+                        let mut buf = [0u8; 4];
+                        self.push(IfaValue::str(ch.encode_utf8(&mut buf)))?;
                     }
                     _ => {
                         return Err(IfaError::TypeError {

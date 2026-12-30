@@ -54,7 +54,7 @@ impl Igbale {
         let start = Instant::now();
 
         // Use unshare for namespace isolation on Linux
-        let mut child = Command::new("unshare")
+        let child = Command::new("unshare")
             .args([
                 "--user",
                 "--mount",
