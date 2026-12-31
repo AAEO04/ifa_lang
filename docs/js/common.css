@@ -602,6 +602,24 @@ pre code {
     border: 0;
 }
 
+.ifa-icon {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.15em;
+    margin-right: 0.3em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+}
+
+.ifa-icon-ok { color: var(--green); }
+.ifa-icon-warn { color: var(--amber); }
+.ifa-icon-err { color: var(--red); }
+
 .result-title {
     color: var(--green);
 }

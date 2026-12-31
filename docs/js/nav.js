@@ -50,81 +50,102 @@
 
     const ROOT = getBasePath();
 
+    function icon(name) {
+        const paths = {
+            book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+            code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+            list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+            cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>',
+            play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+            users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+            terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
+            shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+            box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>',
+            zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+            file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+            help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+            lock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+            spark: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'
+        };
+        const d = paths[name] || paths.file;
+        return `<svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+    }
+
     // Navigation structure (6 user-intent groups)
     const navItems = [
         {
-            label: '📘 Learn',
+            label: `${icon('book')}Learn`,
             items: [
-                { href: 'book/index.html', label: '📖 The Ifá-Lang Book' },
-                { href: 'book/vol1/index.html', label: '📘 Vol I — The Language' },
-                { href: 'book/vol1/ch03-installing-ifa-lang.html', label: '⚙️ Installation' },
-                { href: 'book/vol1/ch05-hello-world.html', label: '👋 Your First Program' },
-                { href: 'book/vol1/ch06-20-minute-tour.html', label: '🚀 The 20-Minute Tour' },
-                { href: 'book/vol4/index.html', label: '📕 Vol IV — Building Software' },
-                { href: 'reference/migrating-from-python.html', label: '🐍 Python Migration' },
-                { href: 'reference/migrating-from-javascript.html', label: '🟨 JS Migration' }
+                { href: 'book/index.html', label: `${icon('book')}The Ifá-Lang Book` },
+                { href: 'book/vol1/index.html', label: `${icon('book')}Vol I — The Language` },
+                { href: 'book/vol1/ch03-installing-ifa-lang.html', label: `${icon('terminal')}Installation` },
+                { href: 'book/vol1/ch05-hello-world.html', label: `${icon('play')}Your First Program` },
+                { href: 'book/vol1/ch06-20-minute-tour.html', label: `${icon('zap')}The 20-Minute Tour` },
+                { href: 'book/vol4/index.html', label: `${icon('box')}Vol IV — Building Software` },
+                { href: 'reference/migrating-from-python.html', label: `${icon('code')}Python Migration` },
+                { href: 'reference/migrating-from-javascript.html', label: `${icon('code')}JS Migration` }
             ]
         },
         {
-            label: '📝 Language',
+            label: `${icon('code')}Language`,
             items: [
-                { href: 'book/vol1/ch07-lexical-structure.html', label: '🔤 Syntax & Keywords' },
-                { href: 'book/vol1/ch09-data-types.html', label: '🏗️ Data Types' },
-                { href: 'book/vol1/ch16-protocol-oriented-design.html', label: '🧩 Protocols & Enums' },
-                { href: 'book/vol1/ch18-error-handling.html', label: '🛡️ Errors & Assertions' },
-                { href: 'book/vol1/ch19-opon-ebo-and-epochs.html', label: '🧠 Memory (Opon & Ebo)' },
-                { href: 'book/vol1/ch24-concurrency-osa.html', label: '⚡ Concurrency (Osa)' },
-                { href: 'book/vol1/ch26-metaprogramming.html', label: '⚙️ Directives & Macros' },
-                { href: 'language/philosophy.html', label: '🔮 Philosophy' },
-                { href: 'language/ajose.html', label: '🔄 Àjọṣe Reactivity' }
+                { href: 'book/vol1/ch07-lexical-structure.html', label: `${icon('code')}Syntax & Keywords` },
+                { href: 'book/vol1/ch09-data-types.html', label: `${icon('box')}Data Types` },
+                { href: 'book/vol1/ch16-protocol-oriented-design.html', label: `${icon('box')}Protocols & Enums` },
+                { href: 'book/vol1/ch18-error-handling.html', label: `${icon('shield')}Errors & Assertions` },
+                { href: 'book/vol1/ch19-opon-ebo-and-epochs.html', label: `${icon('cpu')}Memory (Opon & Ebo)` },
+                { href: 'book/vol1/ch24-concurrency-osa.html', label: `${icon('zap')}Concurrency (Osa)` },
+                { href: 'book/vol1/ch26-metaprogramming.html', label: `${icon('terminal')}Directives & Macros` },
+                { href: 'language/philosophy.html', label: `${icon('spark')}Philosophy` },
+                { href: 'language/ajose.html', label: `${icon('zap')}Àjọṣe Reactivity` }
             ]
         },
         {
-            label: '📗 Reference',
+            label: `${icon('list')}Reference`,
             items: [
-                { href: 'book/vol2/index.html', label: '📋 Vol II — Reference Home' },
-                { href: 'book/vol2/ch30-stdlib-odu.html', label: '📚 Standard Library by Odù' },
-                { href: 'domains/index.html', label: '🗺️ 16 Odù Domains' },
-                { href: 'book/vol2/ch28-keywords.html', label: '🔤 Keyword Reference' },
-                { href: 'book/vol2/ch32-grammar.html', label: '📐 Annotated Grammar' },
-                { href: 'book/vol2/ch34-cli-reference.html', label: '⌨️ CLI Reference' },
-                { href: 'book/vol2/ch33-diagnostics.html', label: '🚨 Diagnostic Index' },
-                { href: 'book/vol2/ch35-bytecode-opcodes.html', label: '🔢 Bytecode & Opcodes' },
-                { href: 'reference/comparison.html', label: '🆚 Language Comparison' }
+                { href: 'book/vol2/index.html', label: `${icon('list')}Vol II — Reference Home` },
+                { href: 'book/vol2/ch30-stdlib-odu.html', label: `${icon('book')}Standard Library by Odù` },
+                { href: 'domains/index.html', label: `${icon('list')}16 Odù Domains` },
+                { href: 'book/vol2/ch28-keywords.html', label: `${icon('code')}Keyword Reference` },
+                { href: 'book/vol2/ch32-grammar.html', label: `${icon('file')}Annotated Grammar` },
+                { href: 'book/vol2/ch34-cli-reference.html', label: `${icon('terminal')}CLI Reference` },
+                { href: 'book/vol2/ch33-diagnostics.html', label: `${icon('shield')}Diagnostic Index` },
+                { href: 'book/vol2/ch35-bytecode-opcodes.html', label: `${icon('cpu')}Bytecode & Opcodes` },
+                { href: 'reference/comparison.html', label: `${icon('list')}Language Comparison` }
             ]
         },
         {
-            label: '📙 Architecture',
+            label: `${icon('cpu')}Architecture`,
             items: [
-                { href: 'book/vol3/index.html', label: '🗺️ Vol III — Runtime Home' },
-                { href: 'book/vol3/ch41-execution-pipeline.html', label: '📦 Execution Pipeline' },
-                { href: 'book/vol3/ch42-ifavm.html', label: '⚡ The IfaVM' },
-                { href: 'book/vol3/ch43-opon-and-flight-recorder.html', label: '🧠 Opon & Flight Recorder' },
-                { href: 'book/vol3/ch45-esu-capabilities.html', label: '🛡️ Èṣù Capabilities' },
-                { href: 'book/vol3/ch46-witness-and-replay.html', label: '📜 Witness Chains & Replay' },
-                { href: 'book/vol3/ch48-execution-tiers.html', label: '🏗️ Execution Tiers' },
-                { href: 'dev/crate-map.html', label: '📦 Crate Map' },
-                { href: 'book/vol5/index.html', label: '📓 Vol V — Formal Model' }
+                { href: 'book/vol3/index.html', label: `${icon('cpu')}Vol III — Runtime Home` },
+                { href: 'book/vol3/ch41-execution-pipeline.html', label: `${icon('box')}Execution Pipeline` },
+                { href: 'book/vol3/ch42-ifavm.html', label: `${icon('zap')}The IfaVM` },
+                { href: 'book/vol3/ch43-opon-and-flight-recorder.html', label: `${icon('cpu')}Opon & Flight Recorder` },
+                { href: 'book/vol3/ch45-esu-capabilities.html', label: `${icon('shield')}Èṣù Capabilities` },
+                { href: 'book/vol3/ch46-witness-and-replay.html', label: `${icon('file')}Witness Chains & Replay` },
+                { href: 'book/vol3/ch48-execution-tiers.html', label: `${icon('box')}Execution Tiers` },
+                { href: 'dev/crate-map.html', label: `${icon('box')}Crate Map` },
+                { href: 'book/vol5/index.html', label: `${icon('book')}Vol V — Formal Model` }
             ]
         },
         {
-            label: '💡 Examples',
+            label: `${icon('play')}Examples`,
             items: [
-                { href: 'examples/examples.html', label: '📚 Examples Gallery' },
-                { href: 'playground.html', label: '🎮 Playground' },
-                { href: 'examples/use-cases/index.html', label: '🔧 Use Cases' },
-                { href: 'examples/showcase-life.html', label: '🧬 Life Simulation' }
+                { href: 'examples/examples.html', label: `${icon('book')}Examples Gallery` },
+                { href: 'playground.html', label: `${icon('play')}Playground` },
+                { href: 'examples/use-cases/index.html', label: `${icon('terminal')}Use Cases` },
+                { href: 'examples/showcase-life.html', label: `${icon('spark')}Life Simulation` }
             ]
         },
         {
-            label: '🌍 Community',
+            label: `${icon('users')}Community`,
             items: [
-                { href: 'community/community.html', label: '👥 Community Hub' },
-                { href: 'faq.html', label: '❓ FAQ' },
-                { href: 'community/contributing.html', label: '🤝 Contributing' },
-                { href: 'community/babalawo.html', label: '🧙‍♂️ Babalawo' },
-                { href: 'community/changelog.html', label: '📋 Changelog' },
-                { href: 'maintainers/index.html', label: '🔐 Maintainers' }
+                { href: 'community/community.html', label: `${icon('users')}Community Hub` },
+                { href: 'faq.html', label: `${icon('help')}FAQ` },
+                { href: 'community/contributing.html', label: `${icon('users')}Contributing` },
+                { href: 'community/babalawo.html', label: `${icon('shield')}Babalawo` },
+                { href: 'community/changelog.html', label: `${icon('list')}Changelog` },
+                { href: 'maintainers/index.html', label: `${icon('lock')}Maintainers` }
             ]
         }
     ];
@@ -136,7 +157,7 @@
       <header class="nav-header">
         <div class="nav-container">
           <a href="${ROOT}index.html" class="nav-logo">
-            <span>🔮</span>
+            ${icon('spark')}
             <span>Ifá-Lang</span>
           </a>
           
@@ -242,7 +263,7 @@
         const fileName = segments[segments.length - 1];
 
         // Build breadcrumb HTML
-        const crumbs = [{ label: '🏠 Home', href: ROOT + 'index.html' }];
+        const crumbs = [{ label: 'Home', href: ROOT + 'index.html' }];
 
         // Accumulate path for intermediate crumbs
         let accumulated = '';

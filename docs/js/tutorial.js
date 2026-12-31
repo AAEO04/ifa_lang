@@ -5,7 +5,7 @@ const lessons = [
     {
         id: 'hello',
         title: 'Hello World',
-        icon: '👋',
+        icon: '01',
         desc: 'Print text to the console',
         code: `// Lesson 1: Hello World
 // The 'Irosu' domain handles input/output.
@@ -16,7 +16,7 @@ Irosu.fo("Welcome to Ifá-Lang!");
     {
         id: 'vars',
         title: 'Variables',
-        icon: '📦',
+        icon: '02',
         desc: 'Store data with ayanmọ',
         code: `// Lesson 2: Variables
 // Use 'ayanmo' (destiny) to declare variables.
@@ -31,7 +31,7 @@ Irosu.fo("Age: " + age);
     {
         id: 'math',
         title: 'Math Operations',
-        icon: '🧮',
+        icon: '03',
         desc: 'Add, subtract, multiply',
         code: `// Lesson 3: Math (Obara & Oturupon)
 // Obara: Addition/Multiplication
@@ -48,7 +48,7 @@ Irosu.fo(Obara.isodipupo(a, b));  // 10 * 5
     {
         id: 'control',
         title: 'Control Flow',
-        icon: '🔀',
+        icon: '04',
         desc: 'If/Else conditions',
         code: `// Lesson 4: Control Flow (Osa)
 // 'ti' (if) and 'bibẹkọ' (else)
@@ -65,7 +65,7 @@ ti score >= 70 {
     {
         id: 'loops',
         title: 'Loops',
-        icon: '🔄',
+        icon: '05',
         desc: 'While loops with nigba',
         code: `// Lesson 5: Loops
 // 'nigba' (while/when)
@@ -83,7 +83,7 @@ Irosu.fo("Blast off! 🚀");
     {
         id: 'functions',
         title: 'Functions',
-        icon: '⚙️',
+        icon: '06',
         desc: 'Reusable blocks with ibo',
         code: `// Lesson 6: Functions
 // Define functions with 'ibo' (wrapper)
@@ -99,7 +99,7 @@ Irosu.fo(greet("Bolu"));
     {
         id: 'arrays',
         title: 'Arrays',
-        icon: '📚',
+        icon: '07',
         desc: 'Lists with Ogunda',
         code: `// Lesson 7: Arrays (Ogunda)
 // Create and modify lists
@@ -114,7 +114,7 @@ Irosu.fo(colors);
     {
         id: 'ose',
         title: 'Ose (Graphics)',
-        icon: '🎨',
+        icon: '08',
         desc: 'Draw ASCII art',
         code: `// Lesson 8: Ose Graphics
 // Draw shapes and text
@@ -126,7 +126,7 @@ Ose.ila(0, 0, 20, 10, "#");
     {
         id: 'opele',
         title: 'Opele Divination',
-        icon: '🔮',
+        icon: '09',
         desc: 'Random generation',
         code: `// Lesson 9: Opele
 // Cast the oracle
@@ -138,7 +138,7 @@ Irosu.fo("Cast result: " + odu);
     {
         id: 'completet',
         title: 'Completion',
-        icon: '🎓',
+        icon: '10',
         desc: 'You made it!',
         code: `// Congratulations! 🎉
 // You've completed the basics of Ifá-Lang.
@@ -184,7 +184,7 @@ function renderLessons() {
         item.className = `lesson-item ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`;
         item.onclick = () => loadLesson(index);
         item.innerHTML = `
-            <div class="lesson-icon">${isCompleted ? '✓' : lesson.icon}</div>
+            <div class="lesson-icon">${isCompleted ? '<svg class="ifa-icon ifa-icon-ok" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>' : lesson.icon}</div>
             <div class="lesson-details">
                 <div class="lesson-title">${lesson.title}</div>
                 <div class="lesson-desc">${lesson.desc}</div>

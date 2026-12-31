@@ -755,7 +755,7 @@
         <!-- Control Panel Toolbar -->
         <div class="playground-toolbar">
             <div class="toolbar-group">
-                <span class="toolbar-title">🔮 Playground</span>
+                <span class="toolbar-title"><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>Playground</span>
                 <select class="examples-select" onchange="loadExample(this.value)" aria-label="Load Example Code">
                     <option value="" disabled selected>Select an Example...</option>
                     <option value="hello">Hello World</option>
@@ -774,16 +774,16 @@
                 </div>
 
                 <button class="toolbar-btn btn-opele" onclick="castOpele()" title="Cast the Opele chain for a wisdom reading">
-                    <span>📿</span> Cast Ọ̀pẹ̀lẹ̀
+                    <svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg> Cast Ọ̀pẹ̀lẹ̀
                 </button>
                 <button class="toolbar-btn btn-format" onclick="formatCode()" title="Format Ifá-Lang code (Ctrl+Shift+F)">
-                    <span>✨</span> Format
+                    <svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Format
                 </button>
                 <button class="toolbar-btn btn-run" onclick="runCode()" title="Execute code (Ctrl+Enter)">
                     <span>▶</span> Run Code
                 </button>
                 <button class="toolbar-btn" onclick="shareCode()" title="Copy shareable link to clipboard">
-                    <span>🔗</span> Share
+                    <svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Share
                 </button>
             </div>
         </div>
@@ -818,13 +818,13 @@ Irosu.fo("Sum: " + (x + y));</textarea>
                 <!-- Tabs header -->
                 <div class="console-tabs">
                     <button class="console-tab-btn active" data-tab="console" onclick="switchTab('console')">
-                        <span>💻</span> Console Output
+                        <svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg> Console Output
                     </button>
                     <button class="console-tab-btn" data-tab="spirit" onclick="switchTab('spirit')">
-                        <span>📜</span> Spirit Logs (Opon Recorder)
+                        <svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Spirit Logs (Opon Recorder)
                     </button>
                     <button class="console-tab-btn" style="margin-left: auto;" onclick="clearOutput()" title="Clear Output Views">
-                        <span>🗑️</span> Clear
+                        <svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Clear
                     </button>
                 </div>
 
@@ -1267,7 +1267,7 @@ Irosu.fo("Sum: " + (x + y));</textarea>
             } else {
                 toast.style.borderLeftColor = '#8b5cf6'; // Violet for info
             }
-            toast.innerHTML = `<span>💬</span> <span>${escapeHtml(message)}</span>`;
+            toast.innerHTML = `<svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg> <span>${escapeHtml(message)}</span>`;
             container.appendChild(toast);
             
             setTimeout(() => {

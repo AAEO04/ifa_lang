@@ -153,7 +153,7 @@ window.IFA_SEARCH_INDEX = [
     {
         "title":  "25. Networking with Otura — The Ifá-Lang Book",
         "href":  "book/vol1/ch25-networking-otura.html",
-        "headings":  "25.1 The Otura HTTP \u0026 socket API | 25.2 Using --allow-net and SSRF protection | 25.2 HTTP lifecycle, retries \u0026 SSRF protection | 25.3 Troubleshooting networking \u0026 SSRF | 25.4 Exercises",
+        "headings":  "25.1 The Otura HTTP \u0026 socket API | 25.2 Using --allow-net and SSRF protection | 25.2 HTTP lifecycle, retries \u0026 SSRF protection | 25.3 Streaming, Redirects \u0026 Composing Multiple Odù | 25.4 Troubleshooting networking \u0026 SSRF | 25.5 Exercises",
         "content":  "HTTP and socket networking with the Otura domain, Ofun::Network allowlists (--allow-net), SSRF protection, and request/response patterns in Ifá-Lang 1.3.1. Otura.gba ran request --allow-net network # expect-exit: 1 ifa run Otura Otura.gba(url) get fetch Str Otura.ran(url, body) post Otura.request(method, url, headers, body) {status, body, headers} Otura.gba_ni_ifarabale(url) get_async NativeFuture Osa.duro reti --allow-net api.example.com --allow-all Ika.yi_pada_json Otura.ran gba_ni_ifarabale ran_ni_ifarabale Otura.de listen Otura.gba_sile"
     },
     {
@@ -208,12 +208,12 @@ window.IFA_SEARCH_INDEX = [
         "title":  "29. Operator Reference — The Ifá-Lang Book",
         "href":  "book/vol2/ch29-operators.html",
         "headings":  "29.1 Operator Precedence \u0026 Tokens | 29.2 Example | 29.3 Explicitly Unsupported Operators | 29.4 Evaluation Order \u0026 Beginner Notes",
-        "content":  "Operators, precedence, associativity, and unsupported syntax in Ifá-Lang. cargo test -p ifa-cli --test vol2_reference ** == != \u003c= \u003e= \u0026\u0026 ati and || tabi or ?? ?. 28 true ++ -- x = x + 1 x += 1 cond ? a : b ti cond { a } bibẹkọ { b } \u003c\u003c \u003e\u003e Int Bool Null \"x=\" + 42 IfaVM"
+        "content":  "Operators, precedence, associativity, and unsupported syntax in Ifá-Lang. cargo test -p ifa-cli --test vol2_reference ** \u003c\u003c \u003e\u003e == != \u003c= \u003e= \u0026\u0026 ati and || tabi or ?? ?. 28 true ++ -- x = x + 1 x += 1 cond ? a : b ti cond { a } bibẹkọ { b } Int Bool Null \"x=\" + 42 IfaVM"
     },
     {
         "title":  "30. Standard Library by Odù — The Ifá-Lang Book",
         "href":  "book/vol2/ch30-stdlib-odu.html",
-        "headings":  "1111 Ogbe — System / Lifecycle (9 methods) | 0000 Oyeku — Exit / Sleep (7 methods) | 0110 Iwori — Time / DateTime (5 methods) | 1001 Odi — Files / Filesystem I/O (23 methods) | 1100 Irosu — Console / Stdio (13 methods) | 0011 Owonrin — Random / UUID (5 methods) | 1000 Obara — Math / BigInt (Add, Mul) (53 methods) | 0001 Okanran — Errors / Assertions (16 methods) | 1110 Ogunda — Collections / Process (25 methods) | 0111 Osa — Concurrency / Actors (21 methods) | 0100 Ika — Strings / JSON / Regex (38 methods) | 0010 Oturupon — Math (Sub, Div) (14 methods) | 1011 Otura — Networking / HTTP (16 methods) | 1101 Irete — Cryptography / Compression (21 methods) | 1010 Ose — Graphics / TUI (14 methods) | 0101 Ofun — Capabilities / Reflection (10 methods) | Coop — Wasm FFI Bridge (2 methods)",
+        "headings":  "1111 Ogbe — System / Lifecycle (11 methods) | 0000 Oyeku — Exit / Sleep (7 methods) | 0110 Iwori — Time / DateTime (5 methods) | 1001 Odi — Files / Filesystem I/O (24 methods) | 1100 Irosu — Console / Stdio (13 methods) | 0011 Owonrin — Random / UUID (5 methods) | 1000 Obara — Math / BigInt (Add, Mul) (53 methods) | 0001 Okanran — Errors / Assertions (16 methods) | 1110 Ogunda — Collections / Process (25 methods) | 0111 Osa — Concurrency / Actors (21 methods) | 0100 Ika — Strings / JSON / Regex (43 methods) | 0010 Oturupon — Math (Sub, Div) (14 methods) | 1011 Otura — Networking / HTTP (19 methods) | 1101 Irete — Cryptography / Compression (21 methods) | 1010 Ose — Graphics / TUI (14 methods) | 0101 Ofun — Capabilities / Reflection (10 methods) | Coop — Wasm FFI Bridge (2 methods)",
         "content":  "Complete generated method table for all 16 Odù domains. cargo test -p ifa-cli --test vol2_reference ifa_types::odu_metadata::ODU_METHODS Hello from Irosu 3 1111 0x0001 bere version Pure 0x0002 ariyanji args àwọn_àríyànjú 0x0003 ayika env Read 0x0004 ibiyi cwd ibi_isisiyi 0x0005 bi init 0x0006 num_cores cores 0x0007 total_memory mem_total 0x0008"
     },
     {
@@ -232,7 +232,7 @@ window.IFA_SEARCH_INDEX = [
         "title":  "33. Diagnostic Index — The Ifá-Lang Book",
         "href":  "book/vol2/ch33-diagnostics.html",
         "headings":  "",
-        "content":  "All Babalawo static analysis rule codes, Odù wisdom, mitigations, and verified examples. cargo test -p ifa-cli --test vol2_reference ifa_babalawo::diagnose::all_rule_docs() example_good UNDEFINED_VARIABLE None Irosu.fo(x); ayanmo x = 42; Irosu.fo(x); UNUSED_VARIABLE ayanmo temp = 10; ayanmo _temp = 10; EXPLICIT_MOVE_REQUIRED UNUSED_FUTURE Osa.sun(100); Osa.duro(Osa.sun(100)); AWAIT_OUTSIDE_ASYNC ayanmo x = reti Osa.sun(50); NON_EXHAUSTIVE_MATCH BudgetCap NON_ITERABLE USE_AFTER_MOVE SnapshotFirst BORROW_CONFLICT UNCLOSED_RESOURCE ayanmo f = Odi.si(\"data.txt\"); IWA_VIOLATION Odi.pa(f); Odi.ka(f); Odi.ka(f); Odi.pa(f); CAPABILITY_UNDECLARED HumanApproval TABOO_VIOLATION"
+        "content":  "All Babalawo static analysis rule codes, Odù wisdom, mitigations, and verified examples. cargo test -p ifa-cli --test vol2_reference ifa_babalawo::diagnose::all_rule_docs() example_good UNDEFINED_VARIABLE None Irosu.fo(x); ayanmo x = 42; Irosu.fo(x); UNUSED_VARIABLE ayanmo temp = 10; ayanmo _temp = 10; EXPLICIT_MOVE_REQUIRED UNUSED_FUTURE Osa.sun(100); Osa.duro(Osa.sun(100)); AWAIT_OUTSIDE_ASYNC ayanmo x = reti Osa.sun(50); NON_EXHAUSTIVE_MATCH BudgetCap NON_ITERABLE USE_AFTER_MOVE SnapshotFirst UNCLOSED_RESOURCE ayanmo f = Odi.si(\"data.txt\"); CAPABILITY_UNDECLARED HumanApproval TABOO_VIOLATION taboo: Ose -\u003e Odi; Ose.ya(1, 1); Odi.ka(\"x\"); TABOO_UNSAFE_FFI // Calling native/FFI bridge under strict taboo UNSAFE_OUTSIDE_AILEWU"
     },
     {
         "title":  "34. CLI Reference — The Ifá-Lang Book",
@@ -255,26 +255,26 @@ window.IFA_SEARCH_INDEX = [
     {
         "title":  "37. Embedding SDK \u0026 Host Bridge Reference — The Ifá-Lang Book",
         "href":  "book/vol2/ch37-embedding-sdk.html",
-        "headings":  "37.1 ifa-sdk Core Types | 37.2 Àṣẹ Certificate Governance ( Engine::from_ase_chain ) | 37.3 Host Bridge ( StdRegistry::register_bridge_fn \u0026 Coop )",
-        "content":  "Reference for ifa-sdk (Engine, RunConfig, RunOutput, SdkError, AseCert), Coop host bridge, and ifa-py bindings. ifa-sdk Coop ifa-py .ifa crates/ifa-sdk/src/lib.rs Engine Engine::new(config) Engine::from_ase_chain(...) CapabilitySet WitnessLog RunConfig capabilities fuel ori_limit_ms task_quantum witness babalawo babalawo_strict RunOutput value: IfaValue fuel_remaining chain_head_hex SdkError Parse Analysis Compile Certificate Runtime(IfaError) Engine::from_ase_chain \u0026[AseCert]"
+        "headings":  "37.1 ifa-sdk Core Types | 37.2 Engine Methods \u0026 Replay | 37.3 Host Bridge ( StdRegistry , Coop \u0026 ifa-py )",
+        "content":  "Reference for ifa-sdk (Engine, RunConfig, RunOutput, SdkError, AseCert), Coop host bridge, and ifa-py bindings. ifa-sdk Coop ifa-py .ifa crates/ifa-sdk/src/lib.rs Engine Engine::new(config) Engine::from_ase_chain(...) CapabilitySet WitnessLog RunConfig capabilities fuel ori_limit_ms task_quantum witness babalawo babalawo_strict RunOutput value: IfaValue fuel_remaining chain_head_hex SdkError Parse Analysis Compile Certificate Runtime(IfaError) StdRegistry config.capabilities"
     },
     {
         "title":  "38. Binary \u0026 Wire Formats — The Ifá-Lang Book",
         "href":  "book/vol2/ch38-binary-formats.html",
-        "headings":  "38.1 Format Inventory | 38.2 .ifab Header Details | 38.3 IFAPACK\\0 Attenuation Invariants",
-        "content":  "Exact header layouts, magic bytes, and format versions for .ifab (v5), IFAE (v2), IFAPACK\\0, and WitnessLog. .ifab IFAE IFAPACK\\0 WitnessLog \"IFA\\0\" 0x49 0x46 0x41 0x00 u16 \"IFAE\" 0x49 0x46 0x41 0x45 u8 b\"IFAPACK\\0\" AseCert .witness H(prev || event) CrossroadsEvent cert_chain_hash BytecodeHeader::validate [0x49, 0x46, 0x41, 0x00] version != 5 opon_size 0 = Kekere 1 = Arinrin 2 = Nla 3 = Ailopin pack.rs public_key subject_key odu_grid deny_grid fuel_slice"
+        "headings":  "38.1 Format Inventory | 38.2 .ifab Header Details | 38.3 IFAPACK\\0 \u0026 AseCert Schema | 38.4 WitnessLog Hashing \u0026 Redaction",
+        "content":  "Exact header layouts, magic bytes, and format versions for .ifab (v5), IFAE (v2), IFAPACK\\0, and WitnessLog. .ifab IFAE IFAPACK\\0 WitnessLog \"IFA\\0\" 0x49 0x46 0x41 0x00 u16 \"IFAE\" 0x49 0x46 0x41 0x45 u8 b\"IFAPACK\\0\" AseCert .witness H(prev || event) CrossroadsEvent cert_chain_hash BytecodeHeader::validate [0x49, 0x46, 0x41, 0x00] version != 5 UnsupportedVersion opon_size 0 = Kekere 1 = Arinrin 2 = Nla 3 = Ailopin PackManifest vm_version bytecode_format_version source_hash bytecode_bytes"
     },
     {
         "title":  "39. Observable-Behavior \u0026 Portability Contract — The Ifá-Lang Book",
         "href":  "book/vol2/ch39-observable-behavior.html",
         "headings":  "39.1 Deterministic Values \u0026 Collections | 39.2 Evaluation Order \u0026 Exception Unwinding | 39.3 Tier Portability Boundaries",
-        "content":  "Normative runtime guarantees: IEEE-754 canonicalization, IndexMap ordering, evaluation order, FinallyResumption, and execution-tier boundaries. NaN 0x7ff8_0000_0000_0000 -0.0 0.0 WitnessLog crates/ifa-vm/src/witness.rs:13-55 IfaValue::Map IfaShared::Map IndexMap crates/ifa-types/src/value_union.rs witness.rs:29 Box\u003cString\u003e Arc\u003cstr\u003e IfaShared Ogunda.fi(list, val) list Null ofo crates/ifa-std/src/vm_registry.rs \u0026\u0026 ati and || tabi or FinallyResumption pada ta gbiyanju Return"
+        "content":  "Normative runtime guarantees: IEEE-754 canonicalization, IndexMap ordering, evaluation order, FinallyResumption, and execution-tier boundaries. NaN 0x7ff8_0000_0000_0000 -0.0 0.0 WitnessLog crates/ifa-vm/src/witness.rs:13-55 IfaValue::Map IfaShared::Map IndexMap crates/ifa-types/src/value_union.rs witness.rs:29 Box\u003cString\u003e Arc\u003cstr\u003e IfaShared Ogunda.fi(list, val) list Null ofo crates/ifa-std/src/vm_registry.rs \u0026\u0026 ati and || tabi or |\u003e FinallyResumption pada ta gbiyanju"
     },
     {
         "title":  "40. ifa-infra \u0026 Hardware Substrate Reference — The Ifá-Lang Book",
         "href":  "book/vol2/ch40-infra-and-hardware.html",
         "headings":  "40.1 crates/ifa-infra Modules \u0026 Feature Gates | 40.2 ifa-std/src/hardware/ vs. Odù Domains",
-        "content":  "Reference for crates/ifa-infra and crates/ifa-std/src/hardware/: ComputeBackend, parallel CPU, storage, sys, and gpu feature gates. ifa-infra crates/ifa-infra compute ComputeBackend DeviceInfo cpu parallel TaskGraph storage persistence Odi gpu shaders wgpu kernel runtime ifa-std/src/hardware/ .ifa Coop Obara Ogunda Oturupon sys Ogbè bere ariyanji ayika ibiyi Òdí Ọ̀yẹ̀kú"
+        "content":  "Reference for crates/ifa-infra and crates/ifa-std/src/hardware/: ComputeBackend, parallel CPU, storage, sys, and gpu feature gates. ifa-infra crates/ifa-infra compute ComputeBackend DeviceInfo cpu parallel CpuContext configure run_blocking par_map par_reduce par_sum par_filter par_sort par_any all find matmul dot vec_add vec_mul scale_bias relu storage persistence Odi kernel runtime sysinfo"
     },
     {
         "title":  "Volume II — The Language Reference — The Ifá-Lang Book",
@@ -297,20 +297,20 @@ window.IFA_SEARCH_INDEX = [
     {
         "title":  "43. Opon Memory \u0026 Flight Recorder — The Ifá-Lang Book",
         "href":  "book/vol3/ch43-opon-and-flight-recorder.html",
-        "headings":  "43.1 Opon Memory Profiles | 43.2 IfaGc\u003cT\u003e \u0026 Bacon-Rajan Cycle Collection | 43.3 Ẹbọ Cleanup \u0026 Epoch Unwinding | 43.4 The Flight Recorder \u0026 Checkpoints | 43.5 Memory Lifecycle \u0026 Exhaustion Behavior | 43.4 Troubleshooting memory \u0026 snapshots | 43.5 Exercises",
+        "headings":  "43.1 Opon Memory Profiles | 43.2 IfaGc\u003cT\u003e \u0026 Bacon-Rajan Cycle Collection | 43.3 Ẹbọ Cleanup, Resource Scopes \u0026 Epoch Unwinding | 43.4 The Flight Recorder \u0026 Checkpoints | 43.5 Memory Lifecycle \u0026 Exhaustion Behavior | 43.4 Troubleshooting memory \u0026 snapshots | 43.5 Exercises",
         "content":  "Opon memory profiles, Bacon-Rajan cycle collection (IfaGc), Ebo LIFO scopes, and the flight recorder. Opon IfaVM #opon kekere small arinrin medium nla large ailopin unlimited IfaGc\u003cT\u003e IfaValue List Map\u003cIndexMap\u003e Closure CycleHeader Black White Gray Purple Red !Send !Sync PhantomData\u003c*mut ()\u003e SUSPECT_BUFFER set_gc_enabled(bool) suspect_count() defer ebo"
     },
     {
         "title":  "44. The Actor Runtime — The Ifá-Lang Book",
         "href":  "book/vol3/ch44-actor-runtime.html",
         "headings":  "44.1 Isolated Actor VMs ( H2 ) | 44.2 Crossing the Boundary: IfaValue → IfaShared | 44.3 Cooperative Tasks \u0026 Channels | 44.4 Actor Lifecycle, Failure \u0026 Limitations | 44.4 Troubleshooting actors \u0026 tasks | 44.5 Exercises",
-        "content":  "Isolated actor VMs, Osa.egbe, ActorMsg, IfaShared freeze/thaw boundaries, and cooperative tasks. H2 Osa.egbe(handler) IfaVM Ikin Opon IfaGc ifa-actor-pool spawn_actor_task Arc ActorHandle ActorMsg::Shutdown IfaValue IfaShared IfaGc\u003cT\u003e !Send Osa.ran(actor, yanda msg) ActorMsg::SerializedValue(Vec\u003cu8\u003e) IndexMap actor:hello done daro ese Osa.sun Osa.gbogbo Osa.oju_ona Osa.egbe Obara Ogunda job:1 job:2 pc-done Osa.duro(Osa.sun(ms)) Send yanda"
+        "content":  "Isolated actor VMs, Osa.egbe, ActorMsg, IfaShared freeze/thaw boundaries, and cooperative tasks. H2 Osa.egbe(handler) IfaVM Ikin Opon IfaGc ifa-actor-pool spawn_actor_task Arc ActorHandle ActorMsg::Shutdown IfaValue IfaShared IfaGc\u003cT\u003e !Send Osa.ran(actor, yanda msg) ActorMsg::SerializedValue(Vec\u003cu8\u003e) IndexMap ResourceToken transfer_resources() ResourceRegistry::take insert_raw actor:hello done daro ese Osa.sun Osa.gbogbo Osa.oju_ona Esu::fork() CapabilitySet TabooMatrix"
     },
     {
         "title":  "45. Êṣù: Capability Enforcement at the Crossroads — The Ifá-Lang Book",
         "href":  "book/vol3/ch45-esu-capabilities.html",
         "headings":  "45.1 Òfún \u0026 CapabilitySet | 45.2 Èṣù at the Crossroads | 45.3 Runtime TabooMatrix | 45.4 Least-Privilege \u0026 Threat-Model Boundaries | 45.4 Troubleshooting capabilities \u0026 taboos | 45.5 Exercises",
-        "content":  "Ofun capability vocabulary, Esu crossroads enforcement, OduGrid effect masks, and runtime TabooMatrix. CapabilitySet Ofun ifa-types ifa-sandbox ReadFiles WriteFiles Network Execute Environment Time Random Stdio Crypto Bridge { language, target } All OduGrid effect_bits Esu ifa-std enforce_crossroads(\u0026requested_cap, call_site) IfaError::PermissionDenied Esu::ju ayanmo _data = Odi.ka(\"Cargo.toml\"); TabooMatrix taboo: OduDomain (source_domain → target_domain) ifa run (--allow-* CLI flags) ∩ ifa.toml [capabilities] Èṣù"
+        "content":  "Ofun capability vocabulary, Esu crossroads enforcement, OduGrid effect masks, and runtime TabooMatrix. CapabilitySet Ofun ifa-types ifa-sandbox ReadFiles WriteFiles Network Execute Environment Time Random Stdio Crypto Bridge { language, target } All OduGrid effect_bits deny_odu_method CapabilitySet::denied_methods Esu StdRegistry call call_fast check_effect authorize() ifa-std enforce_crossroads(\u0026requested_cap, call_site) IfaError::PermissionDenied Esu::ju ayanmo _data = Odi.ka(\"Cargo.toml\");"
     },
     {
         "title":  "46. Witness Chains, Replay \u0026 Determinism — The Ifá-Lang Book",
@@ -327,7 +327,7 @@ window.IFA_SEARCH_INDEX = [
     {
         "title":  "48. Execution Tiers — The Ifá-Lang Book",
         "href":  "book/vol3/ch48-execution-tiers.html",
-        "headings":  "48.1 Target Matrix | 48.2 Governed Packaging Workflow ( IFAPACK\\0 ) | 48.3 Portability Checklist \u0026 Tier Rejections | 48.3 Troubleshooting execution tiers | 48.4 Exercises",
+        "headings":  "48.1 Target Matrix | 48.2 Governed Packaging Workflow ( IFAPACK\\0 ) | 48.3 Portability Checklist \u0026 Tier Rejections | 48.4 Tier Preemption \u0026 Yielding | 48.5 Troubleshooting Execution Tiers | 48.6 Exercises",
         "content":  "Hosted VM, IFAPACK governed binaries, experimental Rust AOT, browser WASM, and no_std EmbeddedVm. ifa run ifa-vm Èṣù WitnessLog ifa pack ifa-runner-core IFAPACK\\0 --sign --cert-chain ifa pack-verify ifa-wasm IfaVM wasm32 wasm-bindgen run_governed ifa flash ifa-embedded no_std IFAE EmbeddedIkin EmbeddedGrant MmioBus ifa build ifa-transpiler taboo: Osa defer gbiyanju Embedded32 Otura"
     },
     {
@@ -381,8 +381,8 @@ window.IFA_SEARCH_INDEX = [
     {
         "title":  "56. The Security Model \u0026 Its Limits — The Ifá-Lang Book",
         "href":  "book/vol4/ch56-security-model.html",
-        "headings":  "56.1 Defense-in-Depth Layers | 56.2 Honest Limits | 56.3 Capability Escalation Demo \u0026 Review Checklist | 56.3 Verified Example: Default-Deny Gate | 56.4 Troubleshooting security boundaries | 56.5 Exercises",
-        "content":  "Defense-in-depth with Babalawo, Esu/Ofun, OmniBox, IFAPACK signing, and explicit security boundaries. taboo: ailewu ifa-babalawo ifa-bytecode Ofun OduGrid TabooMatrix ifa-std/src/esu.rs ifa-sandbox --sign --cert-chain IFAPACK\\0 ifa pack pack-verify --allow-all Ofun::All ifa build IfaVM Èṣù Odi.ko(\"unauthorized.txt\", \"blocked\"); [capabilities] ifa.toml #opon #ori Ofun::Bridge ifa pack --sign denied-caught ifa sandbox --allow-read ./data ch56_security_gate.ifa"
+        "headings":  "56.1 Defense-in-Depth Layers | 56.2 Honest Limits | 56.3 Capability Escalation Demo \u0026 Review Checklist | 56.3 Verified Example: Default-Deny Gate | 56.4 Formal Rule for Composing Multiple Odù | 56.5 Troubleshooting security boundaries | 56.6 Exercises",
+        "content":  "Defense-in-depth with Babalawo, Esu/Ofun, OmniBox, IFAPACK signing, and explicit security boundaries. taboo: ailewu ifa-babalawo ifa-bytecode Ofun OduGrid TabooMatrix ifa-std/src/esu.rs ifa-sandbox --sign --cert-chain IFAPACK\\0 ifa pack pack-verify --allow-all Ofun::All ifa build IfaVM Èṣù Odi.ko(\"unauthorized.txt\", \"blocked\"); [capabilities] ifa.toml #opon #ori Ofun::Bridge ifa pack --sign denied-caught Coop OturaOdi .ifa"
     },
     {
         "title":  "57. Packaging, Deployment \u0026 Operations — The Ifá-Lang Book",
@@ -406,49 +406,49 @@ window.IFA_SEARCH_INDEX = [
         "title":  "59. Foundations — The Ifá-Lang Book",
         "href":  "book/vol5/ch59-foundations.html",
         "headings":  "59.1 The Boundary Between Terminology and Mechanism | 59.2 What Ifá-Lang Deliberately Does Not Claim | 59.3 Design Decision Records (DDRs)",
-        "content":  "How Ifá-Lang uses Yorùbá and Ifá concepts as computational homage without claiming spiritual authority. crates/ docs/claims.md ifa-types/src/domain.rs AseCert ifa-types/src/pack.rs TabooMatrix ifa-std/src/esu.rs ifa-babalawo ifa-vm/src/opon.rs ebo.rs .ifab IFAE ifa-vm ifa-embedded Odù Àṣẹ Ìwà Pẹ̀lẹ́ Ofun FuelBudget WitnessLog iwa IwaDef IndexMap HashMap iru OpCode::DefineClass ifa runb"
+        "content":  "How Ifá-Lang uses Yorùbá and Ifá concepts as computational homage without claiming spiritual authority. crates/ docs/claims.md ifa-types/src/domain.rs AseCert ifa-types/src/pack.rs TabooMatrix ifa-std/src/esu.rs ifa-babalawo ifa-vm/src/opon.rs ebo.rs .ifab IFAE ifa-vm ifa-embedded Odù Àṣẹ Ìwà Pẹ̀lẹ́ Ofun FuelBudget WitnessLog iwa IwaDef IndexMap HashMap iru struct OpCode::DefineClass validate_bytecode ifa-interpreter ifa-parser"
     },
     {
         "title":  "60. Opon Memory Model \u0026 Ebo Resource Semantics — The Ifá-Lang Book",
         "href":  "book/vol5/ch60-opon-and-ebo-semantics.html",
-        "headings":  "60.1 Value \u0026 Heap Invariants | 60.2 Ẹbọ Cleanup Semantics | 60.3 State Transitions \u0026 Explicit Non-Guarantees",
-        "content":  "Bounded Opon heaps, 16-byte IfaValue slots, thread-local IfaGc, ailewu epoch Ptr safety, and Ebo LIFO cleanup. size_of::\u003cIfaValue\u003e() \u003c= 16 value_union.rs:864 IfaGc\u003cT\u003e !Send !Sync PhantomData\u003c*mut ()\u003e EpochPtr { epoch_id, offset } ailewu #opon OPON_EXCEEDED defer ebo gbe pada da tesiwaju ta Ebo::dismiss() errdefer FuelExhausted IfaGc Black Gray White Purple Red SUSPECT_BUFFER"
+        "headings":  "60.1 Value \u0026 Heap Invariants | 60.2 Ẹbọ Cleanup \u0026 Resource Discipline | 60.3 State Transitions \u0026 Explicit Non-Guarantees",
+        "content":  "Bounded Opon heaps, 16-byte IfaValue slots, thread-local IfaGc, ailewu epoch Ptr safety, and Ebo LIFO cleanup. size_of::\u003cIfaValue\u003e() \u003c= 16 value_union.rs:864 ValueClass Copy GcShared IfaGc Arc Resource ResourceToken IfaValue::value_class() value_union.rs IfaGc\u003cT\u003e !Send !Sync PhantomData\u003c*mut ()\u003e EpochPtr { epoch_id, offset } ailewu #opon Kekere Arinrin Nla Ailopin AILOPIN_HARD_LIMIT = 1 \u003c\u003c 20 OponError::MemoryLimitExceeded defer ebo \"name\" { ... } gbe pada da tesiwaju"
     },
     {
         "title":  "61. Opele Traces, Ikin Constants \u0026 Witness Chain — The Ifá-Lang Book",
         "href":  "book/vol5/ch61-opele-ikin-witness-chain.html",
-        "headings":  "61.1 Ikin Constant Pool \u0026 Artifact Pinning | 61.2 WitnessLog \u0026 Authority Binding | 61.3 Trust Assumptions \u0026 Cryptographic Limits",
-        "content":  "Ikin constant pools, source_hash and vm_version pinning, WitnessLog SHA-256 hash chains, and ifa witness-diff. Ikin .ifab IfaVM EmbeddedIkin source_hash vm_version ifa runb WitnessLog CrossroadsEvent --sign-witness cert_chain_hash WitnessLog::diff ifa witness-diff \u003ca.witness\u003e \u003cb.witness\u003e bytecode_hash IfaValue H(prev || event) IFA_PACK_WITNESS IFA_PACK_REPLAY"
+        "headings":  "61.1 Ikin Constant Pool \u0026 Artifact Pinning | 61.2 WitnessLog , Canonical Hashing \u0026 Authority Binding | 61.3 Trust Assumptions \u0026 Cryptographic Limits",
+        "content":  "Ikin constant pools, source_hash and vm_version pinning, WitnessLog SHA-256 hash chains, and ifa witness-diff. Ikin .ifab IfaVM EmbeddedIkin source_hash vm_version ifa runb global_string_slots WitnessLog CrossroadsEvent IfaShared NaN = 0x7ff8_0000_0000_0000 -0.0 → 0.0 --sign-witness cert_chain_hash WitnessLog::diff ifa witness-diff \u003ca.witness\u003e \u003cb.witness\u003e AuthorityMismatch LengthMismatch EventMismatch IfaValue H(prev || event) IFA_PACK_WITNESS IFA_PACK_REPLAY"
     },
     {
         "title":  "62. Babalawo Static Analysis \u0026 Iwa Pele Diagnostics — The Ifá-Lang Book",
         "href":  "book/vol5/ch62-babalawo-and-iwa-pele.html",
-        "headings":  "62.1 Implemented Static Passes | 62.2 Mitigations \u0026 ifa explain | 62.3 Analysis Pipeline \u0026 Soundness Boundaries",
-        "content":  "Effect declarations, H1 actor boundary moves, intraprocedural taint, Mitigation policies, and ifa explain. -\u003e effects(...) ìrántí ifa-babalawo/src/effects.rs yanda free Osa.ran ise ifa-babalawo/src/checks/ Unverified Validated ifa-babalawo/src/taint.rs taboo: A -\u003e B; target_check.rs taboo.rs ifa explain Mitigation HumanApproval SnapshotFirst BudgetCap --format json ifa explain \u003cCODE\u003e EseDef validate_* sanitize_* Èṣù IfaError::FuelExhausted"
+        "headings":  "62.1 Implemented Static Passes | 62.2 Mitigations, RULE_DOCS \u0026 ifa explain | 62.3 Analysis Pipeline \u0026 Soundness Boundaries",
+        "content":  "Effect declarations, H1 actor boundary moves, intraprocedural taint, Mitigation policies, and ifa explain. defined_vars used_vars gbangba checks/mod.rs checks/resources.rs TypeHint INVALID_PARAM_ORDER iwa NON_EXHAUSTIVE_MATCH DIVISION_BY_ZERO INTEGER_OVERFLOW checks/types.rs checks/statements.rs checks/expressions.rs -\u003e effects(...) ìrántí effects.rs iso USE_AFTER_MOVE MAYBE_USE_AFTER_MOVE yanda free movement.rs Ìwà open use close read_view write_view gpu_sync"
     },
     {
         "title":  "63. Ofun Capability Model \u0026 the Bridge Super-Capability — The Ifá-Lang Book",
         "href":  "book/vol5/ch63-ofun-and-bridge.html",
-        "headings":  "63.1 Ofun \u0026 AseCert Attenuation | 63.2 The Bridge Super-Capability | 63.3 Authority Lattice \u0026 Enforcement Sequence",
-        "content":  "Ofun capability lattice, OduGrid attenuation, AseCert delegation chains, and Ofun::Bridge. Ofun AseCert CapabilitySet Ofun::covers issuer_key subject_key capabilities odu_grid deny_grid fuel_slice expiry_unix_secs parent_hash Bridge Ofun::Bridge { language, target } StdRegistry::register_bridge_fn IfaVM HumanApproval verify_ase_chain Ofun::Bridge"
+        "headings":  "63.1 Ofun Families \u0026 AseCert Attenuation | 63.2 The Bridge Super-Capability \u0026 Phase-0 Domain Gate | 63.3 Authority Lattice \u0026 Enforcement Sequence",
+        "content":  "Ofun capability lattice, OduGrid attenuation, AseCert delegation chains, and Ofun::Bridge. Ofun AseCert CapabilitySet ReadFiles WriteFiles Network Execute Environment Time Random Stdio Crypto Bridge { language, target } All Ofun::covers issuer_key subject_key capabilities odu_grid deny_grid fuel_slice expiry_unix_secs parent_hash MAX_ASE_CHAIN_LEN = 32 Bridge Ofun::Bridge { language, target } StdRegistry::register_bridge_fn IfaVM HumanApproval is_secret = true"
     },
     {
         "title":  "64. Determinism \u0026 Replay Guarantees — The Ifá-Lang Book",
         "href":  "book/vol5/ch64-determinism-and-replay.html",
         "headings":  "64.1 Deterministic Guarantees | 64.2 Boundaries of Determinism | 64.3 Determinism Checklist",
-        "content":  "Deterministic IndexMap ordering, cooperative tick scheduling, and native vs OmniBox WitnessLog parity. IfaValue::Map IndexMap WitnessLog IfaShared::Map daro ese ifa-vm OmniBox chain_head IfaVM Osa.egbe ifa-embedded Iwori Owonrin Odi Otura"
+        "content":  "Deterministic IndexMap ordering, cooperative tick scheduling, and native vs OmniBox WitnessLog parity. IfaValue::Map IfaShared::Map IndexMap WitnessLog NaN -0.0 daro ese task_quantum ifa-vm OmniBox chain_head IfaVM Osa.egbe ifa-embedded Iwori Owonrin Odi Otura"
     },
     {
         "title":  "65. Cost Model — Memory, Fuel, Ticks — The Ifá-Lang Book",
         "href":  "book/vol5/ch65-cost-model.html",
-        "headings":  "65.1 Resource Dimensions | 65.2 Cost Matrix \u0026 Estimation Limits",
-        "content":  "How Opon memory profiles, instruction fuel budgets, parallel compute fuel, and Ori ticks bound execution. #opon StoreLimits IfaVM::with_fuel AseCert.fuel_slice Cpu #ori \u003cms\u003e; #opon kekere|arinrin|nla|ailopin sandboxed #ori \u003cms\u003e IfaVM IFAE"
+        "headings":  "65.1 Resource Dimensions | 65.2 Sandbox Profiles ( ifa-sandbox ) \u0026 Estimation Limits",
+        "content":  "How Opon memory profiles, instruction fuel budgets, parallel compute fuel, and Ori ticks bound execution. #opon StoreLimits IfaVM::with_fuel AseCert.fuel_slice Cpu #ori \u003cms\u003e; ifa-sandbox SecurityProfile::Untrusted 5 s 64 MiB 100 SecurityProfile::Standard 30 s 256 MiB 500 20 SecurityProfile::Development 300 s 2 GiB 2000 1024 #opon kekere|arinrin|nla|ailopin 1 \u003c\u003c 20 sandboxed FuelBudget #ori \u003cms\u003e IfaVM IFAE"
     },
     {
         "title":  "66. Compatibility \u0026 Evolution Principles — The Ifá-Lang Book",
         "href":  "book/vol5/ch66-compatibility-and-evolution.html",
         "headings":  "66.1 Semantic Versioning \u0026 Bytecode Headers | 66.2 Profile Portability | 66.3 Artifact Compatibility Matrix",
-        "content":  "Semantic versioning, bytecode header pinning (v5), and runtime profile compatibility. ifa_bytecode::format::VERSION FormatError::UnsupportedVersion .ifab source_hash vm_version ifa runb ifa-vm ifa-wasm ifa-embedded gbiyanju gba target_check .ifa 1.3.1 ifa check v5 BytecodeHeader::validate IFAE v2 IFAPACK\\0 ifa pack-verify"
+        "content":  "Semantic versioning, bytecode header pinning (v5), and runtime profile compatibility. ifa_bytecode::format::VERSION FormatError::UnsupportedVersion .ifab source_hash vm_version ifa runb ifa-vm ifa-wasm ifa-embedded gbiyanju gba target_check .ifa 1.3.1 ifa check v5 \"IFA\\0\" BytecodeHeader::validate IFAE v2 \"IFAE\" IFAPACK\\0 ifa pack-verify AseCert"
     },
     {
         "title":  "67. Formal Semantics — The Ifá-Lang Book",
@@ -463,16 +463,10 @@ window.IFA_SEARCH_INDEX = [
         "content":  "Volume V of the Ifá-Lang Book: implemented model, guarantees and formal specification. Planned. crates/ docs/claims.md"
     },
     {
-        "title":  "📋 Changelog",
+        "title":  "Changelog",
         "href":  "changelog.html",
         "headings":  "v1.3.1 (Current) | v1.2.2 (Previous) | v1.2.0 | v1.0.0",
         "content":  "changelog — Ifá-Lang documentation."
-    },
-    {
-        "title":  "Babalawo Linter - If�-Lang",
-        "href":  "community/babalawo.html",
-        "headings":  "Quick Start | Core Components | Checks \u0026 Rules | Taboo System (��w?`) | �w� Engine (Resource Lifecycle) | Od� Wisdom | Editor Integration | Programmatic API",
-        "content":  "Babalawo Linter - If�-Lang — Ifá-Lang documentation. BabalawoConfig check_program(program, filename) ? Babalawo undefined-variable unused-variable missing-return unclosed-resource taboo-violation unreachable-code TabooEnforcer"
     },
     {
         "title":  "Changelog - If�-Lang",
@@ -907,12 +901,6 @@ window.IFA_SEARCH_INDEX = [
         "content":  "Internal architecture of Ifa-Lang for contributors and advanced users crates/ifa-parser/ crates/ifa-compiler/ crates/ifa-vm/ ifa build crates/ifa-transpiler/ crates/ifa-vm/src/ IfaValue Box\u003cString\u003e crates/ifa-types/src/value_union.rs StdRegistry crates/ifa-std/src/vm_registry.rs"
     },
     {
-        "title":  "Àjọṣe - Reactive Relationships - Ifá-Lang",
-        "href":  "language/ajose.html",
-        "headings":  "What is Ajose? | Signals | Computed Values | Effects | Batching Updates | Use Cases",
-        "content":  "Learn about Àjọṣe, the reactive relationship model in Ifá-Lang for handling events and state changes. Signal Computed ifa-vm/src/idahun.rs ajose OduDomain::Coop"
-    },
-    {
         "title":  "Language Reference - Ifá-Lang",
         "href":  "language/index.html",
         "headings":  "Quick Navigation",
@@ -928,13 +916,7 @@ window.IFA_SEARCH_INDEX = [
         "title":  "CI/CD — Ifá-Lang Maintainer Docs",
         "href":  "maintainers/ci-cd.html",
         "headings":  "1. CI Workflow (ci.yml) | 2. Release Workflow (release.yml) | 3. Docs Deployment",
-        "content":  "CI/CD — Ifá-Lang Maintainer Docs — Ifá-Lang documentation. .github/workflows/ci.yml .github/workflows/release.yml .github/workflows/update-docs-release-assets.yml main develop v* ci.yml:3-8 ci.yml:22-31 cargo fmt --all -- --check cargo build --workspace cargo test --workspace cargo test -p ifa-embedded --test cross_runtime aiye-embedded thumbv7em-none-eabihf cargo build -p ifa-embedded aiye-wasm wasm32-unknown-unknown cargo build -p ifa-wasm cargo bench --no-run ci.yml:93-102 fail-fast: false ifa ifa-installer-gui sha256sum git log update-docs-release-assets.yml cargo test --doc all-features = true"
-    },
-    {
-        "title":  "GC Invariants — Ifá-Lang Maintainer Docs",
-        "href":  "maintainers/gc-invariants.html",
-        "headings":  "1. Non-Negotiable Invariants | 2. Bytecode Shared Constant Pool | 3. Thread Boundary Architecture | 4. Feature Gating | 5. Testing GC Code | 6. Common Mistakes",
-        "content":  "GC Invariants — Ifá-Lang Maintainer Docs — Ifá-Lang documentation. crates/ifa-types/src/gc.rs crates/ifa-vm/src/actor.rs crates/ifa-types/src/bytecode.rs crates/ifa-types/src/lib.rs gc.rs:62 PhantomData\u003c*mut ()\u003e unsafe impl Send IfaGc Vec\u003cu8\u003e gc.rs:47-49 gc.rs:136-138 Drop strong \u003e= 1 strong == 0 gc.rs:143-150 gc.rs:123 h.color.set(Color::Black) bytecode.rs:82-85 Int Float Bool Null Str List Map unsafe impl bincode::serialize mpsc::SyncSender\u003cStorageCmd\u003e oneshot\u003cVec\u003cu8\u003e\u003e crates/ifa-std/src/hardware/storage.rs"
+        "content":  "CI/CD — Ifá-Lang Maintainer Docs — Ifá-Lang documentation. .github/workflows/ci.yml .github/workflows/release.yml .github/workflows/update-docs-release-assets.yml main develop v* ci.yml:3-8 ubuntu-latest x86_64-unknown-linux-gnu macos-latest aarch64-apple-darwin windows-latest x86_64-pc-windows-msvc ci.yml:23-36 cargo fmt --all -- --check rustsec/audit-check@v1.4.1 aiye-embedded thumbv7em-none-eabihf cargo build -p ifa-embedded aiye-wasm wasm32-unknown-unknown cargo build -p ifa-wasm cargo bench --no-run ci.yml:93-102 fail-fast: false ifa ifa-installer-gui sha256sum git log update-docs-release-assets.yml"
     },
     {
         "title":  "Maintainer Docs — Ifá-Lang",

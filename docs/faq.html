@@ -29,14 +29,14 @@
         </header>
 
         <div class="faq-item">
-            <h3>🔮 What is Ifá-Lang?</h3>
+            <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>What is Ifá-Lang?</h3>
             <p>Ifá-Lang is a compiled, dynamically typed programming language inspired by the Yoruba divination system
                 (Ifá). It structures system design around the 16 Odù domains (e.g., Ogbe for System, Irosu for I/O,
                 Irete for Crypto).</p>
         </div>
 
         <div class="faq-item">
-            <h3>⚡ Is it fast?</h3>
+            <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Is it fast?</h3>
             <p>Ifá-Lang compiles to bytecode executed by <code>IfaVM</code> with bounded <code>Opon</code> memory and
                 Rayon-backed <code>Cpu</code> offload for data-parallel work. Canonical VM execution prioritizes
                 capability enforcement (<code>Esu</code>) and witness determinism over raw native speed;
@@ -44,7 +44,7 @@
         </div>
 
         <div class="faq-item">
-            <h3>🌍 Can I code in English?</h3>
+            <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Can I code in English?</h3>
             <p>Absolutely. Ifá-Lang is bilingual. You can write keywords in Yoruba (e.g., <code>ayanmo</code>,
                 <code>ti</code>) or English (<code>let</code>, <code>if</code>), or mix them. The compiler understands
                 both natively.
@@ -52,14 +52,14 @@
         </div>
 
         <div class="faq-item">
-            <h3>📦 How do I manage packages?</h3>
+            <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>How do I manage packages?</h3>
             <p>We use <strong>Ọjà</strong> (Market), the built-in package manager. You can manage dependencies with
                 <code>ifa oja add &lt;package&gt;</code>, build with <code>ifa oja build</code>, and publish to the registry.
             </p>
         </div>
 
         <div class="faq-item">
-            <h3>🔒 Is it memory safe?</h3>
+            <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Is it memory safe?</h3>
             <p>Safe Ifá-Lang code is runtime-managed on <code>IfaVM</code> using <code>Opon</code> bounded heaps,
                 <code>Arc</code> / thread-local <code>IfaGc</code> (Bacon-Rajan cycle collection plus explicit
                 <code>Oyeku.gbale()</code>), and deterministic <code>ebo</code> cleanup. Raw pointers are confined

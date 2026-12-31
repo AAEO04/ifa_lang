@@ -31,43 +31,43 @@
 
         <div class="nav-grid">
             <a href="architecture-map.html" class="nav-card" style="border-left-color:var(--green)">
-                <h3>🗺️ Architecture Map</h3>
+                <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/></svg>Architecture Map</h3>
                 <p>Full-codebase visual map: pipeline flow, dependency matrix, all 17 crates with file links, Odù domain matrix, feature propagation.</p>
             </a>
             <a href="crate-map.html" class="nav-card">
-                <h3>📦 Crate Map</h3>
+                <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>Crate Map</h3>
                 <p>All 18 workspace crates: dependencies, features, no_std status, public API surface.</p>
             </a>
             <a href="vm.html" class="nav-card">
-                <h3>⚡ VM Internals</h3>
+                <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>VM Internals</h3>
                 <p>IfaVM execution model: dispatch, stack, fuel, async, tail calls, actors.</p>
             </a>
             <a href="compiler.html" class="nav-card">
-                <h3>📜 Compiler</h3>
+                <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Compiler</h3>
                 <p>AST → bytecode pipeline: constant inlining, TCO, Odu method resolution, string pool.</p>
             </a>
             <a href="value-system.html" class="nav-card">
-                <h3>🔢 Value System</h3>
+                <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>Value System</h3>
                 <p>IfaValue layout (16 bytes), Box&lt;String&gt;, small-int pool, Ikin.</p>
             </a>
             <a href="adding-a-domain.html" class="nav-card">
-                <h3>📦 Building External Packages</h3>
+                <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>Building External Packages</h3>
                 <p>Custom domains via iba import + oja package manager (the 16 Odù are fixed core).</p>
             </a>
             <a href="memory-model.html" class="nav-card">
-                <h3>🧠 Memory Model</h3>
+                <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="15" x2="15" y2="15"/></svg>Memory Model</h3>
                 <p>IfaGc cycle collector, Orí per-actor heap, Bacon-Rajan algorithm, SendableValue boundary.</p>
             </a>
             <a href="testing.html" class="nav-card">
-                <h3>🧪 Testing</h3>
+                <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Testing</h3>
                 <p>Conformance tests, VM tests, property-based tests, benchmarks, test structure.</p>
             </a>
             <a href="unwired-features.html" class="nav-card">
-                <h3>⚠️ Unwired Features</h3>
+                <h3><svg class="ifa-icon ifa-icon-warn" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Unwired Features</h3>
                 <p>OpCodes without dispatch, no-op statements, missing domain methods, stubs, bugs — across all crates.</p>
             </a>
             <a href="doc-generation.html" class="nav-card">
-                <h3>📚 Doc Generation</h3>
+                <h3><svg class="ifa-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Doc Generation</h3>
                 <p><code>ifa doc</code> — AST-based doc generator covering 20 domains, user Odù, protocols, aliases, and all language constructs.</p>
             </a>
         </div>
